@@ -1,0 +1,45 @@
+# Beschreibung des Projekts für das Werkzeug XcodeGen. Es erzeugt die Projektdatei erst in der Bauumgebung.
+# ENTWURF, ungebaut. Die App-Kennung steht hier bewusst nur als Platzhalter (sie kommt nie in Chat, Bericht oder Protokoll).
+name: Butler
+options:
+  deploymentTarget:
+    iOS: "18.0"
+targets:
+  Butler:
+    type: application
+    platform: iOS
+    sources:
+      - path: Butler
+        excludes:                 # Probe-Bau (Auftrag 016): Dienste und die vier Bildschirme aus Auftrag 006 werden nicht
+          - "Dienste/**"          # mitgebaut. So enthält der Probe-Bau nichts, was Schlüssel liest oder verbinden könnte.
+          - "Ansichten/Ansichten.swift"   # ungeprüft: Schreibweise der Ausnahmen (Wissen des Planers)
+    scheme:                       # ungeprüft: legt das Bau-Schema „Butler“ samt Tests an, damit der Bauablauf es findet
+      testTargets: [ButlerTests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: APP-KENNUNG-PLATZHALTER
+        DEVELOPMENT_TEAM: TEAM-KENNUNG-PLATZHALTER
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Mit Face ID bestätigst du Freigaben für den Butler."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Damit du mit dem Butler sprechen kannst."
+        # Auftrag 016 (Recherche R6): erspart Apples Frage zur Verschlüsselung bei jedem Bau. Stimmt nur, solange die
+        # App allein die eingebaute Verschlüsselung des iPhones nutzt; die Sicherheit bestätigt das vor dem ersten Bau.
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        # Auftrag 016, Paket A2 (alle Angaben Wissen des Planers, ungeprüft; ohne sie weist Apple den Bau vermutlich ab
+        # oder zeigt ihn mit schwarzen Balken):
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon          # das App-Symbol aus Assets.xcassets
+        INFOPLIST_KEY_CFBundleDisplayName: Nova              # Name unter dem Symbol; nur hier ändern
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES         # leerer Startbildschirm; ohne ihn läuft die App mit Balken
+        TARGETED_DEVICE_FAMILY: "1,2"                        # iPhone und iPad (Ziel: beide)
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"   # das iPad verlangt alle vier
+  ButlerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [ButlerTests]
+    settings:
+      base:                       # ungeprüft: ohne diese zwei Angaben baut ein Test-Ziel vermutlich nicht
+        PRODUCT_BUNDLE_IDENTIFIER: APP-KENNUNG-PLATZHALTER.tests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: Butler

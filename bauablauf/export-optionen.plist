@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ENTWURF (Auftrag 016). Sagt dem Bauwerkzeug, wohin die fertige App geht. Nie benutzt, alle Angaben ungeprüft (R1, R6).
+     Bei GitHub heißt die Datei später bauablauf/export-optionen.plist. Enthält nichts Geheimes. -->
+<!-- Die übliche DOCTYPE-Zeile fehlt hier bewusst: Im Baubereich steht keine Adresse. Ob sie nötig ist: ungeprüft (R6). -->
+<plist version="1.0">
+<dict>
+  <!-- Ziel: Apples Sammelstelle (App Store Connect); von dort verteilt TestFlight -->
+  <key>method</key><string>app-store-connect</string>
+  <key>destination</key><string>upload</string>
+  <!-- Apple verwaltet Zertifikat und Profil; Basti braucht kein eigenes Zertifikat -->
+  <key>signingStyle</key><string>automatic</string>
+  <!-- Sicherung: Dieser Bau kann nur an interne Tester gehen, nie in den App Store -->
+  <key>testFlightInternalTestingOnly</key><true/>
+  <!-- Versions- und Baunummer setzt der Bauablauf selbst, nicht Apple -->
+  <key>manageAppVersionAndBuildNumber</key><false/>
+</dict>
+</plist>

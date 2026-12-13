@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ENTWURF (Auftrag 016). Angaben zum Datenschutz für Apple: Die App verfolgt niemanden, sammelt nichts und nutzt
+     keine der Funktionen, für die Apple einen Grund verlangt (ein Test prüft das am Quelltext).
+     Ob Apple die Datei für einen internen Test verlangt, ist nicht belegt (Recherche R6).
+     Die übliche DOCTYPE-Zeile fehlt bewusst: Im Baubereich steht keine Adresse. Ob sie nötig ist: ungeprüft. -->
+<plist version="1.0">
+<dict>
+  <key>NSPrivacyTracking</key><false/>
+  <key>NSPrivacyTrackingDomains</key><array/>
+  <key>NSPrivacyCollectedDataTypes</key><array/>
+  <key>NSPrivacyAccessedAPITypes</key><array/>
+</dict>
+</plist>
