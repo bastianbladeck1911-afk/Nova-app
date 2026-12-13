@@ -1,0 +1,189 @@
+# Bauablauf der Nova-App bei GitHub (Auftrag 006 P3; Auftrag 016: Weg zu TestFlight).
+# Im Baubereich des Teams heißt diese Datei bauen.yml.entwurf und läuft nirgends (falscher Ort, falsche Endung).
+# Erst die Kopie im Übergabe-Ordner (bauablauf/uebergabe.py) trägt den echten Namen und kann bei GitHub laufen.
+# Nie gelaufen. Der Swift-Quelltext ist nie übersetzt worden: Der erste Lauf kann scheitern.
+# Vor dem ersten Lauf prüft die Sicherheit jede Zeile.
+# Angaben zu GitHub und Apple stammen aus der Recherche 016 (übernommen, ungeprüft).
+# Prüfsummen: XcodeGen hat die Sicherheit selbst nachgerechnet (Auflage N5). Die von „checkout“ hat der Planer am 13.12.2026
+# am Original nachgesehen (Marke v7.0.1 beim Hersteller zeigt auf genau diese Prüfsumme). Die Sicherheit bestätigt das vor dem Einsatz.
+#
+# Stand 13.12.2026 abends, Bastis Entscheidung: automatisch wie bei der alten App. Jede hochgeladene Änderung wird gebaut;
+# liegt der Apple-Schlüssel als Geheimfach da, geht sie direkt zu TestFlight. Ohne Schlüssel wird nur gebaut und getestet.
+# Folge: Wer in diese Ablage schreiben darf, kann den Bau ändern und damit auch den Schlüssel erreichen.
+# Aktualisiert wird am iPhone nur, wenn Basti in TestFlight darauf tippt.
+# Geheimes steht nie hier, nur bei GitHub als Geheimfach der Ablage („repository secret“); Basti trägt es dort selbst ein.
+# Bastis Konto ist im Gratis-Tarif: Geheimfächer einer Umgebung gibt es dort nicht, darum kommt hier keine Umgebung vor.
+name: Bauen
+on:
+  push:                       # automatisch bei jeder Änderung an der App (Mac-Minuten des Gratis-Kontos sind begrenzt)
+    branches: [main]
+    paths: ["quelltext/**", "bauablauf/**", ".github/workflows/bauen.yml"]
+  workflow_dispatch:          # zusätzlich von Hand
+    inputs:
+      ziel:
+        description: "Was soll laufen? pruefen = nur bauen und testen, ohne Apple"
+        type: choice
+        options: [pruefen, schluessel-probe, testflight]
+        default: pruefen
+      pruefnummer:
+        description: "Prüfnummer, die Zero dir nennt (bei pruefen leer lassen)"
+        type: string
+        default: ""
+      version:
+        description: "Versionsnummer der App: drei Zahlen mit Punkten, höher als bei der alten App"
+        type: string
+        default: "0.3.0"
+permissions:
+  contents: read              # der Lauf darf nur lesen
+defaults:
+  run:
+    shell: bash               # überall dieselbe Befehlssprache; ein Fehler in einer Zeile beendet den Schritt (Auflage M1)
+concurrency:
+  group: bauen
+  cancel-in-progress: false   # ein zweiter Start wartet, statt ein laufendes Hochladen abzubrechen
+env:                          # feste Fassungen statt „das Neueste“ (Recherche R7, R8)
+  XCODE_PFAD: /Applications/Xcode_26.6.app
+  XCODEGEN_ADRESSE: "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip"    # Fundort von XcodeGen 2.49.0 beim Hersteller; im Baubereich steht bewusst keine Adresse, sie wird erst im Übergabe-Ordner eingesetzt
+  APPLE_ADRESSE: "https://api.appstoreconnect.apple.com/v1/apps?limit=1"          # Apples Schnittstelle für die Schlüssel-Probe; auch sie wird erst im Übergabe-Ordner eingesetzt
+  XCODEGEN_PRUEFSUMME: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53    # SHA-256 von XcodeGen 2.49.0, von der Sicherheit selbst gerechnet (Auflage N5); 2.49.1 war zu neu
+jobs:
+  bereit:                     # sieht nur nach, ob der Schlüssel als Geheimfach da ist (Ja oder Nein, nie der Inhalt)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      schluessel: ${{ steps.da.outputs.schluessel }}
+    steps:
+      - id: da
+        env:
+          VORHANDEN: ${{ secrets.APPLE_SCHLUESSEL != '' }}
+        run: |
+          if [[ "$VORHANDEN" = "true" ]]; then echo "schluessel=ja" >> "$GITHUB_OUTPUT"; else echo "schluessel=nein" >> "$GITHUB_OUTPUT"; fi
+  pruefen:                    # ohne Unterschrift, ohne Geheimnisse, ohne Apple-Konto
+    needs: bereit
+    if: (github.event_name == 'push' && needs.bereit.outputs.schluessel != 'ja') || (github.event_name == 'workflow_dispatch' && inputs.ziel != 'schluessel-probe')
+    runs-on: macos-26         # fester Name der Mac-Bauumgebung (R7)
+    timeout-minutes: 30       # Höchstdauer, schützt das Freikontingent
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # Fassung v7.0.1 (R8); am 13.12.2026 nachgesehen
+        with:
+          persist-credentials: false
+      - name: Prüfnummer dieses Stands zeigen (Basti liest sie ab, sie ist nicht geheim)
+        run: sh bauablauf/pruefnummer.sh .
+      - name: Feste Xcode-Version wählen
+        run: sudo xcode-select -s "$XCODE_PFAD"
+      - name: XcodeGen in fester Version holen und Prüfsumme vergleichen
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_ADRESSE"
+          echo "$XCODEGEN_PRUEFSUMME  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+      - name: Projektdatei erzeugen
+        run: cd quelltext && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+      - name: Bauen und testen im Simulator, ohne Unterschrift
+        run: cd quelltext && xcodebuild test -scheme Butler -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' CODE_SIGNING_ALLOWED=NO
+
+  schluessel_probe:           # Widerruf proben: zeigt nur, ob Apple den Schlüssel noch annimmt (Ja oder Nein); lädt nichts hoch
+    if: inputs.ziel == 'schluessel-probe'    # entsperrt nach Prüfung durch die Sicherheit (Datum und Bericht: Auftrag 016, Verlauf). Läuft nur von Hand und nur mit Bastis Ja.
+    runs-on: ubuntu-24.04     # ungeprüft: Linux statt Mac, damit die Probe keine Mac-Minuten kostet
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # Fassung v7.0.1 (R8); am 13.12.2026 nachgesehen
+        with:
+          persist-credentials: false
+      - name: Bastis Ja prüfen (nur der Besitzer, nur der Hauptzweig, nur der geprüfte Stand)
+        env:
+          WER: ${{ github.actor }}
+          BESITZER: ${{ github.repository_owner }}
+          ZWEIG: ${{ github.ref }}
+          PRUEFNUMMER: ${{ inputs.pruefnummer }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$PRUEFNUMMER" =~ ^[0-9a-f]{12}$ ]]
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$WER" = "$BESITZER"
+          test "$ZWEIG" = "refs/heads/main"
+          GERECHNET="$(sh bauablauf/pruefnummer.sh .)"
+          [[ "$GERECHNET" =~ ^[0-9a-f]{12}$ ]]
+          test "$GERECHNET" = "$PRUEFNUMMER"
+      - name: Schlüssel bei Apple vorzeigen (eine Zeile als Ergebnis – angenommen, abgelehnt oder unklar)
+        env:
+          APPLE_SCHLUESSEL: ${{ secrets.APPLE_SCHLUESSEL }}
+          APPLE_SCHLUESSEL_KENNUNG: ${{ secrets.APPLE_SCHLUESSEL_KENNUNG }}
+          APPLE_AUSSTELLER_KENNUNG: ${{ secrets.APPLE_AUSSTELLER_KENNUNG }}
+        run: python3 bauablauf/schluessel_probe.py
+
+  unterschrift:               # Bau mit Unterschrift und Hochladen zu TestFlight
+    needs: [bereit, pruefen]
+    if: ${{ !cancelled() && needs.bereit.result == 'success' && ((github.event_name == 'push' && needs.bereit.outputs.schluessel == 'ja') || (inputs.ziel == 'testflight' && needs.pruefen.result == 'success')) }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # Fassung v7.0.1 (R8); am 13.12.2026 nachgesehen
+        with:
+          persist-credentials: false
+      - name: Bastis Ja prüfen (nur der Besitzer, nur der Hauptzweig, nur der geprüfte Stand)
+        env:
+          WER: ${{ github.actor }}
+          BESITZER: ${{ github.repository_owner }}
+          ZWEIG: ${{ github.ref }}
+          PRUEFNUMMER: ${{ inputs.pruefnummer }}
+          VERSION: ${{ inputs.version || '0.3.0' }}
+          ANLASS: ${{ github.event_name }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$WER" = "$BESITZER"
+          test "$ZWEIG" = "refs/heads/main"
+          if [[ "$ANLASS" = "workflow_dispatch" ]]; then
+            [[ "$PRUEFNUMMER" =~ ^[0-9a-f]{12}$ ]]
+            test "$(sh bauablauf/pruefnummer.sh .)" = "$PRUEFNUMMER"
+          fi
+      - name: Feste Xcode-Version wählen
+        run: sudo xcode-select -s "$XCODE_PFAD"
+      - name: XcodeGen in fester Version holen und Prüfsumme vergleichen
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_ADRESSE"
+          echo "$XCODEGEN_PRUEFSUMME  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+      - name: Kennungen prüfen, bevor sie benutzt werden (nur erlaubte Zeichen; nichts wird ausgegeben)
+        env:
+          APP_KENNUNG: ${{ secrets.APP_KENNUNG }}
+          TEAM_KENNUNG: ${{ secrets.TEAM_KENNUNG }}
+        run: |
+          [[ "$APP_KENNUNG" =~ ^[A-Za-z0-9.-]+$ ]]
+          [[ "$TEAM_KENNUNG" =~ ^[A-Z0-9]{10}$ ]]
+      - name: App-Kennung und Team-Kennung einsetzen, Projektdatei erzeugen
+        env:
+          APP_KENNUNG: ${{ secrets.APP_KENNUNG }}
+          TEAM_KENNUNG: ${{ secrets.TEAM_KENNUNG }}
+        run: |
+          cd quelltext
+          sed -i '' -e "s/APP-KENNUNG-PLATZHALTER/$APP_KENNUNG/" -e "s/TEAM-KENNUNG-PLATZHALTER/$TEAM_KENNUNG/" project.yml
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+      - name: Apple-Schlüssel als Datei ablegen, nur für diesen Lauf
+        env:
+          APPLE_SCHLUESSEL: ${{ secrets.APPLE_SCHLUESSEL }}
+        run: |
+          umask 077
+          printf '%s\n' "$APPLE_SCHLUESSEL" > "$RUNNER_TEMP/apple-schluessel.p8"
+      - name: Bauen mit Unterschrift (Apple verwaltet Zertifikat und Profil; welche Rolle das braucht, zeigt der erste Versuch)
+        env:
+          VERSION: ${{ inputs.version || '0.3.0' }}
+          APPLE_SCHLUESSEL_KENNUNG: ${{ secrets.APPLE_SCHLUESSEL_KENNUNG }}
+          APPLE_AUSSTELLER_KENNUNG: ${{ secrets.APPLE_AUSSTELLER_KENNUNG }}
+        run: |
+          cd quelltext
+          xcodebuild archive -scheme Butler -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Butler.xcarchive" \
+            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/apple-schluessel.p8" \
+            -authenticationKeyID "$APPLE_SCHLUESSEL_KENNUNG" -authenticationKeyIssuerID "$APPLE_AUSSTELLER_KENNUNG" \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$(date -u +%Y%m%d%H%M)"
+      - name: Zu TestFlight hochladen (nur für interne Tester, nie für den App Store)
+        env:
+          APPLE_SCHLUESSEL_KENNUNG: ${{ secrets.APPLE_SCHLUESSEL_KENNUNG }}
+          APPLE_AUSSTELLER_KENNUNG: ${{ secrets.APPLE_AUSSTELLER_KENNUNG }}
+        run: |
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Butler.xcarchive" -exportPath "$RUNNER_TEMP/ausgabe" \
+            -exportOptionsPlist bauablauf/export-optionen.plist \
+            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/apple-schluessel.p8" \
+            -authenticationKeyID "$APPLE_SCHLUESSEL_KENNUNG" -authenticationKeyIssuerID "$APPLE_AUSSTELLER_KENNUNG"
+      - name: Schlüssel-Datei entfernen, auch nach einem Fehler
+        if: always()
+        run: rm -f "$RUNNER_TEMP/apple-schluessel.p8"
