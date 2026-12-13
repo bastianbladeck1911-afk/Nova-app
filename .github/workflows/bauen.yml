@@ -125,30 +125,31 @@ jobs:
           cd quelltext
           sed -i '' -e "s/APP-KENNUNG-PLATZHALTER/$APP_KENNUNG/" -e "s/TEAM-KENNUNG-PLATZHALTER/$TEAM_KENNUNG/" project.yml
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
-      - name: Apple-Schlüssel als Datei ablegen, nur für diesen Lauf
+      - name: Bauen ohne Unterschrift (hier liegt noch kein Schlüssel auf der Platte)
+        env:
+          VERSION: ${{ inputs.version || '0.3.0' }}
+        run: |
+          cd quelltext
+          xcodebuild archive -project Butler.xcodeproj -scheme Butler -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Butler.xcarchive" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$(date -u +%Y%m%d%H%M)"
+          for app in "$RUNNER_TEMP/Butler.xcarchive/Products/Applications/"*.app; do codesign --force --sign - --timestamp=none "$app"; done
+      - name: Apple-Schlüssel als Datei ablegen (erst jetzt, unmittelbar vor dem Hochladen)
         env:
           APPLE_SCHLUESSEL: ${{ secrets.APPLE_SCHLUESSEL }}
         run: |
           umask 077
           printf '%s\n' "$APPLE_SCHLUESSEL" > "$RUNNER_TEMP/apple-schluessel.p8"
-      - name: Bauen mit Unterschrift (Apple verwaltet Zertifikat und Profil; welche Rolle das braucht, zeigt der erste Versuch)
-        env:
-          VERSION: ${{ inputs.version || '0.3.0' }}
-          APPLE_SCHLUESSEL_KENNUNG: ${{ secrets.APPLE_SCHLUESSEL_KENNUNG }}
-          APPLE_AUSSTELLER_KENNUNG: ${{ secrets.APPLE_AUSSTELLER_KENNUNG }}
-        run: |
-          cd quelltext
-          xcodebuild archive -project Butler.xcodeproj -scheme Butler -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Butler.xcarchive" \
-            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/apple-schluessel.p8" \
-            -authenticationKeyID "$APPLE_SCHLUESSEL_KENNUNG" -authenticationKeyIssuerID "$APPLE_AUSSTELLER_KENNUNG" \
-            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$(date -u +%Y%m%d%H%M)"
       - name: Zu TestFlight hochladen (nur für interne Tester, nie für den App Store)
         env:
+          TEAM_KENNUNG: ${{ secrets.TEAM_KENNUNG }}
           APPLE_SCHLUESSEL_KENNUNG: ${{ secrets.APPLE_SCHLUESSEL_KENNUNG }}
           APPLE_AUSSTELLER_KENNUNG: ${{ secrets.APPLE_AUSSTELLER_KENNUNG }}
         run: |
+          cp bauablauf/export-optionen.plist "$RUNNER_TEMP/export-optionen.plist"
+          /usr/libexec/PlistBuddy -c "Add :teamID string $TEAM_KENNUNG" "$RUNNER_TEMP/export-optionen.plist"
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Butler.xcarchive" -exportPath "$RUNNER_TEMP/ausgabe" \
-            -exportOptionsPlist bauablauf/export-optionen.plist \
+            -exportOptionsPlist "$RUNNER_TEMP/export-optionen.plist" \
             -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/apple-schluessel.p8" \
             -authenticationKeyID "$APPLE_SCHLUESSEL_KENNUNG" -authenticationKeyIssuerID "$APPLE_AUSSTELLER_KENNUNG"
       - name: Schlüssel-Datei entfernen, auch nach einem Fehler
