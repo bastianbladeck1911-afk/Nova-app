@@ -139,7 +139,15 @@ jobs:
           APPLE_SCHLUESSEL: ${{ secrets.APPLE_SCHLUESSEL }}
         run: |
           umask 077
-          printf '%s\n' "$APPLE_SCHLUESSEL" > "$RUNNER_TEMP/apple-schluessel.p8"
+          # Am iPhone gehen beim Kopieren leicht Zeilenumbrüche oder Striche verloren: Rahmen entfernen und neu setzen.
+          # Ausgegeben wird nie etwas vom Inhalt, nur ein fester Fehlersatz.
+          export LC_ALL=C
+          KERN=$(printf '%s' "$APPLE_SCHLUESSEL" | sed -E 's#[^A-Za-z0-9+/=]*(BEGIN|END) PRIVATE KEY[^A-Za-z0-9+/=]*# #g' | tr -d '[:space:]')
+          if [[ ! "$KERN" =~ ^[A-Za-z0-9+/]+={0,2}$ ]] || (( ${#KERN} < 150 || ${#KERN} > 400 )); then
+            echo "::error::APPLE_SCHLUESSEL passt nicht: Es muss der ganze Text der Schlüssel-Datei hinein (${#KERN} Zeichen gefunden, erwartet rund 200)."; exit 1
+          fi
+          { echo "-----BEGIN PRIVATE KEY-----"; printf '%s\n' "$KERN" | fold -w 64; echo "-----END PRIVATE KEY-----"; } > "$RUNNER_TEMP/apple-schluessel.p8"
+          openssl pkey -in "$RUNNER_TEMP/apple-schluessel.p8" -noout >/dev/null 2>&1 || { echo "::error::APPLE_SCHLUESSEL ist unvollständig oder verändert: Der Text ergibt keinen Schlüssel."; exit 1; }
       - name: Zu TestFlight hochladen (nur für interne Tester, nie für den App Store)
         env:
           TEAM_KENNUNG: ${{ secrets.TEAM_KENNUNG }}
