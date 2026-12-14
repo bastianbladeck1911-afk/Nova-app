@@ -1,5 +1,5 @@
 // Liest auf dem iPhone, was das Dashboard zeigt (Auftrag 023): Termine, offene Erinnerungen, Anzahl der Kontakte,
-// Anzahl der Fotos. Nur lesend. Nichts davon wird gespeichert, protokolliert oder gesendet; es lebt nur, solange
+// Anzahl der Fotos. Nur lesend. Nichts davon wird gespeichert oder protokolliert (Senden: nur KalenderText.swift); es lebt nur, solange
 // die App offen ist. Von Kontakten und Fotos wird nur gezählt: keine Namen, keine Nummern, kein Bild.
 import SwiftUI
 import EventKit

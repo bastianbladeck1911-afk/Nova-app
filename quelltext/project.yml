@@ -31,8 +31,8 @@ targets:
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Damit du mit Nova sprechen kannst. Der Ton bleibt auf deinem iPhone und wird nicht gespeichert."
         INFOPLIST_KEY_NSCameraUsageDescription: "Damit du einmal das Bild am Monitor zu Hause scannen kannst. Nova nimmt kein Foto auf und speichert kein Bild."
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Damit aus deinen Worten Text wird. Das passiert nur auf deinem iPhone; an Nova zu Hause geht nur der Text."
-        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Damit Nova dir deine Termine zeigen kann. Nova ändert nichts, und in dieser Version bleiben deine Termine auf deinem iPhone."
-        INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: "Damit Nova dir deine offenen Erinnerungen zeigen kann. Nova ändert nichts, und in dieser Version bleiben deine Erinnerungen auf deinem iPhone."
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Damit Nova dir deine Termine zeigen kann. Fragst du Nova danach, gehen die Termine an deinen Mini-PC und zur Antwort an die KI. Nova ändert nichts."
+        INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: "Damit Nova dir deine offenen Erinnerungen zeigen kann. Fragst du Nova danach, gehen sie an deinen Mini-PC und zur Antwort an die KI. Nova ändert nichts."
         INFOPLIST_KEY_NSContactsUsageDescription: "In dieser Version zählt Nova nur, wie viele Kontakte du hast. Namen und Nummern liest Nova nicht."
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "In dieser Version zählt Nova nur, wie viele Fotos du freigibst. Kein Foto verlässt dein iPhone."
         # Auftrag 016 (Recherche R6): erspart Apples Frage zur Verschlüsselung bei jedem Bau. Stimmt nur, solange die

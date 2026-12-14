@@ -250,6 +250,8 @@ final class Nova: ObservableObject {
         }
     }
 
+    private var kalenderBis = Date.distantPast
+
     /// Schickt einen Text an Nova und wartet auf die Antwort. Antwort: Wurde er angenommen (dann leert sich die Zeile)?
     func senden(_ roh: String, gesprochen: Bool) -> Bool {
         let text = Gespraech.bereinigt(roh)
@@ -259,7 +261,12 @@ final class Nova: ObservableObject {
         meldung = nil
         Task {
             do {
-                let antwort: ChatAntwort = try await frage(.chatSenden, ChatSenden(text: text, eingabe: gesprochen ? "sprache" : "text"))
+                // Auch eine Nachfrage kurz danach („und danach?“) bekommt die Termine mit.
+                var mit = KalenderText.passtZu(text)
+                if mit { kalenderBis = Date().addingTimeInterval(120) }
+                if !mit && text.lowercased().hasPrefix("und ") { mit = Date() < kalenderBis }
+                let daten = mit ? await KalenderText.holen() : nil
+                let antwort: ChatAntwort = try await frage(.chatSenden, ChatSenden(text: text, eingabe: gesprochen ? "sprache" : "text", daten: daten))
                 gespraech.aufnehmen([antwort.beitrag, antwort.antwort])
                 vorschlag = antwort.vorschlag
             } catch {

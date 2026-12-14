@@ -65,7 +65,7 @@ struct EinstellungenAnsicht: View {
             Section {
                 LabeledContent("Version", value: version)
             } footer: {
-                Text("Die App redet nur mit Nova auf deinem Mini-PC, über dein privates Netz. Termine, Erinnerungen, Kontakte und Fotos bleiben auf deinem iPhone.")
+                Text("Die App redet nur mit Nova auf deinem Mini-PC, über dein privates Netz. Kontakte und Fotos bleiben auf deinem iPhone. Termine und Erinnerungen gehen nur an Nova und die KI, wenn du danach fragst.")
             }
             .listRowBackground(farbe.flaeche)
         }

@@ -60,7 +60,7 @@ jobs:
         run: |
           if [[ "$VORHANDEN" = "true" ]]; then echo "schluessel=ja" >> "$GITHUB_OUTPUT"; else echo "schluessel=nein" >> "$GITHUB_OUTPUT"; fi
   pruefen:                    # ohne Unterschrift, ohne Geheimnisse, ohne Apple-Konto; läuft immer
-    runs-on: macos-15         # ausgewichen am 14.12.: für macos-26 gab GitHub keinen Rechner (R7)
+    runs-on: macos-15-intel         # ausgewichen am 14.12.: für macos-26 gab GitHub keinen Rechner (R7)
     timeout-minutes: 30       # Höchstdauer, schützt das Freikontingent
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # Fassung v7.0.1 (R8); am 13.12.2026 nachgesehen
@@ -90,7 +90,7 @@ jobs:
   unterschrift:               # Bau mit Unterschrift und Hochladen zu TestFlight
     needs: [bereit, pruefen]  # nur nach grünem pruefen
     if: needs.bereit.outputs.schluessel == 'ja' && (github.event_name == 'push' || inputs.ziel == 'testflight')
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # Fassung v7.0.1 (R8); am 13.12.2026 nachgesehen
@@ -107,7 +107,7 @@ jobs:
           test "$WER" = "$BESITZER"
           test "$ZWEIG" = "refs/heads/main"
           # Wer Skripte, Pakete oder Ziele des Uploads ändern will, muss diese Werte hier ändern; das kann nur Basti.
-          echo "a144b73b6a099df80127f5eeee23204db26b3299d3806f1d28f7810eb1290a24  quelltext/project.yml" | shasum -a 256 -c -
+          echo "ae29629c1b4c973be9c83420397989f7db5f5496966ab2edddc607b3b417a580  quelltext/project.yml" | shasum -a 256 -c -
           echo "d1f785e319c4a7787e4a2f36a9a663d3dbbf309acb372aeac07a105df9e571d2  bauablauf/export-optionen.plist" | shasum -a 256 -c -
           rm -rf quelltext/*.xcodeproj quelltext/*.xcworkspace
       - name: Feste Xcode-Version wählen

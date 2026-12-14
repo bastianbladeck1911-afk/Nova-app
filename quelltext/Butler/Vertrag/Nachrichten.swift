@@ -98,6 +98,7 @@ struct GeraetOeffnen: Codable {
 struct ChatSenden: Codable {
     let text: String
     let eingabe: String                // "text" oder "sprache"
+    var daten: String? = nil           // Termine und Erinnerungen, nur wenn danach gefragt wird (032)
 }
 
 struct VerlaufHolen: Codable {

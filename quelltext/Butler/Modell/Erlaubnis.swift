@@ -49,8 +49,8 @@ enum ErlaubnisArt: String, CaseIterable, Identifiable, Hashable {
     /// Was Nova damit nicht tut.
     var grenze: String {
         switch self {
-        case .kalender: return "Nova trägt nichts ein, ändert nichts und löscht nichts. Kein Termin verlässt dein iPhone."
-        case .erinnerungen: return "Nova hakt nichts ab, ändert nichts und löscht nichts. Keine Erinnerung verlässt dein iPhone."
+        case .kalender: return "Nova trägt nichts ein, ändert nichts und löscht nichts. Fragst du Nova nach Terminen, gehen sie dafür an deinen Mini-PC und an die KI."
+        case .erinnerungen: return "Nova hakt nichts ab, ändert nichts und löscht nichts. Fragst du Nova danach, gehen sie dafür an deinen Mini-PC und an die KI."
         case .kontakte: return "Nova liest keine Namen und keine Nummern. Nur die Anzahl, und die bleibt auf deinem iPhone."
         case .fotos: return "Nova sieht sich kein Foto an und ändert keines. Nur die Anzahl, und die bleibt auf deinem iPhone."
         case .mikrofon: return "Nova hört erst zu, wenn du auf das Mikrofon tippst, und hört auf, wenn du auf Stopp tippst. Der Ton wird nicht gespeichert und verlässt dein iPhone nicht."
