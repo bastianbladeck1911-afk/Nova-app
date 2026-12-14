@@ -43,7 +43,7 @@ concurrency:
   group: bauen
   cancel-in-progress: false   # ein zweiter Start wartet, statt ein laufendes Hochladen abzubrechen
 env:                          # feste Fassungen statt „das Neueste“ (Recherche R7, R8)
-  XCODE_PFAD: /Applications/Xcode_26.6.app
+  XCODE_PFAD: /Applications/Xcode_26.3.app
   XCODEGEN_ADRESSE: "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip"    # Fundort von XcodeGen 2.49.0 beim Hersteller; im Baubereich steht bewusst keine Adresse, sie wird erst im Übergabe-Ordner eingesetzt
   APPLE_ADRESSE: "https://api.appstoreconnect.apple.com/v1/apps?limit=1"          # Apples Schnittstelle für die Schlüssel-Probe; auch sie wird erst im Übergabe-Ordner eingesetzt
   XCODEGEN_PRUEFSUMME: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53    # SHA-256 von XcodeGen 2.49.0, von der Sicherheit selbst gerechnet (Auflage N5); 2.49.1 war zu neu
@@ -60,7 +60,7 @@ jobs:
         run: |
           if [[ "$VORHANDEN" = "true" ]]; then echo "schluessel=ja" >> "$GITHUB_OUTPUT"; else echo "schluessel=nein" >> "$GITHUB_OUTPUT"; fi
   pruefen:                    # ohne Unterschrift, ohne Geheimnisse, ohne Apple-Konto; läuft immer
-    runs-on: macos-26         # fester Name der Mac-Bauumgebung (R7)
+    runs-on: macos-15         # ausgewichen am 14.12.: für macos-26 gab GitHub keinen Rechner (R7)
     timeout-minutes: 30       # Höchstdauer, schützt das Freikontingent
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # Fassung v7.0.1 (R8); am 13.12.2026 nachgesehen
@@ -90,7 +90,7 @@ jobs:
   unterschrift:               # Bau mit Unterschrift und Hochladen zu TestFlight
     needs: [bereit, pruefen]  # nur nach grünem pruefen
     if: needs.bereit.outputs.schluessel == 'ja' && (github.event_name == 'push' || inputs.ziel == 'testflight')
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # Fassung v7.0.1 (R8); am 13.12.2026 nachgesehen
