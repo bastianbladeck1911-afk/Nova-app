@@ -299,6 +299,12 @@ final class Nova: ObservableObject {
         let _: Leer? = try? await frage(.pushAnmelden, PushAnmelden(kennung: kennung, thema: thema))
     }
 
+    /// Schickt die nächsten Termine und Erinnerungen für den Startbildschirm (033). Ein Fehlschlag bleibt still.
+    func tagesblickSenden() async {
+        guard gekoppelt, let daten = await KalenderText.tagesblick() else { return }
+        let _: TagesblickAblage? = try? await frage(.tagesblickSenden, TagesblickSenden(daten: daten))
+    }
+
     func projekteLaden() async {
         guard gekoppelt else { return }
         do {

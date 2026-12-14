@@ -51,6 +51,7 @@ struct WurzelAnsicht: View {
                 erlaubnisse.auffrischen()      // der Nutzer kann in den iPhone-Einstellungen etwas geändert haben
                 Task {
                     await nova.auffrischen()   // Verlauf und offene Fragen frisch vom Mini-PC
+                    await nova.tagesblickSenden()
                 }
             } else {
                 zuhoerer.abbrechen()           // im Hintergrund wird nie zugehört

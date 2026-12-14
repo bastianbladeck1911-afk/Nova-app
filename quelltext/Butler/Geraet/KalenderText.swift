@@ -1,5 +1,6 @@
 // Termine und offene Erinnerungen als kurzer Text für eine Frage an Nova (Auftrag 032).
-// Nur lesend, nur wenn die Frage danach klingt und die Erlaubnis da ist. Nichts wird gespeichert.
+// Nur lesend, nur wenn die Frage danach klingt und die Erlaubnis da ist.
+// Dazu (033) die nächsten paar Einträge für den Startbildschirm am Mini-PC.
 import Foundation
 import EventKit
 
@@ -14,6 +15,37 @@ enum KalenderText {
     static func passtZu(_ frage: String) -> Bool {
         let klein = frage.lowercased()
         return muster.contains { klein.range(of: $0, options: .regularExpression) != nil }
+    }
+
+    private struct Eintrag: Encodable {
+        let beginn: Int
+        let ganztags: Bool
+        let titel: String
+    }
+
+    private struct Blick: Encodable {
+        let stand: Int
+        let termine: [Eintrag]
+        let erinnerungen: [Eintrag]
+    }
+
+    /// Für den Startbildschirm: je höchstens sechs Einträge, Titel höchstens 60 Zeichen. „nil“: keine volle Erlaubnis für beides.
+    static func tagesblick(jetzt: Date = Date()) async -> String? {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess,
+              EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { return nil }
+        let gelesen = await Task.detached { Leser.termine(ab: jetzt) }.value
+        let termine = Uebersicht.ohneDoppelte(gelesen, kalender: Calendar.current).sorted { $0.beginn < $1.beginn }
+        let aufgaben = await Leser.aufgaben().sorted { ($0.faellig ?? .distantFuture) < ($1.faellig ?? .distantFuture) }
+        let kurz = { (titel: String) -> String in
+            let glatt = String(String.UnicodeScalarView(titel.unicodeScalars.prefix(60)))
+            return glatt.isEmpty ? "Ohne Titel" : glatt
+        }
+        let blick = Blick(
+            stand: Int(jetzt.timeIntervalSince1970),
+            termine: termine.prefix(6).map { Eintrag(beginn: Int($0.beginn.timeIntervalSince1970), ganztags: $0.ganztags, titel: kurz($0.titel)) },
+            erinnerungen: aufgaben.prefix(6).map { Eintrag(beginn: $0.faellig.map { Int($0.timeIntervalSince1970) } ?? 0, ganztags: false, titel: kurz($0.titel)) })
+        guard let roh = try? JSONEncoder().encode(blick), roh.count <= 4_000 else { return nil }
+        return String(data: roh, encoding: .utf8)
     }
 
     /// „nil“: keine Erlaubnis, dann geht nichts mit.

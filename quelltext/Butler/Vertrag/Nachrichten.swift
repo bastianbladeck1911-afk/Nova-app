@@ -17,6 +17,7 @@ enum NachrichtArt: String, Codable {
     case verlaufHolen = "verlauf_holen"
     case hausHolen = "haus_holen"
     case projekteHolen = "projekte_holen"
+    case tagesblickSenden = "tagesblick_senden"
     case pushAnmelden = "push_anmelden"
     case hausSchalten = "haus_schalten"
     case vorschlagAntwort = "vorschlag_antwort"
@@ -99,6 +100,14 @@ struct ChatSenden: Codable {
     let text: String
     let eingabe: String                // "text" oder "sprache"
     var daten: String? = nil           // Termine und Erinnerungen, nur wenn danach gefragt wird (032)
+}
+
+struct TagesblickSenden: Codable {
+    let daten: String                  // die nächsten Termine und Erinnerungen als JSON-Text (033)
+}
+
+struct TagesblickAblage: Decodable {
+    let gespeichert: Bool
 }
 
 struct VerlaufHolen: Codable {
