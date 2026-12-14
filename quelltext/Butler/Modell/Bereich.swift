@@ -39,7 +39,7 @@ enum Bereich: String, CaseIterable, Identifiable, Hashable {
     var nochNichtVerbunden: String? {
         switch self {
         case .projekte:
-            return "Hier siehst du später, woran Nova für dich baut. Dafür muss die App erst sicher mit Nova zu Hause verbunden sein. Bis dahin steht hier nichts, auch keine Beispiele."
+            return "Hier siehst du später, woran Nova für dich baut. Diese Seite ist noch nicht fertig. Bis dahin steht hier nichts, auch keine Beispiele."
         case .dashboard, .haus, .einstellungen:
             return nil
         }

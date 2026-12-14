@@ -89,7 +89,7 @@ struct NochNichtVerbundenAnsicht: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label("Noch nicht verbunden", systemImage: bereich.symbol)
+            Label("Kommt noch", systemImage: bereich.symbol)
         } description: {
             Text(bereich.nochNichtVerbunden ?? "")
         }

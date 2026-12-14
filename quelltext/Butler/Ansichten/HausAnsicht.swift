@@ -87,6 +87,7 @@ struct HausAnsicht: View {
                     }
                     .padding(.vertical, 2)
                 }
+                .scrollClipDisabled()                            // die Reihe läuft bis zum Bildschirmrand
             }
             LazyVGrid(columns: spalten, alignment: .leading, spacing: 12) {
                 ForEach(geraete) { kachel in
