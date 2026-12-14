@@ -303,21 +303,34 @@ final class Nova: ObservableObject {
         }
     }
 
-    func hausLaden() async {
-        guard gekoppelt else { return }
+    /// „leise“: das Nachziehen im Hintergrund. Es meldet keine Fehler und überschreibt keinen frischen Tipp.
+    func hausLaden(leise: Bool = false) async {
+        guard gekoppelt, !(leise && schaltetGerade > 0) else { return }
+        let vorher = schaltungen
         do {
             let haus: HausStand = try await frage(.hausHolen, Leer())
+            guard vorher == schaltungen else { return }           // inzwischen wurde getippt: der Stand ist veraltet
             raeume = haus.raeume
             hausHinweis = HausRegeln.hinweis(haus.hinweis)
             meldung = nil
         } catch {
-            melden(error)
+            if !leise { melden(error) }
         }
     }
 
-    /// Ein Tipp auf eine Kachel: Wunsch an den Dienst, der neue Stand kommt von dort zurück.
+    private var schaltungen = 0
+    private var schaltetGerade = 0
+
+    /// Ein Tipp auf eine Kachel: Die Kachel springt sofort um, der Wunsch geht an den Dienst, sein Stand gilt danach.
+    /// Klappt es nicht, springt die Kachel zurück.
     func schalten(_ kachel: Kachel, _ wunsch: Schaltwunsch) async {
         guard gekoppelt else { return }
+        schaltungen += 1
+        schaltetGerade += 1
+        defer { schaltetGerade -= 1 }
+        if let alle = raeume {
+            raeume = HausRegeln.ersetzt(alle, durch: HausRegeln.erwartet(kachel, wunsch))
+        }
         do {
             let inhalt = HausSchalten(kennung: kachel.kennung, aktion: wunsch.aktion, wert: wunsch.wert)
             let ergebnis: Geschaltet = try await frage(.hausSchalten, inhalt)
@@ -326,6 +339,9 @@ final class Nova: ObservableObject {
             }
             meldung = nil
         } catch {
+            if let alle = raeume {
+                raeume = HausRegeln.ersetzt(alle, durch: kachel)
+            }
             melden(error)
         }
     }

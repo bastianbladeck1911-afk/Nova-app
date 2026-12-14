@@ -60,6 +60,27 @@ enum HausRegeln {
         raum.geraete.filter { $0.art != .szene }
     }
 
+    /// Wie die Kachel nach dem Wunsch aussehen wird. Die App zeigt das sofort; die Antwort des Dienstes gilt danach.
+    static func erwartet(_ kachel: Kachel, _ wunsch: Schaltwunsch) -> Kachel {
+        let an: Bool
+        var helligkeit = kachel.helligkeit
+        switch wunsch.aktion {
+        case .an: an = true
+        case .aus: an = false
+        case .helligkeit:
+            an = wunsch.wert > 0
+            if wunsch.wert > 0 { helligkeit = wunsch.wert }
+        case .ausloesen: return kachel
+        }
+        return Kachel(kennung: kachel.kennung, name: kachel.name, art: kachel.art, an: an, helligkeit: helligkeit,
+                      erreichbar: kachel.erreichbar)
+    }
+
+    /// Wie viele Geräte eines Raums gerade an sind.
+    static func anzahlAn(_ raum: Raum) -> Int {
+        geraete(raum).filter { $0.an && $0.erreichbar }.count
+    }
+
     /// Setzt den neuen Stand einer Kachel ein, den der Dienst nach dem Schalten zurückgibt.
     static func ersetzt(_ raeume: [Raum], durch neu: Kachel) -> [Raum] {
         raeume.map { raum in

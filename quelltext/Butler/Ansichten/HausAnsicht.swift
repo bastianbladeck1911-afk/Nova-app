@@ -11,6 +11,8 @@ struct HausAnsicht: View {
     @Environment(\.colorScheme) private var schema
     @State private var beschaeftigt: Set<String> = []
     @State private var dimmen: Kachel?
+    @State private var getippt = 0
+    @Environment(\.scenePhase) private var phase
 
     private var farbe: Tiefblau { .fuer(schema) }
     private let spalten = [GridItem(.adaptive(minimum: 148), spacing: 12)]
@@ -49,9 +51,16 @@ struct HausAnsicht: View {
         .background(TiefblauGrund())
         .navigationTitle("Haussteuerung")
         .toolbarBackground(.hidden, for: .navigationBar)
-        .task {
+        .task(id: phase) {
+            guard phase == .active else { return }
             await nova.hausLaden()
+            while !Task.isCancelled {                             // nur solange diese Seite offen ist
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                if Task.isCancelled { break }
+                await nova.hausLaden(leise: true)
+            }
         }
+        .sensoryFeedback(.impact(weight: .light), trigger: getippt)
         .refreshable {
             await nova.hausLaden()
         }
@@ -74,10 +83,19 @@ struct HausAnsicht: View {
         let szenen = HausRegeln.szenen(raum)
         let geraete = HausRegeln.geraete(raum)
         return VStack(alignment: .leading, spacing: 14) {
-            Text(verbatim: raum.name)
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(farbe.tinte)
-                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .firstTextBaseline) {
+                Text(verbatim: raum.name)
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(farbe.tinte)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                if HausRegeln.anzahlAn(raum) > 0 {
+                    Text("\(HausRegeln.anzahlAn(raum)) an")
+                        .font(.subheadline)
+                        .monospacedDigit()
+                        .foregroundStyle(farbe.tinte2)
+                }
+            }
             if !szenen.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
@@ -155,8 +173,8 @@ struct HausAnsicht: View {
             .contentShape(form)
         }
         .buttonStyle(.plain)
-        .disabled(!kachel.erreichbar || beschaeftigt.contains(kachel.kennung))
-        .opacity(!kachel.erreichbar ? 0.45 : (beschaeftigt.contains(kachel.kennung) ? 0.6 : 1))
+        .disabled(!kachel.erreichbar)
+        .opacity(!kachel.erreichbar ? 0.45 : 1)
         .animation(.novaHerein, value: an)
         .accessibilityLabel(HausRegeln.vorlesen(kachel))
         .accessibilityHint(kachel.an ? "Schaltet aus" : "Schaltet an")
@@ -185,11 +203,14 @@ struct HausAnsicht: View {
 
     private func schalte(_ kachel: Kachel, _ wunsch: Schaltwunsch) {
         guard !beschaeftigt.contains(kachel.kennung) else { return }
+        getippt += 1
         beschaeftigt.insert(kachel.kennung)
         Task {
             await nova.schalten(kachel, wunsch)
             if kachel.art == .szene {
                 await nova.hausLaden()                           // eine Szene ändert mehrere Lampen
+                try? await Task.sleep(nanoseconds: 1_200_000_000)  // Lampen brauchen einen Moment
+                await nova.hausLaden(leise: true)
             }
             beschaeftigt.subtract([kachel.kennung])
         }

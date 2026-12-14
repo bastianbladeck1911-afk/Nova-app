@@ -36,18 +36,33 @@ struct NetzVerbindung: Verbindung {
         anfrage.timeoutInterval = NetzVerbindung.warten
         anfrage.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        let rahmen = URLSessionConfiguration.ephemeral          // nichts auf die Platte, kein Zwischenspeicher
-        rahmen.urlCache = nil
-        rahmen.httpCookieStorage = nil
-        rahmen.timeoutIntervalForRequest = NetzVerbindung.warten
-        let sitzung = URLSession(configuration: rahmen, delegate: Waechter(fingerabdruck: fingerabdruck), delegateQueue: nil)
-        defer { sitzung.finishTasksAndInvalidate() }
-
-        let (daten, antwort) = try await sitzung.data(for: anfrage)
+        let (daten, antwort) = try await Sitzungen.fuer(fingerabdruck).data(for: anfrage)
         guard (antwort as? HTTPURLResponse)?.statusCode == 200, daten.count <= NetzVerbindung.antwortHoechstens else {
             throw VerbindungsFehler.antwort
         }
         return daten
+    }
+}
+
+/// Eine Sitzung je Fingerabdruck, wiederverwendet: So muss die Verschlüsselung nicht bei jedem Tipp neu aufgebaut
+/// werden. Jede Sitzung prüft weiter nur ihren einen Fingerabdruck.
+private enum Sitzungen {
+    private static let reihe = DispatchQueue(label: "nova.sitzungen")
+    nonisolated(unsafe) private static var offen: [String: URLSession] = [:]
+
+    static func fuer(_ fingerabdruck: String) -> URLSession {
+        reihe.sync { suchen(fingerabdruck) }
+    }
+
+    private static func suchen(_ fingerabdruck: String) -> URLSession {
+        if let da = offen[fingerabdruck] { return da }
+        let rahmen = URLSessionConfiguration.ephemeral          // nichts auf die Platte, kein Zwischenspeicher
+        rahmen.urlCache = nil
+        rahmen.httpCookieStorage = nil
+        rahmen.timeoutIntervalForRequest = NetzVerbindung.warten
+        let neu = URLSession(configuration: rahmen, delegate: Waechter(fingerabdruck: fingerabdruck), delegateQueue: nil)
+        offen[fingerabdruck] = neu
+        return neu
     }
 }
 
