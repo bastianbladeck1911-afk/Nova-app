@@ -12,14 +12,14 @@ defaults:
     shell: bash
 concurrency:
   group: spiel
-  cancel-in-progress: false
+  cancel-in-progress: true
 env:
   XCODE_PFAD: /Applications/Xcode_26.3.app
   XCODEGEN_ADRESSE: "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip"
   XCODEGEN_PRUEFSUMME: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
 jobs:
   testflight:
-    runs-on: macos-15
+    runs-on: macos-15-intel   # eigener Vorrat an Rechnern, kostenlos (öffentliches Projekt)
     timeout-minutes: 30
     if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
     steps:
