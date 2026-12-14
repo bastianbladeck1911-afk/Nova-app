@@ -14,17 +14,17 @@ struct DashboardAnsicht: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Mass.abstand) {
-                Kachel(art: .kalender, frage: "Termine zeigen", erklaert: true) {
+                ErlaubnisKachel(art: .kalender, frage: "Termine zeigen", erklaert: true) {
                     kalender
                 }
-                Kachel(art: .erinnerungen, frage: "Erinnerungen zeigen", erklaert: true) {
+                ErlaubnisKachel(art: .erinnerungen, frage: "Erinnerungen zeigen", erklaert: true) {
                     erinnerungen
                 }
                 HStack(alignment: .top, spacing: Mass.abstand) {
-                    Kachel(art: .kontakte, frage: "Zählen", erklaert: false) {
+                    ErlaubnisKachel(art: .kontakte, frage: "Zählen", erklaert: false) {
                         anzahl(daten.kontakte, eins: "Kontakt", viele: "Kontakte", auswahl: erlaubnisse.stand(.kontakte) == .auswahl)
                     }
-                    Kachel(art: .fotos, frage: "Zählen", erklaert: false) {
+                    ErlaubnisKachel(art: .fotos, frage: "Zählen", erklaert: false) {
                         anzahl(daten.fotos, eins: "Foto", viele: "Fotos", auswahl: erlaubnisse.stand(.fotos) == .auswahl)
                     }
                 }
@@ -173,7 +173,7 @@ struct DashboardAnsicht: View {
 }
 
 /// Eine Glas-Kachel für genau eine Erlaubnis: Inhalt, wenn erlaubt; sonst die Frage oder der Weg zum Ändern.
-struct Kachel<Inhalt: View>: View {
+struct ErlaubnisKachel<Inhalt: View>: View {
     let art: ErlaubnisArt
     /// Beschriftung des Knopfs, der um die Erlaubnis bittet. Sagt, was danach passiert.
     let frage: String

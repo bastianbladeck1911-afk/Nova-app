@@ -1,4 +1,4 @@
-// Stand und Abfrage der sechs Erlaubnisse (Auftrag 023). Entscheiden tut immer das iPhone, nie die App.
+// Stand und Abfrage der sieben Erlaubnisse (Auftrag 023; Kamera seit Auftrag 025). Entscheiden tut immer das iPhone, nie die App.
 // Gefragt wird nur, wenn der Nutzer eine Funktion antippt, nie beim Start. Zurücknehmen kann er jede Erlaubnis
 // in den iPhone-Einstellungen; die App liest den Stand neu, sobald sie wieder vorne ist.
 // Hier wird nichts gelesen außer dem Stand selbst, nichts gespeichert und nichts gesendet.
@@ -77,6 +77,13 @@ enum ErlaubnisAbfrage {
             case .restricted: return .gesperrt
             default: return .abgelehnt
             }
+        case .kamera:
+            switch AVCaptureDevice.authorizationStatus(for: .video) {
+            case .authorized: return .erlaubt
+            case .notDetermined: return .offen
+            case .restricted: return .gesperrt
+            default: return .abgelehnt
+            }
         }
     }
 
@@ -108,6 +115,8 @@ enum ErlaubnisAbfrage {
                     weiter.resume()
                 }
             }
+        case .kamera:
+            _ = await AVCaptureDevice.requestAccess(for: .video)
         }
     }
 }

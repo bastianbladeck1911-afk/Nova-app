@@ -1,4 +1,4 @@
-// Die Chatzeile am unteren Rand (Auftrag 023). Rechts ein runder Knopf, der sich wandelt:
+// Die Chatzeile am unteren Rand (Auftrag 023; seit Auftrag 025 geht der Text an Nova auf dem Mini-PC). Rechts ein runder Knopf, der sich wandelt:
 // Mikrofon, solange die Zeile leer und die Tastatur zu ist; Senden, sobald getippt wird; Stopp, solange Nova zuhört.
 // Die Zeile rutscht mit der Tastatur nach oben (das macht das iPhone selbst).
 // Um Mikrofon und Spracherkennung wird erst beim ersten Tipp auf das Mikrofon gefragt.
@@ -6,14 +6,17 @@ import SwiftUI
 
 struct Chatzeile: View {
     var tippt: FocusState<Bool>.Binding
-    /// Nimmt den Text ins Gespräch auf. Antwort: Wurde er aufgenommen?
-    let senden: (String) -> Bool
+    /// Ist die App mit Nova verbunden? Sonst bleibt der Senden-Knopf gesperrt, und der Text bleibt stehen.
+    let bereit: Bool
+    /// Schickt den Text an Nova (zweiter Wert: wurde er gesprochen?). Antwort: Wurde er angenommen?
+    let senden: (String, Bool) -> Bool
 
     @EnvironmentObject private var erlaubnisse: Erlaubnisse
     @EnvironmentObject private var zuhoerer: Zuhoerer
     @Environment(\.colorScheme) private var schema
     @State private var text = ""
     @State private var vorDemSprechen = ""
+    @State private var gesprochen = false
     @State private var fehlt: ErlaubnisArt?
 
     private enum Knopf {
@@ -59,6 +62,9 @@ struct Chatzeile: View {
         .animation(.novaHerein, value: knopf)
         .onChange(of: zuhoerer.gehoert) { _, neu in
             text = Diktat.zusammen(vorher: vorDemSprechen, gesprochen: neu)
+            if !neu.isEmpty {
+                gesprochen = true
+            }
         }
         .onChange(of: tippt.wrappedValue) { _, tipptJetzt in
             if tipptJetzt, !zuhoerer.hoert {
@@ -69,7 +75,7 @@ struct Chatzeile: View {
 
     private var rundknopf: some View {
         let gefuellt = knopf != .sprechen
-        let gesperrt = knopf == .senden && leer
+        let gesperrt = knopf == .senden && (leer || !bereit)
         return Button(action: tippen) {
             Image(systemName: symbol)
                 .font(.system(size: 20, weight: .semibold))
@@ -135,8 +141,9 @@ struct Chatzeile: View {
             zuhoerer.beenden()
         case .senden:
             zuhoerer.abbrechen()
-            if senden(text) {
+            if senden(text, gesprochen) {
                 text = ""
+                gesprochen = false
             }
         case .sprechen:
             Task {

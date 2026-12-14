@@ -1,0 +1,325 @@
+// Die Verbindung der App zu Nova (Auftrag 025): verpackt, unterschreibt, sendet und zeigt die Antwort.
+// Diese Klasse entscheidet nichts. Was Nova darf und was geschaltet wird, prüft allein der Dienst auf dem Mini-PC.
+// Gemerkt wird nur die Kopplung (Dienste/Schluessel.swift, „Merker“). Gespräch, Haus und Fragen leben nur im
+// Arbeitsspeicher und kommen beim Öffnen frisch vom Mini-PC. Nichts wird protokolliert.
+// Wann die App als verbunden gilt (Fund F1 der Sicherheit): nur, nachdem du das Fertig-Wort vom Mini-PC richtig
+// eingetippt hast. Die App vergleicht es mit dem Wort, das sie selbst gerechnet hat. Was ein Server antwortet, zählt
+// dafür nicht: Auch ein fremder Rechner könnte „in Ordnung“ sagen.
+import SwiftUI
+
+enum NovaFehler: Error {
+    case nichtGekoppelt
+    case nichtErreichbar
+    case abgelehnt(Grund)
+}
+
+@MainActor
+final class Nova: ObservableObject {
+    @Published private(set) var stand: VerbindungsStand = .nichtGekoppelt
+    @Published private(set) var gespraech = Gespraech()
+    /// Der eigene Text, solange Nova noch nachdenkt. Danach steht er im Gespräch.
+    @Published private(set) var unterwegs: String?
+    @Published private(set) var vorschlag: Vorschlag?
+    @Published private(set) var raeume: [Raum]?
+    @Published private(set) var hausHinweis: String?
+    @Published private(set) var fragen: [Frage] = []
+    /// Ein Satz, wenn zuletzt etwas nicht geklappt hat. Die Oberfläche zeigt ihn und räumt ihn weg.
+    @Published var meldung: String?
+
+    private let verbindung: Verbindung
+    private var kopplung: Kopplung?
+    /// Das laufende Koppeln mit dem selbst gerechneten Fertig-Wort. Nur im Arbeitsspeicher, nie angezeigt, nie gesendet.
+    private var versuch: Koppelversuch?
+    private var frischtAuf = false
+
+    init(verbindung: Verbindung = NetzVerbindung()) {
+        self.verbindung = verbindung
+        if let gemerkt = Merker.lesen(), gemerkt.bestaetigt, Koppelbild.istAdresse(gemerkt.adresse) {
+            kopplung = gemerkt
+            stand = .verbunden
+        } else {
+            Merker.entfernen()                                   // ein halbes Koppeln gilt nach einem Neustart nicht
+        }
+    }
+
+    var gekoppelt: Bool { kopplung?.bestaetigt == true }
+
+    // MARK: Senden
+
+    /// Sendet eine Nachricht und liest die Antwort. Laufen zwei Nachrichten fast gleichzeitig, kann die spätere die
+    /// frühere überholen; der Dienst lehnt die frühere dann als „zu alt“ ab und tut nichts. Nur in diesem Fall wird
+    /// sie einmal mit neuer Nummer wiederholt. Bei jedem anderen Fehler wird nie von selbst wiederholt: Sonst könnte
+    /// etwas doppelt geschaltet werden.
+    private func frage<Inhalt: Codable, Daten: Decodable>(_ art: NachrichtArt, _ inhalt: Inhalt, mit schluessel: SchluesselArt = .geraet,
+                                                          anzeige: String = "") async throws -> Daten {
+        do {
+            return try await einmal(art, inhalt, mit: schluessel, anzeige: anzeige)
+        } catch NovaFehler.abgelehnt(.zaehlerAlt) where schluessel == .geraet {
+            return try await einmal(art, inhalt, mit: schluessel, anzeige: anzeige)
+        }
+    }
+
+    private func einmal<Inhalt: Codable, Daten: Decodable>(_ art: NachrichtArt, _ inhalt: Inhalt, mit schluessel: SchluesselArt,
+                                                           anzeige: String) async throws -> Daten {
+        guard var gemerkt = kopplung else { throw NovaFehler.nichtGekoppelt }
+        gemerkt.laufnummer = Laufnummer.naechste(letzte: gemerkt.laufnummer, jetzt: Date())
+        kopplung = gemerkt
+        if gemerkt.bestaetigt { Merker.schreiben(gemerkt) }
+
+        let koerper = Koerper(v: Vertrag.version, art: art, geraet: gemerkt.geraet, zaehler: gemerkt.laufnummer,
+                              schluessel: schluessel, inhalt: inhalt)
+        let text = String(decoding: try JSONEncoder().encode(koerper), as: UTF8.self)
+        let unterschrift = try await Task.detached {
+            try Schluesselbund.unterschreiben(text, mit: schluessel, anzeige: anzeige)
+        }.value
+
+        let roh: Data
+        do {
+            roh = try await verbindung.sende(Nachricht(koerper: text, unterschrift: unterschrift), an: gemerkt.adresse,
+                                             fingerabdruck: gemerkt.fingerabdruck)
+        } catch {
+            if gemerkt.bestaetigt, kopplung != nil { stand = .nichtErreichbar }
+            throw NovaFehler.nichtErreichbar
+        }
+        let kopf = try JSONDecoder().decode(AntwortKopf.self, from: roh)
+        guard kopf.ok else {
+            if kopf.grund == .unbekanntesGeraet || kopf.grund == .geraetGesperrt {
+                stand = .abgelehnt(kopf.grund)
+            }
+            throw NovaFehler.abgelehnt(kopf.grund)
+        }
+        if gemerkt.bestaetigt, kopplung != nil { stand = .verbunden }     // nicht, wenn inzwischen getrennt wurde
+        return try JSONDecoder().decode(AntwortDaten<Daten>.self, from: roh).daten
+    }
+
+    /// Macht aus einem Fehler den Satz für die Oberfläche.
+    private func melden(_ fehler: Error) {
+        switch fehler {
+        case NovaFehler.abgelehnt(let grund): meldung = grund.satz
+        case NovaFehler.nichtErreichbar: meldung = VerbindungsStand.nichtErreichbar.satz
+        case NovaFehler.nichtGekoppelt: meldung = VerbindungsStand.nichtGekoppelt.satz
+        case is SchluesselFehler: meldung = "Der Schlüssel im iPhone ließ sich nicht benutzen. Bitte neu koppeln."
+        default: meldung = "Das hat nicht geklappt. Versuch es noch einmal."
+        }
+    }
+
+    // MARK: Koppeln
+
+    /// Nach dem Scannen oder Einfügen: zwei neue Schlüsselpaare im Chip anlegen und in zwei Schritten anmelden.
+    /// Schritt 1: Code, öffentliche Schlüssel und die Zusage auf einen eigenen Zufallswert. Der Dienst antwortet mit
+    /// seinem Zufallswert. Schritt 2: den eigenen Zufallswert zeigen. Die sechs Ziffern und das Fertig-Wort rechnet die
+    /// App danach selbst, mit dem Fingerabdruck, den sie sich aus Bild oder Text gemerkt hat. Vom Dienst nimmt sie
+    /// weder Ziffern noch Wort an. Verbunden ist sie danach noch nicht: Das entscheidet allein fertigwortPruefen.
+    func koppeln(_ bild: Koppelbild) async {
+        meldung = nil
+        versuch = nil
+        do {
+            let geraet = try Schluesselbund.anlegen(.geraet)
+            let freigabe = try Schluesselbund.anlegen(.freigabe)
+            let zufall = Koppelrechnung.zufall()
+            kopplung = Kopplung(adresse: bild.adresse, fingerabdruck: bild.fingerabdruck, geraet: "", bestaetigt: false, laufnummer: 0)
+            let zusage = Koppelrechnung.zusage(schluesselGeraet: geraet, schluesselFreigabe: freigabe, zufallApp: zufall)
+            let inhalt = GeraetAnmelden(code: bild.code, geraet_art: .iphone, schluessel_geraet: geraet, schluessel_freigabe: freigabe,
+                                        zusage: zusage)
+            let angemeldet: Angemeldet = try await frage(.geraetAnmelden, inhalt)
+            guard Koppelbild.istHex(angemeldet.zufall, laenge: 64), Koppelbild.istHex(angemeldet.geraet, laenge: 16) else {
+                throw NovaFehler.abgelehnt(.formFalsch)
+            }
+            kopplung?.geraet = angemeldet.geraet
+            let _: Leer = try await frage(.geraetOeffnen, GeraetOeffnen(zufall: zufall))
+            let ziffern = Koppelrechnung.pruefzeichen(
+                code: bild.code, fingerabdruck: bild.fingerabdruck, schluesselGeraet: geraet, schluesselFreigabe: freigabe,
+                zufallApp: zufall, zufallDienst: angemeldet.zufall)
+            let wort = Koppelrechnung.fertigwort(
+                code: bild.code, fingerabdruck: bild.fingerabdruck, schluesselGeraet: geraet, schluesselFreigabe: freigabe,
+                zufallApp: zufall, zufallDienst: angemeldet.zufall)
+            versuch = Koppelversuch(ziffern: ziffern, wort: wort)
+            stand = .wartetAufBestaetigung(ziffern)
+        } catch {
+            koppelnVerwerfen()
+            melden(error)
+        }
+    }
+
+    /// Du hast das Fertig-Wort vom Mini-PC eingetippt. Die App vergleicht es mit ihrem eigenen und fragt dazu niemanden.
+    /// Nur hier wird aus dem Koppeln eine Verbindung. Antwort: Ist die App jetzt verbunden?
+    func fertigwortPruefen(_ eingabe: String) async -> Bool {
+        guard case .wartetAufBestaetigung = stand, var laufend = versuch, kopplung != nil else { return gekoppelt }
+        let ergebnis = laufend.pruefen(eingabe)
+        versuch = laufend
+        switch ergebnis {
+        case .stimmt:
+            versuch = nil
+            kopplung?.bestaetigt = true
+            if let gemerkt = kopplung { Merker.schreiben(gemerkt) }
+            stand = .verbunden
+            meldung = nil
+            await auffrischen()
+            return true
+        case .nochmal:
+            meldung = "Das Wort stimmt nicht. Tippe genau das Fertig-Wort ein, das der Mini-PC zeigt."
+            return false
+        case .verworfen:
+            koppelnVerwerfen()
+            meldung = "Das Fertig-Wort war zu oft falsch. Die App ist nicht verbunden. Stimmte dein Tippen, war am anderen Ende nicht dein Mini-PC: Sag Zero Bescheid."
+            return false
+        }
+    }
+
+    /// Bricht ein laufendes Koppeln ab. Nichts bleibt gemerkt.
+    func koppelnAbbrechen() {
+        guard !gekoppelt else { return }
+        koppelnVerwerfen()
+        meldung = nil
+    }
+
+    private func koppelnVerwerfen() {
+        versuch = nil
+        kopplung = nil
+        Merker.entfernen()
+        stand = .nichtGekoppelt
+    }
+
+    /// Achtet beim Warten nur darauf, ob das Koppeln am Mini-PC verworfen wurde oder abgelaufen ist; dann geht die
+    /// Seite zurück auf Anfang. Eine gute Antwort bewirkt hier nichts und ihr Inhalt wird weggeworfen: Verbunden ist
+    /// die App erst mit dem Fertig-Wort.
+    func aufVerwerfenAchten() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard case .wartetAufBestaetigung = stand, versuch != nil else { return }
+            do {
+                let _: Fragen = try await frage(.fragenHolen, Leer())
+            } catch NovaFehler.abgelehnt(let grund) where Koppelversuch.vorbei(grund) {
+                guard versuch != nil, !gekoppelt else { return }      // inzwischen verbunden oder abgebrochen
+                koppelnVerwerfen()
+                meldung = "Das Koppeln wurde am Mini-PC beendet oder ist abgelaufen. Starte es dort neu."
+                return
+            } catch {
+                continue                                         // gerade nicht erreichbar oder noch nicht so weit
+            }
+        }
+    }
+
+    /// Trennt die App von Nova: Schlüssel und Kopplung verschwinden vom iPhone. Am Mini-PC bleibt das Gerät in der
+    /// Liste, kann aber nichts mehr unterschreiben.
+    func entkoppeln() {
+        Schluesselbund.entfernen(.geraet)
+        Schluesselbund.entfernen(.freigabe)
+        Merker.entfernen()
+        kopplung = nil
+        versuch = nil
+        gespraech.leeren()
+        unterwegs = nil
+        vorschlag = nil
+        raeume = nil
+        fragen = []
+        stand = .nichtGekoppelt
+    }
+
+    // MARK: Gespräch
+
+    /// Lädt die neuesten Beiträge und die offenen Fragen. Läuft beim Öffnen der App.
+    func auffrischen() async {
+        guard gekoppelt, !frischtAuf else { return }
+        frischtAuf = true
+        defer { frischtAuf = false }
+        do {
+            let verlauf: Verlauf = try await frage(.verlaufHolen, VerlaufHolen(vor: 0, anzahl: Gespraech.seite))
+            gespraech.uebernehmen(verlauf)
+            let liste: Fragen = try await frage(.fragenHolen, Leer())
+            fragen = liste.fragen
+            meldung = nil
+        } catch {
+            melden(error)
+        }
+    }
+
+    func aeltereLaden() async {
+        guard gekoppelt, gespraech.mehrAeltere else { return }
+        do {
+            let verlauf: Verlauf = try await frage(.verlaufHolen, VerlaufHolen(vor: gespraech.aeltesteNummer, anzahl: Gespraech.seite))
+            gespraech.uebernehmen(verlauf, aeltere: true)
+        } catch {
+            melden(error)
+        }
+    }
+
+    /// Schickt einen Text an Nova und wartet auf die Antwort. Antwort: Wurde er angenommen (dann leert sich die Zeile)?
+    func senden(_ roh: String, gesprochen: Bool) -> Bool {
+        let text = Gespraech.bereinigt(roh)
+        guard gekoppelt, unterwegs == nil, !text.isEmpty else { return false }
+        unterwegs = text
+        vorschlag = nil
+        meldung = nil
+        Task {
+            do {
+                let antwort: ChatAntwort = try await frage(.chatSenden, ChatSenden(text: text, eingabe: gesprochen ? "sprache" : "text"))
+                gespraech.aufnehmen([antwort.beitrag, antwort.antwort])
+                vorschlag = antwort.vorschlag
+            } catch {
+                melden(error)
+            }
+            unterwegs = nil
+        }
+        return true
+    }
+
+    /// Ja oder Nein zu Novas Vorschlag. Erst das unterschriebene Ja lässt den Dienst schalten.
+    func vorschlagBeantworten(ja: Bool) async {
+        guard gekoppelt, let offen = vorschlag else { return }
+        vorschlag = nil
+        do {
+            let inhalt = VorschlagAntwort(nummer: offen.nummer, pruefwert: offen.pruefwert, entscheidung: ja ? "ja" : "nein")
+            let ergebnis: VorschlagErgebnis = try await frage(.vorschlagAntwort, inhalt)
+            gespraech.aufnehmen([ergebnis.antwort])
+        } catch {
+            melden(error)
+        }
+    }
+
+    // MARK: Haus
+
+    func hausLaden() async {
+        guard gekoppelt else { return }
+        do {
+            let haus: HausStand = try await frage(.hausHolen, Leer())
+            raeume = haus.raeume
+            hausHinweis = HausRegeln.hinweis(haus.hinweis)
+            meldung = nil
+        } catch {
+            melden(error)
+        }
+    }
+
+    /// Ein Tipp auf eine Kachel: Wunsch an den Dienst, der neue Stand kommt von dort zurück.
+    func schalten(_ kachel: Kachel, _ wunsch: Schaltwunsch) async {
+        guard gekoppelt else { return }
+        do {
+            let inhalt = HausSchalten(kennung: kachel.kennung, aktion: wunsch.aktion, wert: wunsch.wert)
+            let ergebnis: Geschaltet = try await frage(.hausSchalten, inhalt)
+            if let alle = raeume {
+                raeume = HausRegeln.ersetzt(alle, durch: ergebnis.geraet)
+            }
+            meldung = nil
+        } catch {
+            melden(error)
+        }
+    }
+
+    // MARK: Fragen
+
+    /// Ja oder Nein zu einer Frage. Ein Ja der Stufe „Face ID“ unterschreibt der Freigabe-Schlüssel; dabei fragt das
+    /// iPhone selbst nach Face ID und zeigt den Text der Frage.
+    func beantworten(_ frage: Frage, ja: Bool) async {
+        guard gekoppelt else { return }
+        do {
+            let inhalt = FrageAntwort(kennung: frage.kennung, pruefwert: frage.pruefwert, entscheidung: ja ? "ja" : "nein")
+            let mitFaceId = ja && frage.stufe == .faceId
+            let _: Entschieden = try await self.frage(.frageAntwort, inhalt, mit: mitFaceId ? .freigabe : .geraet, anzeige: frage.text)
+            fragen.removeAll { $0.kennung == frage.kennung }
+            meldung = nil
+        } catch {
+            melden(error)
+        }
+    }
+}

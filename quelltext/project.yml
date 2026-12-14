@@ -1,6 +1,7 @@
 # Beschreibung des Projekts für das Werkzeug XcodeGen. Es erzeugt die Projektdatei erst in der Bauumgebung.
 # Die App-Kennung steht hier bewusst nur als Platzhalter (sie kommt nie in Chat, Bericht oder Protokoll).
 # Auftrag 023: Erlaubnis-Texte für Kalender, Erinnerungen, Kontakte, Fotos, Mikrofon und Spracherkennung ergänzt.
+# Auftrag 025: Dienste/ wird mitgebaut; Erlaubnis-Text für die Kamera (Koppeln) ergänzt; Texte an die Verbindung angepasst.
 # Wer diese Datei ändert, muss ihre Prüfsumme im Bauablauf neu setzen lassen; sonst wird gebaut, aber nicht hochgeladen.
 name: Butler
 options:
@@ -12,10 +13,7 @@ targets:
     type: application
     platform: iOS
     sources:
-      - path: Butler
-        excludes:                 # Dienste und die vier Bildschirme aus Auftrag 006 werden weiter nicht mitgebaut.
-          - "Dienste/**"          # So enthält die App nichts, was Schlüssel liest oder verbinden könnte.
-          - "Ansichten/Ansichten.swift"
+      - path: Butler               # seit Auftrag 025 wird alles mitgebaut, auch Dienste/ (Verbindung nach Hause)
     scheme:                       # ungeprüft: legt das Bau-Schema „Butler“ samt Tests an, damit der Bauablauf es findet
       testTargets: [ButlerTests]
     settings:
@@ -27,15 +25,18 @@ targets:
         INFOPLIST_KEY_NSFaceIDUsageDescription: "Mit Face ID bestätigst du Freigaben für Nova."
         # Erlaubnis-Texte (Auftrag 023). Das iPhone zeigt sie, wenn die App zum ersten Mal um die Erlaubnis bittet.
         # Jeder Satz stimmt für genau diese Version. Ändert sich, was die App mit den Daten tut, ändert sich der Satz.
-        # Ein Test im Simulator prüft, dass alle sechs im App-Paket ankommen (ButlerTests/PaketTests.swift).
+        # Ein Test im Simulator prüft, dass alle sieben im App-Paket ankommen (ButlerTests/PaketTests.swift).
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Damit du mit Nova sprechen kannst. Der Ton bleibt auf deinem iPhone und wird nicht gespeichert."
-        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Damit aus deinen Worten Text wird. Das passiert nur auf deinem iPhone."
-        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Damit Nova dir deine Termine zeigen kann. Nova ändert nichts, und in dieser Version bleibt alles auf deinem iPhone."
-        INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: "Damit Nova dir deine offenen Erinnerungen zeigen kann. Nova ändert nichts, und in dieser Version bleibt alles auf deinem iPhone."
+        INFOPLIST_KEY_NSCameraUsageDescription: "Damit du einmal das Bild am Monitor zu Hause scannen kannst. Nova nimmt kein Foto auf und speichert kein Bild."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Damit aus deinen Worten Text wird. Das passiert nur auf deinem iPhone; an Nova zu Hause geht nur der Text."
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Damit Nova dir deine Termine zeigen kann. Nova ändert nichts, und in dieser Version bleiben deine Termine auf deinem iPhone."
+        INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: "Damit Nova dir deine offenen Erinnerungen zeigen kann. Nova ändert nichts, und in dieser Version bleiben deine Erinnerungen auf deinem iPhone."
         INFOPLIST_KEY_NSContactsUsageDescription: "In dieser Version zählt Nova nur, wie viele Kontakte du hast. Namen und Nummern liest Nova nicht."
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "In dieser Version zählt Nova nur, wie viele Fotos du freigibst. Kein Foto verlässt dein iPhone."
         # Auftrag 016 (Recherche R6): erspart Apples Frage zur Verschlüsselung bei jedem Bau. Stimmt nur, solange die
         # App allein die eingebaute Verschlüsselung des iPhones nutzt; die Sicherheit bestätigt das vor dem ersten Bau.
+        # Auftrag 025: Die App nutzt weiter nur Eingebautes (gesicherte Verbindung des iPhones, Unterschriften aus dem
+        # Chip). Ob die Angabe damit weiter stimmt, bestätigt die Sicherheit vor dem Hochladen (ungeprüft).
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         # Auftrag 016, Paket A2 (alle Angaben Wissen des Planers, ungeprüft; ohne sie weist Apple den Bau vermutlich ab
         # oder zeigt ihn mit schwarzen Balken):

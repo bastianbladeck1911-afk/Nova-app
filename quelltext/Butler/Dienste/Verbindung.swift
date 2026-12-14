@@ -1,15 +1,83 @@
-// Der Weg zum Butler (Auftrag 006). ENTWURF, ungebaut.
-// In diesem Gerüst gibt es keine Adresse und keinen Zugriff auf das Netz. Die echte Verbindung kommt erst in Teil 2,
-// nach der Absicherung, und nur über das Anmelden mit dem einmaligen Code.
+// Der Weg zu Nova auf dem Mini-PC (Auftrag 025). Die einzige Datei der App, die ins Netz geht.
+// Sie kennt keine Adresse: Wohin es geht und welcher Schlüssel dort gelten muss, kommt beim Koppeln aus dem Bild am
+// Monitor. Erreichbar ist der Mini-PC nur im privaten Netz (Tailscale). Ist es aus, gibt es keinen Ersatzweg.
+// Verschlüsselt ist doppelt: außen das private Netz, innen der eigene Schlüssel des Dienstes. Die App redet nur
+// weiter, wenn der Fingerabdruck dieses Schlüssels genau der gemerkte ist; den üblichen Listen des iPhones vertraut
+// sie hier nicht. Sie folgt keiner Weiterleitung, speichert nichts zwischen und schreibt kein Protokoll.
+// UNGEPRÜFT: ob das iPhone eine Verbindung zu einer Adresse ohne öffentlichen Namen so zulässt (Frage U4).
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+import CryptoKit
+import Security
 
-protocol Verbindung {
-    func sende(_ nachricht: Nachricht) async throws -> Data
+enum VerbindungsFehler: Error {
+    case adresse
+    case antwort
 }
 
-/// Übungs-Verbindung: antwortet immer mit einer festen Ablehnung. Sie redet mit niemandem.
-struct UebungsVerbindung: Verbindung {
-    func sende(_ nachricht: Nachricht) async throws -> Data {
-        Data(#"{"ok":false,"grund":"unbekanntes_geraet","daten":{}}"#.utf8)
+protocol Verbindung {
+    func sende(_ nachricht: Nachricht, an adresse: String, fingerabdruck: String) async throws -> Data
+}
+
+struct NetzVerbindung: Verbindung {
+    /// Die Antwort von Nova darf dauern (sie denkt nach), aber nicht ewig.
+    static let warten: TimeInterval = 130
+    static let antwortHoechstens = 400_000
+
+    func sende(_ nachricht: Nachricht, an adresse: String, fingerabdruck: String) async throws -> Data {
+        guard Koppelbild.istAdresse(adresse), let ziel = URL(string: "https://\(adresse)/n") else {
+            throw VerbindungsFehler.adresse
+        }
+        var anfrage = URLRequest(url: ziel)
+        anfrage.httpMethod = "POST"
+        anfrage.httpBody = try JSONEncoder().encode(nachricht)
+        anfrage.timeoutInterval = NetzVerbindung.warten
+        anfrage.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let rahmen = URLSessionConfiguration.ephemeral          // nichts auf die Platte, kein Zwischenspeicher
+        rahmen.urlCache = nil
+        rahmen.httpCookieStorage = nil
+        rahmen.timeoutIntervalForRequest = NetzVerbindung.warten
+        let sitzung = URLSession(configuration: rahmen, delegate: Waechter(fingerabdruck: fingerabdruck), delegateQueue: nil)
+        defer { sitzung.finishTasksAndInvalidate() }
+
+        let (daten, antwort) = try await sitzung.data(for: anfrage)
+        guard (antwort as? HTTPURLResponse)?.statusCode == 200, daten.count <= NetzVerbindung.antwortHoechstens else {
+            throw VerbindungsFehler.antwort
+        }
+        return daten
+    }
+}
+
+/// Prüft den Schlüssel der Gegenseite: Nur der beim Koppeln gemerkte Fingerabdruck gilt. Keine Weiterleitungen.
+final class Waechter: NSObject, URLSessionDelegate, URLSessionTaskDelegate {
+    private let fingerabdruck: String
+
+    init(fingerabdruck: String) {
+        self.fingerabdruck = fingerabdruck
+    }
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        // „serverTrust“ gibt es nur bei der Frage nach dem Schlüssel der Gegenseite. Jede andere Frage wird abgelehnt.
+        guard let vertrauen = challenge.protectionSpace.serverTrust,
+              let kette = SecTrustCopyCertificateChain(vertrauen) as? [SecCertificate],
+              let blatt = kette.first else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        let abdruck = Hex.text(SHA256.hash(data: SecCertificateCopyData(blatt) as Data))
+        guard Koppelbild.istHex(fingerabdruck, laenge: 64), abdruck == fingerabdruck else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        completionHandler(.useCredential, URLCredential(trust: vertrauen))
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)                                   // nie woandershin
     }
 }

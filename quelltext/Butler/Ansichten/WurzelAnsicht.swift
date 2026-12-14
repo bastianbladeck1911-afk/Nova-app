@@ -1,11 +1,13 @@
-// Wurzel der Oberfläche (Auftrag 023): Startseite mit Gespräch, darüber das Seitenmenü, dahinter die vier Bereiche.
-// Hier leben die drei gemeinsamen Helfer: Erlaubnisse, Zuhörer, Gerätedaten. Gemerkt wird nur die Wahl „Aussehen“.
+// Wurzel der Oberfläche (Auftrag 023, 025): Startseite mit Gespräch, darüber das Seitenmenü, dahinter die vier Bereiche.
+// Hier leben die vier gemeinsamen Helfer: Erlaubnisse, Zuhörer, Gerätedaten und die Verbindung zu Nova.
+// Gemerkt wird die Wahl „Aussehen“ und (im Schlüsselbund des iPhones) die Kopplung.
 import SwiftUI
 
 struct WurzelAnsicht: View {
     @StateObject private var erlaubnisse = Erlaubnisse()
     @StateObject private var zuhoerer = Zuhoerer()
     @StateObject private var daten = Geraetedaten()
+    @StateObject private var nova = Nova()
     @AppStorage(Aussehen.merkname) private var aussehen = Aussehen.automatisch.rawValue
     @Environment(\.scenePhase) private var phase
     @State private var weg = NavigationPath()
@@ -21,6 +23,9 @@ struct WurzelAnsicht: View {
                     .navigationDestination(for: ErlaubnisArt.self) { art in
                         ErlaubnisAnsicht(art: art)
                     }
+                    .navigationDestination(for: Ziel.self) { _ in
+                        KoppelAnsicht()
+                    }
             }
             Seitenmenue(offen: $menueOffen) { bereich in
                 menueOffen = false
@@ -31,10 +36,14 @@ struct WurzelAnsicht: View {
         .environmentObject(erlaubnisse)
         .environmentObject(zuhoerer)
         .environmentObject(daten)
+        .environmentObject(nova)
         .preferredColorScheme(schema)
         .onChange(of: phase) { _, neu in
             if neu == .active {
                 erlaubnisse.auffrischen()      // der Nutzer kann in den iPhone-Einstellungen etwas geändert haben
+                Task {
+                    await nova.auffrischen()   // Verlauf und offene Fragen frisch vom Mini-PC
+                }
             } else {
                 zuhoerer.abbrechen()           // im Hintergrund wird nie zugehört
             }
@@ -48,7 +57,9 @@ struct WurzelAnsicht: View {
             DashboardAnsicht()
         case .einstellungen:
             EinstellungenAnsicht()
-        case .projekte, .haus:
+        case .haus:
+            HausAnsicht()
+        case .projekte:
             NochNichtVerbundenAnsicht(bereich: bereich)
         }
     }

@@ -1,33 +1,53 @@
-// Das Gespräch auf der Startseite (Auftrag 023). Nur Rechenregeln, keine Oberfläche, kein Netz.
-// Die Beiträge leben nur im Arbeitsspeicher: Beim Schließen der App sind sie weg (Regel 4 in „Was die App nie tut“).
-// Antworten gibt es in diesem Bau nicht. Nova ist noch nicht verbunden, und die Oberfläche sagt das.
+// Das Gespräch auf der Startseite (Auftrag 025). Nur Rechenregeln, keine Oberfläche, kein Netz.
+// Der Verlauf liegt beim Dienst auf dem Mini-PC. Die App lädt ihn beim Öffnen und hält ihn nur im Arbeitsspeicher:
+// Beim Schließen ist er hier weg und kommt beim nächsten Öffnen wieder vom Mini-PC.
 import Foundation
 
-struct Beitrag: Identifiable, Equatable {
-    let id: Int
-    let text: String
-}
-
 struct Gespraech: Equatable {
-    /// Längster Text, den die Chatzeile annimmt. Längeres wird gekürzt, damit die Anzeige ruhig bleibt.
-    static let hoechstlaenge = 4_000
+    /// Längster Text, den die Chatzeile annimmt (wie im Vertrag). Längeres wird gekürzt.
+    static let hoechstlaenge = Vertrag.textHoechstens
+    /// So viele Beiträge lädt die App auf einmal.
+    static let seite = 30
 
     private(set) var beitraege: [Beitrag] = []
+    /// Gibt es beim Dienst noch ältere Beiträge als die geladenen?
+    private(set) var mehrAeltere = false
 
-    /// Entfernt Leerraum am Anfang und Ende und kürzt auf die Höchstlänge.
+    /// Entfernt Leerraum am Anfang und Ende und kürzt auf die Höchstlänge. Endet der gekürzte Text auf Leerraum
+    /// (der Schnitt fiel hinter ein Wort), wird der auch entfernt.
     static func bereinigt(_ roh: String) -> String {
         let knapp = roh.trimmingCharacters(in: .whitespacesAndNewlines)
-        return String(knapp.prefix(hoechstlaenge))
+        return String(knapp.prefix(hoechstlaenge)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Nimmt einen Text ins Gespräch auf. Leeres wird nicht aufgenommen. Antwort: Wurde etwas aufgenommen?
-    @discardableResult
-    mutating func aufnehmen(_ roh: String) -> Bool {
-        let text = Gespraech.bereinigt(roh)
-        guard !text.isEmpty else { return false }
-        beitraege.append(Beitrag(id: beitraege.count + 1, text: text))
-        return true
+    /// Nummer, vor der ältere Beiträge nachgeladen werden. 0: es ist noch nichts geladen.
+    var aeltesteNummer: Int { beitraege.first?.nr ?? 0 }
+
+    /// Übernimmt eine geladene Seite. „aeltere“: Die Seite liegt vor dem, was schon da ist.
+    mutating func uebernehmen(_ verlauf: Verlauf, aeltere: Bool = false) {
+        if aeltere || beitraege.isEmpty {
+            mehrAeltere = verlauf.mehr
+        }
+        aufnehmen(verlauf.beitraege)
     }
+
+    /// Nimmt Beiträge auf: nach Nummer geordnet, jede Nummer nur einmal (der neuere Stand gewinnt).
+    mutating func aufnehmen(_ neue: [Beitrag]) {
+        var nachNummer: [Int: Beitrag] = [:]
+        for beitrag in beitraege + neue {
+            nachNummer[beitrag.nr] = beitrag
+        }
+        beitraege = nachNummer.values.sorted { $0.nr < $1.nr }
+    }
+
+    mutating func leeren() {
+        beitraege = []
+        mehrAeltere = false
+    }
+}
+
+extension Beitrag {
+    var vonNova: Bool { wer == "nova" }
 }
 
 enum Diktat {

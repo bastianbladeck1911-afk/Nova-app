@@ -1,4 +1,4 @@
-// Tests am fertigen App-Paket (Auftrag 023). Laufen nur in der Bauumgebung (Simulator), nicht am Mini-PC.
+// Tests am fertigen App-Paket (Auftrag 023, 025). Laufen nur in der Bauumgebung (Simulator), nicht am Mini-PC.
 // Wichtigster Test: Jeder Erlaubnis-Text steht wirklich im App-Paket. Fehlt einer, beendet das iPhone die App
 // in dem Moment, in dem sie um diese Erlaubnis bittet.
 #if canImport(UIKit)
@@ -12,6 +12,18 @@ final class PaketTests: XCTestCase {
             let text = paket.object(forInfoDictionaryKey: art.infoSchluessel) as? String ?? ""
             XCTAssertTrue(text.count > 20, "Erlaubnis-Text fehlt im App-Paket: \(art.infoSchluessel)")
         }
+    }
+
+    /// Ohne Koppeln kennt die App keine Gegenstelle: Sie sendet nichts und merkt sich nichts.
+    @MainActor
+    func testOhneKoppelnIstNichtsVerbunden() {
+        Merker.entfernen()
+        let nova = Nova()
+        XCTAssertFalse(nova.gekoppelt)
+        XCTAssertEqual(nova.stand, .nichtGekoppelt)
+        XCTAssertFalse(nova.senden("Testsatz", gesprochen: false))
+        XCTAssertNil(nova.unterwegs)
+        XCTAssertNil(Merker.lesen())
     }
 
     @MainActor

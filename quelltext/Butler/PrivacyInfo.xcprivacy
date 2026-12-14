@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Angaben zum Datenschutz für Apple (Auftrag 016, ergänzt in Auftrag 023): Die App verfolgt niemanden und sammelt
-     nichts; nichts verlässt das iPhone. Seit Auftrag 023 merkt sie sich eine einzige Einstellung (Aussehen) im
-     eigenen Speicher der App. Dafür verlangt Apple die Angabe unten mit dem Grund CA92.1 („nur für die App selbst“;
-     Wissen des Planers, ungeprüft).
-     Ob Apple die Datei für einen internen Test verlangt, ist nicht belegt (Recherche R6).
+<!-- Angaben zum Datenschutz für Apple (Auftrag 016, 023, 025): Die App verfolgt niemanden und gibt nichts an Dritte.
+     Seit Auftrag 025 redet sie mit genau einer Gegenstelle: dem eigenen Mini-PC des Nutzers im privaten Netz. Dorthin
+     gehen der Text aus dem Gespräch und Schaltwünsche für das Haus. Das ist kein „Sammeln“ im Sinn von Apple
+     (Wissen des Planers, ungeprüft: Daten, die nur zum eigenen Rechner des Nutzers gehen und bei keinem Anbieter landen).
+     Sie merkt sich die Wahl „Aussehen“ im eigenen Speicher der App; dafür verlangt Apple die Angabe unten mit dem
+     Grund CA92.1 („nur für die App selbst“; ungeprüft). Die Kopplung liegt im Schlüsselbund des iPhones.
      Die übliche DOCTYPE-Zeile fehlt bewusst: Im Baubereich steht keine Adresse. Ob sie nötig ist: ungeprüft. -->
 <plist version="1.0">
 <dict>

@@ -1,8 +1,7 @@
-// Einstieg der App (Auftrag 023: erste echte Funktionen).
-// Diese Fassung bleibt ganz auf dem iPhone: Sie verbindet sich mit niemandem und sendet nichts.
+// Einstieg der App (Auftrag 025: Anbindung an Nova auf dem Mini-PC).
+// Die App redet mit genau einer Gegenstelle: dem Dienst auf dem Mini-PC, im privaten Netz, nach einmaligem Koppeln.
+// Im Quelltext steht keine Adresse und kein Schlüssel. Termine, Erinnerungen, Kontakte und Fotos bleiben auf dem iPhone.
 // Sie fragt beim Start nach keiner Erlaubnis; gefragt wird erst, wenn der Nutzer eine Funktion antippt.
-// Die Bildschirme und Dienste aus Auftrag 006 (Ansichten/Ansichten.swift, Dienste/) liegen weiter im Ordner,
-// werden aber nicht mitgebaut (quelltext/project.yml, „excludes“). Sie kommen mit der Verbindung nach Hause zurück.
 import SwiftUI
 
 @main

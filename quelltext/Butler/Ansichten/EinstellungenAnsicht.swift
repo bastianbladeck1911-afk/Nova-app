@@ -1,11 +1,12 @@
-// Einstellungen (Auftrag 023): schlicht wie am iPhone, eine Liste mit Unterseiten.
-// Echt sind: die Wahl „Aussehen“ (das Einzige, was die App sich merkt) und je Erlaubnis eine Seite mit Stand,
+// Einstellungen (Auftrag 023, 025): schlicht wie am iPhone, eine Liste mit Unterseiten.
+// Echt sind: die Verbindung zu Nova zu Hause, die Wahl „Aussehen“ und je Erlaubnis eine Seite mit Stand,
 // Zweck, Grenze und dem Weg, sie zurückzunehmen. Was noch nicht geht (Stimme, Ruhezeiten), steht hier nicht.
 import SwiftUI
 import UIKit
 
 struct EinstellungenAnsicht: View {
     @EnvironmentObject private var erlaubnisse: Erlaubnisse
+    @EnvironmentObject private var nova: Nova
     @AppStorage(Aussehen.merkname) private var aussehen = Aussehen.automatisch.rawValue
     @Environment(\.colorScheme) private var schema
 
@@ -20,6 +21,20 @@ struct EinstellungenAnsicht: View {
 
     var body: some View {
         List {
+            Section {
+                NavigationLink(value: Ziel.verbindung) {
+                    LabeledContent {
+                        Text(nova.gekoppelt ? (nova.stand == .nichtErreichbar ? "Nicht erreichbar" : "Verbunden") : "Nicht verbunden")
+                    } label: {
+                        Label("Nova zu Hause", systemImage: "house")
+                    }
+                }
+            } header: {
+                Text("Verbindung")
+                    .textCase(nil)
+            }
+            .listRowBackground(farbe.flaeche)
+
             Section {
                 Picker("Aussehen", selection: $aussehen) {
                     ForEach(Aussehen.allCases) { wahl in
@@ -50,7 +65,7 @@ struct EinstellungenAnsicht: View {
             Section {
                 LabeledContent("Version", value: version)
             } footer: {
-                Text("Diese Version sendet nichts ins Internet. Alles, was du hier siehst, bleibt auf deinem iPhone.")
+                Text("Die App redet nur mit Nova auf deinem Mini-PC, über dein privates Netz. Termine, Erinnerungen, Kontakte und Fotos bleiben auf deinem iPhone.")
             }
             .listRowBackground(farbe.flaeche)
         }

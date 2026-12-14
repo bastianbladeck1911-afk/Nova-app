@@ -26,9 +26,28 @@ enum Uebersicht {
         return knapp.isEmpty ? "Ohne Titel" : knapp
     }
 
+    /// Fasst doppelte ganztägige Einträge zusammen: gleicher Titel am gleichen Tag steht nur einmal da.
+    /// So erscheint ein Geburtstag, der in zwei Kalendern steht (zum Beispiel aus den Kontakten und selbst
+    /// eingetragen), nur einmal. Termine mit Uhrzeit bleiben unberührt. Die Reihenfolge bleibt erhalten.
+    static func ohneDoppelte(_ termine: [Termin], kalender: Calendar) -> [Termin] {
+        var gesehen = Set<String>()
+        return termine.filter { termin in
+            guard termin.ganztags else { return true }
+            let tag = kalender.startOfDay(for: termin.beginn).timeIntervalSince1970
+            let name = termin.titel.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return gesehen.insert("\(tag)|\(name)").inserted
+        }
+    }
+
+    /// Die eine Reihenfolge für Termine: nach Beginn, bei gleichem Beginn nach Titel, dann nach Kennung.
+    /// Liste und Markierung „gleich dran“ benutzen dieselbe, damit sie nie verschiedene Termine meinen.
+    static func vor(_ a: Termin, _ b: Termin) -> Bool {
+        (a.beginn, a.titel, a.id) < (b.beginn, b.titel, b.id)
+    }
+
     /// Die nächsten Termine, frühester zuerst.
     static func naechste(_ termine: [Termin]) -> [Termin] {
-        Array(termine.sorted { ($0.beginn, $0.titel) < ($1.beginn, $1.titel) }.prefix(zeilen))
+        Array(termine.sorted(by: vor).prefix(zeilen))
     }
 
     /// Offene Erinnerungen: erst die mit Datum (frühestes zuerst), dann die ohne, nach Titel.
@@ -52,8 +71,9 @@ enum Uebersicht {
     }
 
     /// Der Termin, der als Nächstes beginnt („gleich dran“). Laufende und ganztägige zählen nicht.
+    /// Beginnen zwei gleichzeitig, ist es der, der auch in der Liste zuerst steht.
     static func gleichDran(_ termine: [Termin], jetzt: Date) -> String? {
-        termine.filter { !$0.ganztags && $0.beginn > jetzt }.min { $0.beginn < $1.beginn }?.id
+        termine.filter { !$0.ganztags && $0.beginn > jetzt }.min(by: vor)?.id
     }
 
     /// „Heute, 14:00“, „Morgen, ganztägig“, „Mi., 16. Dez., 09:30“.

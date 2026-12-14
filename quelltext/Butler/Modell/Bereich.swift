@@ -21,7 +21,7 @@ enum Bereich: String, CaseIterable, Identifiable, Hashable {
         case .projekte: return "Was Nova für dich baut"
         case .dashboard: return "Termine, Erinnerungen und mehr auf einen Blick"
         case .haus: return "Licht, Heizung und mehr zu Hause"
-        case .einstellungen: return "Aussehen und was Nova darf"
+        case .einstellungen: return "Verbindung, Aussehen und was Nova darf"
         }
     }
 
@@ -40,9 +40,7 @@ enum Bereich: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .projekte:
             return "Hier siehst du später, woran Nova für dich baut. Dafür muss die App erst sicher mit Nova zu Hause verbunden sein. Bis dahin steht hier nichts, auch keine Beispiele."
-        case .haus:
-            return "Hier schaltest du später Licht und mehr, nach Räumen sortiert. Dafür muss die App erst sicher mit Nova zu Hause verbunden sein. Bis dahin schaltet hier nichts."
-        case .dashboard, .einstellungen:
+        case .dashboard, .haus, .einstellungen:
             return nil
         }
     }

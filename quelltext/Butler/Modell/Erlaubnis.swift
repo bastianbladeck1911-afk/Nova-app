@@ -1,11 +1,11 @@
-// Die sechs Erlaubnisse, um die die App bittet (Auftrag 023), mit allen Texten dazu. Keine Logik, kein Zugriff.
+// Die sieben Erlaubnisse, um die die App bittet (Auftrag 023; Kamera seit Auftrag 025), mit allen Texten dazu. Keine Logik, kein Zugriff.
 // Jede Erlaubnis wird erst abgefragt, wenn der Nutzer die Funktion zum ersten Mal benutzt, nie beim Start.
 // „infoSchluessel“ ist der Name, unter dem der Erlaubnis-Text im App-Paket steht (quelltext/project.yml).
-// Fehlt er dort, beendet das iPhone die App bei der Abfrage. Ein Test prüft deshalb, dass alle sechs da sind.
+// Fehlt er dort, beendet das iPhone die App bei der Abfrage. Ein Test prüft deshalb, dass alle sieben da sind.
 import Foundation
 
 enum ErlaubnisArt: String, CaseIterable, Identifiable, Hashable {
-    case kalender, erinnerungen, kontakte, fotos, mikrofon, sprache
+    case kalender, erinnerungen, kontakte, fotos, mikrofon, sprache, kamera
 
     var id: String { rawValue }
 
@@ -17,6 +17,7 @@ enum ErlaubnisArt: String, CaseIterable, Identifiable, Hashable {
         case .fotos: return "Fotos"
         case .mikrofon: return "Mikrofon"
         case .sprache: return "Spracherkennung"
+        case .kamera: return "Kamera"
         }
     }
 
@@ -28,6 +29,7 @@ enum ErlaubnisArt: String, CaseIterable, Identifiable, Hashable {
         case .fotos: return "photo.on.rectangle"
         case .mikrofon: return "mic"
         case .sprache: return "waveform"
+        case .kamera: return "camera"
         }
     }
 
@@ -40,6 +42,7 @@ enum ErlaubnisArt: String, CaseIterable, Identifiable, Hashable {
         case .fotos: return "Nova zählt, wie viele Fotos du freigibst. Mehr passiert in dieser Version nicht."
         case .mikrofon: return "Du sprichst, und Nova schreibt deine Worte in die Chatzeile."
         case .sprache: return "Das iPhone macht aus deinen Worten Text für die Chatzeile."
+        case .kamera: return "Du scannst einmal das Bild am Monitor zu Hause. So lernt die App, wo Nova wohnt."
         }
     }
 
@@ -52,6 +55,7 @@ enum ErlaubnisArt: String, CaseIterable, Identifiable, Hashable {
         case .fotos: return "Nova sieht sich kein Foto an und ändert keines. Nur die Anzahl, und die bleibt auf deinem iPhone."
         case .mikrofon: return "Nova hört erst zu, wenn du auf das Mikrofon tippst, und hört auf, wenn du auf Stopp tippst. Der Ton wird nicht gespeichert und verlässt dein iPhone nicht."
         case .sprache: return "Die Erkennung läuft nur auf deinem iPhone. Geht das einmal nicht ohne Internet, nimmt Nova gar nicht erst auf."
+        case .kamera: return "Die Kamera läuft nur, solange die Seite zum Koppeln offen ist. Nova nimmt kein Foto auf und speichert kein Bild."
         }
     }
 
@@ -63,6 +67,7 @@ enum ErlaubnisArt: String, CaseIterable, Identifiable, Hashable {
         case .fotos: return "NSPhotoLibraryUsageDescription"
         case .mikrofon: return "NSMicrophoneUsageDescription"
         case .sprache: return "NSSpeechRecognitionUsageDescription"
+        case .kamera: return "NSCameraUsageDescription"
         }
     }
 

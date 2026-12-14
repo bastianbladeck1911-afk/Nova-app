@@ -1,0 +1,76 @@
+// Rechenregeln für die Haussteuerung (Auftrag 025). Keine Oberfläche, kein Netz.
+// Die App entscheidet nicht, was geschaltet werden darf: Sie zeigt nur, was der Dienst ihr als Kachel gibt, und
+// schickt bei einem Tipp einen Wunsch. Ob er gilt, prüft der Dienst gegen seine Erlaubt-Liste.
+import Foundation
+
+/// Was ein Tipp auf eine Kachel wünscht.
+struct Schaltwunsch: Equatable {
+    let aktion: Aktion
+    let wert: Int
+}
+
+enum HausRegeln {
+    /// Ein Tipp schaltet um: an wird aus, aus wird an, eine Szene startet. Nicht Erreichbares lässt sich nicht tippen.
+    static func tipp(_ kachel: Kachel) -> Schaltwunsch? {
+        guard kachel.erreichbar else { return nil }
+        switch kachel.art {
+        case .szene: return Schaltwunsch(aktion: .ausloesen, wert: 0)
+        case .licht, .steckdose: return Schaltwunsch(aktion: kachel.an ? .aus : .an, wert: 0)
+        }
+    }
+
+    /// Wunsch für eine Helligkeit in Prozent. Nur Lampen lassen sich dimmen; 0 heißt aus.
+    static func helligkeit(_ kachel: Kachel, prozent: Int) -> Schaltwunsch? {
+        guard kachel.erreichbar, kachel.art == .licht else { return nil }
+        return Schaltwunsch(aktion: .helligkeit, wert: min(100, max(0, prozent)))
+    }
+
+    /// Die zweite Zeile der Kachel: der Zustand in einem Wort.
+    static func zustand(_ kachel: Kachel) -> String {
+        guard kachel.erreichbar else { return "Nicht erreichbar" }
+        switch kachel.art {
+        case .szene: return "Szene"
+        case .steckdose: return kachel.an ? "An" : "Aus"
+        case .licht:
+            guard kachel.an else { return "Aus" }
+            if let hell = kachel.helligkeit { return "\(hell) %" }
+            return "An"
+        }
+    }
+
+    /// Name eines Symbols aus der Symbolsammlung des iPhones.
+    static func symbol(_ kachel: Kachel) -> String {
+        switch kachel.art {
+        case .szene: return "sparkles"
+        case .steckdose: return kachel.an ? "powerplug.fill" : "powerplug"
+        case .licht: return kachel.an ? "lightbulb.fill" : "lightbulb"
+        }
+    }
+
+    /// Vorlese-Text einer Kachel: Name, Zustand und was ein Tipp tut.
+    static func vorlesen(_ kachel: Kachel) -> String {
+        "\(kachel.name), \(zustand(kachel))"
+    }
+
+    static func szenen(_ raum: Raum) -> [Kachel] {
+        raum.geraete.filter { $0.art == .szene }
+    }
+
+    static func geraete(_ raum: Raum) -> [Kachel] {
+        raum.geraete.filter { $0.art != .szene }
+    }
+
+    /// Setzt den neuen Stand einer Kachel ein, den der Dienst nach dem Schalten zurückgibt.
+    static func ersetzt(_ raeume: [Raum], durch neu: Kachel) -> [Raum] {
+        raeume.map { raum in
+            Raum(name: raum.name, geraete: raum.geraete.map { $0.kennung == neu.kennung ? neu : $0 })
+        }
+    }
+
+    /// Satz unter der Überschrift, wenn der Dienst die Sperre nicht sicher findet und deshalb weniger zeigt.
+    static func hinweis(_ wort: String) -> String? {
+        wort == "sperre_unklar"
+            ? "Nova zeigt gerade nur einzelne Lampen. Der Schutz für die Steckdose des Mini-PCs muss erst neu geprüft werden."
+            : nil
+    }
+}

@@ -1,76 +1,124 @@
-// Vertrag zwischen App und Butler (Auftrag 006). Spiegel von vertrag/nachrichten.py: gleiche Namen, gleiche Werte.
-// ENTWURF, ungebaut: Am Mini-PC lässt sich Quelltext für das iPhone nicht übersetzen.
-// Ein Test im Baubereich prüft, dass hier jedes Wort des Vertrags vorkommt.
+// Vertrag zwischen App und Dienst auf dem Mini-PC (Auftrag 025, Fassung 2).
+// Spiegel von bau/dienst025/vertrag/nachrichten.py: gleiche Namen, gleiche Werte. Ein Test dort vergleicht beide.
+// Hier steht nur die Form der Nachrichten: keine Adresse, kein Schlüssel, keine Verbindung.
+// Die App entscheidet nichts. Was erlaubt ist, prüft allein der Dienst; die App zeigt an und fragt.
 import Foundation
 
 enum Vertrag {
-    static let version = 1
+    static let version = 2
     static let hoechstlaenge = 16_000
-    static let mitteilung = "Eine Freigabe wartet."
+    static let textHoechstens = 2_000
 }
 
 enum NachrichtArt: String, Codable {
     case geraetAnmelden = "geraet_anmelden"
-    case auftrag = "auftrag"
-    case berichtHolen = "bericht_holen"
-    case freigabenHolen = "freigaben_holen"
-    case freigabeAntwort = "freigabe_antwort"
-    case nachVorne = "nach_vorne"
+    case geraetOeffnen = "geraet_oeffnen"
+    case chatSenden = "chat_senden"
+    case verlaufHolen = "verlauf_holen"
+    case hausHolen = "haus_holen"
+    case hausSchalten = "haus_schalten"
+    case vorschlagAntwort = "vorschlag_antwort"
+    case fragenHolen = "fragen_holen"
+    case frageAntwort = "frage_antwort"
 }
 
 enum SchluesselArt: String, Codable {
     case geraet = "geraet"       // gewöhnliche Nachrichten
-    case freigabe = "freigabe"   // nur nach Face ID benutzbar; unterschreibt jedes Ja
+    case freigabe = "freigabe"   // nur nach Face ID benutzbar
 }
 
 enum GeraeteArt: String, Codable {
     case iphone = "iphone"
     case ipad = "ipad"
-    case uhr = "uhr"
 }
 
-/// Feste Wörter des Butlers für Annahme und Ablehnung. Nie freier Text.
-enum Grund: String, Codable {
+/// Feste Wörter des Dienstes für Annahme und Ablehnung. Nie freier Text.
+enum Grund: String, Codable, CaseIterable {
     case ok = "ok"
     case formFalsch = "form_falsch"
     case versionFalsch = "version_falsch"
     case codeFalsch = "code_falsch"
     case unbekanntesGeraet = "unbekanntes_geraet"
     case geraetGesperrt = "geraet_gesperrt"
+    case wartetAufBestaetigung = "wartet_auf_bestaetigung"
     case zaehlerAlt = "zaehler_alt"
     case unterschriftFalsch = "unterschrift_falsch"
-    case geraetDarfNichtFreigeben = "geraet_darf_nicht_freigeben"
     case nurFaceId = "nur_face_id"
-    case jaNurInDerApp = "ja_nur_in_der_app"
-    case freigabeUnbekannt = "freigabe_unbekannt"
+    case zuVieleNachrichten = "zu_viele_nachrichten"
+    case nichtErlaubt = "nicht_erlaubt"
+    case hausNichtErreichbar = "haus_nicht_erreichbar"
+    case vorschlagUnbekannt = "vorschlag_unbekannt"
+    case frageUnbekannt = "frage_unbekannt"
     case abgelaufen = "abgelaufen"
     case schonBeantwortet = "schon_beantwortet"
     case pruefwertPasstNicht = "pruefwert_passt_nicht"
-    case einmalwertFalsch = "einmalwert_falsch"
+    case stoerung = "stoerung"
 }
 
-// Inhalte der Nachrichten. Die Feldnamen sind die des Vertrags.
+/// Was sich an einer Kachel tun lässt.
+enum Aktion: String, Codable {
+    case an = "an"
+    case aus = "aus"
+    case helligkeit = "helligkeit"
+    case ausloesen = "ausloesen"
+}
+
+/// Art einer Kachel im Haus.
+enum HausArt: String, Codable {
+    case licht = "licht"
+    case steckdose = "steckdose"
+    case szene = "szene"
+}
+
+/// Stufe einer Frage: „einfach“ braucht nur einen Tipp, „face_id“ zusätzlich Face ID.
+enum Stufe: String, Codable {
+    case einfach = "einfach"
+    case faceId = "face_id"
+}
+
+// MARK: Inhalte der Nachrichten. Die Feldnamen sind die des Vertrags.
+
 struct Leer: Codable {}
 
 struct GeraetAnmelden: Codable {
     let code: String
     let geraet_art: GeraeteArt
-    let schluessel_geraet: String
+    let schluessel_geraet: String      // öffentlicher Teil, 130 Hex-Zeichen
     let schluessel_freigabe: String
+    let zusage: String                 // Abdruck des eigenen Zufallswerts; der Wert selbst folgt erst im zweiten Schritt
 }
 
-struct Auftrag: Codable {
+/// Zweiter Schritt des Koppelns: der eigene Zufallswert, auf den sich die App vorher festgelegt hat.
+struct GeraetOeffnen: Codable {
+    let zufall: String                 // 64 Hex-Zeichen
+}
+
+struct ChatSenden: Codable {
     let text: String
-    let eingabe: String          // "text" oder "sprache"
+    let eingabe: String                // "text" oder "sprache"
 }
 
-struct FreigabeAntwort: Codable {
+struct VerlaufHolen: Codable {
+    let vor: Int                       // 0: die neuesten
+    let anzahl: Int
+}
+
+struct HausSchalten: Codable {
+    let kennung: String
+    let aktion: Aktion
+    let wert: Int                      // Helligkeit in Prozent, sonst 0
+}
+
+struct VorschlagAntwort: Codable {
     let nummer: String
     let pruefwert: String
-    let entscheidung: String     // "ja" oder "nein"
-    let nachweis: String         // "face_id" oder "keiner"
-    let quelle: String           // "app" oder "mitteilung"
-    let einmalwert: String
+    let entscheidung: String           // "ja" oder "nein"
+}
+
+struct FrageAntwort: Codable {
+    let kennung: String
+    let pruefwert: String
+    let entscheidung: String           // "ja" oder "nein"
 }
 
 /// Der Körper einer Nachricht. Er wird als Text gesendet; unterschrieben wird genau dieser Text.
@@ -88,7 +136,8 @@ struct Nachricht: Codable {
     let unterschrift: String
 }
 
-// Antworten des Butlers. Erst den Kopf lesen, dann bei „ok“ die Daten.
+// MARK: Antworten des Dienstes. Erst den Kopf lesen, dann bei „ok“ die Daten.
+
 struct AntwortKopf: Decodable {
     let ok: Bool
     let grund: Grund
@@ -100,35 +149,82 @@ struct AntwortDaten<Daten: Decodable>: Decodable {
 
 struct Angemeldet: Decodable {
     let geraet: String
-    let darf_freigeben: Bool
+    let zufall: String                 // Zufallswert des Dienstes, 64 Hex-Zeichen. Das Prüfzeichen rechnet die App selbst.
 }
 
-struct Angenommen: Decodable {
-    let angenommen: Bool
+struct Beitrag: Codable, Identifiable, Equatable {
+    let nr: Int
+    let wer: String                    // "nutzer" oder "nova"
+    let text: String
+    let zeit: Int
+    var id: Int { nr }
 }
 
-struct Bericht: Decodable {
-    let zeilen: [String]
-    let offene_freigaben: Int
-}
-
-struct FreigabeEintrag: Decodable, Identifiable {
+struct Vorschlag: Decodable, Equatable {
     let nummer: String
-    let was: String
+    let text: String                   // vom festen Programm gebaut, nicht von der KI
     let pruefwert: String
     let laeuft_ab_in: Int
-    let einmalwert: String
-    var id: String { nummer }
 }
 
-struct Freigaben: Decodable {
-    let freigaben: [FreigabeEintrag]
+struct ChatAntwort: Decodable {
+    let beitrag: Beitrag
+    let antwort: Beitrag
+    let vorschlag: Vorschlag?
+    let ausgefuehrt: Bool
+}
+
+struct Verlauf: Decodable {
+    let beitraege: [Beitrag]
+    let mehr: Bool
+}
+
+struct Kachel: Decodable, Identifiable, Equatable {
+    let kennung: String
+    let name: String
+    let art: HausArt
+    let an: Bool
+    let helligkeit: Int?
+    let erreichbar: Bool
+    var id: String { kennung }
+}
+
+struct Raum: Decodable, Identifiable, Equatable {
+    let name: String
+    let geraete: [Kachel]
+    var id: String { name }
+}
+
+struct HausStand: Decodable {
+    let raeume: [Raum]
+    let hinweis: String                // "" oder "sperre_unklar"
+    let lampen_ohne_nachfrage: Bool
+}
+
+struct Geschaltet: Decodable {
+    let geraet: Kachel
+}
+
+struct VorschlagErgebnis: Decodable {
+    let entscheidung: String
+    let ausgefuehrt: Bool
+    let antwort: Beitrag
+}
+
+struct Frage: Decodable, Identifiable, Equatable {
+    let kennung: String
+    let text: String
+    let empfehlung: String
+    let stufe: Stufe
+    let pruefwert: String
+    let laeuft_ab_in: Int
+    var id: String { kennung }
+}
+
+struct Fragen: Decodable {
+    let fragen: [Frage]
 }
 
 struct Entschieden: Decodable {
     let entscheidung: String
-}
-
-struct Vorne: Decodable {
-    let vorne: Bool
 }

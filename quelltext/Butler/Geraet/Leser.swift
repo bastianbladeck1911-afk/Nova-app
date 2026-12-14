@@ -28,7 +28,8 @@ final class Geraetedaten: ObservableObject {
         let jetzt = Date()
 
         if erlaubnisse.stand(.kalender).lesbar {
-            let alle = await Task.detached { Leser.termine(ab: jetzt) }.value
+            let gelesen = await Task.detached { Leser.termine(ab: jetzt) }.value
+            let alle = Uebersicht.ohneDoppelte(gelesen, kalender: Calendar.current)     // Geburtstage nicht doppelt
             termine = Uebersicht.naechste(alle)
             termineGesamt = alle.count
         } else {

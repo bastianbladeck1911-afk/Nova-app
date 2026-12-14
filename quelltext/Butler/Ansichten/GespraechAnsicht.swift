@@ -1,13 +1,14 @@
-// Startseite (Auftrag 023): schlicht wie gewünscht. Oben der Menüknopf, in der Mitte Gruß und Gespräch,
-// unten die Chatzeile mit Mikrofon. Antworten gibt es noch nicht, und die Seite sagt das.
-// Das Gespräch lebt nur, solange die App offen ist. Es wird nicht gespeichert und nicht gesendet.
+// Startseite (Auftrag 025): oben der Menüknopf, darunter Gruß, offene Fragen und das Gespräch mit Nova, unten die
+// Chatzeile mit Mikrofon. Eigene Beiträge stehen rechts auf einer Fläche, Novas Antworten links als reiner Text.
+// Antworten werden nie als Verweis, Bild oder Formatierung gedeutet: Alles Angezeigte ist nur Text.
+// Der Verlauf liegt auf dem Mini-PC. Die App lädt ihn beim Öffnen und speichert ihn nicht.
 import SwiftUI
 
 struct GespraechAnsicht: View {
     let menueOeffnen: () -> Void
 
+    @EnvironmentObject private var nova: Nova
     @Environment(\.colorScheme) private var schema
-    @State private var gespraech = Gespraech()
     @FocusState private var tippt: Bool
 
     private static let ende = "ende"
@@ -18,18 +19,51 @@ struct GespraechAnsicht: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Mass.abstand) {
                     gruss
-                    ForEach(gespraech.beitraege) { beitrag in
-                        zeile(beitrag)
+                    if !nova.gekoppelt {
+                        VerbindenHinweis(satz: "Damit Nova antworten kann, muss die App einmal mit Nova zu Hause verbunden werden.")
                     }
-                    if !gespraech.beitraege.isEmpty {
-                        Text("Nicht gesendet: Nova ist noch nicht verbunden. Der Text bleibt nur hier und verschwindet, wenn du die App schließt.")
+                    ForEach(nova.fragen) { frage in
+                        FrageKarte(frage: frage)
+                    }
+                    if nova.gespraech.mehrAeltere {
+                        Button("Ältere Beiträge zeigen") {
+                            Task {
+                                await nova.aeltereLaden()
+                            }
+                        }
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(farbe.tinte2)
+                        .frame(maxWidth: .infinity, minHeight: Mass.fingerziel)
+                    }
+                    ForEach(nova.gespraech.beitraege) { beitrag in
+                        if beitrag.vonNova {
+                            antwort(beitrag.text)
+                        } else {
+                            eigener(beitrag.text)
+                        }
+                    }
+                    if let unterwegs = nova.unterwegs {
+                        eigener(unterwegs)
+                            .opacity(0.6)
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text("Nova denkt nach …")
+                                .font(.subheadline)
+                                .foregroundStyle(farbe.tinte2)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                    if let vorschlag = nova.vorschlag {
+                        VorschlagKarte(vorschlag: vorschlag)
+                    }
+                    if let meldung = nova.meldung {
+                        Text(meldung)
                             .font(.footnote)
                             .foregroundStyle(farbe.tinte2)
-                            .multilineTextAlignment(.trailing)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .padding(.leading, 48)
-                            .id(GespraechAnsicht.ende)
                     }
+                    Color.clear
+                        .frame(height: 1)
+                        .id(GespraechAnsicht.ende)
                 }
                 .padding(.horizontal, Mass.rand)
                 .padding(.top, 24)
@@ -38,16 +72,20 @@ struct GespraechAnsicht: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: gespraech.beitraege.count) { _, _ in
-                withAnimation(.novaHerein) {
-                    rolle.scrollTo(GespraechAnsicht.ende, anchor: .bottom)
-                }
+            .onChange(of: nova.gespraech.beitraege.last?.nr) { _, _ in
+                nachUnten(rolle)
+            }
+            .onChange(of: nova.unterwegs) { _, _ in
+                nachUnten(rolle)
+            }
+            .onChange(of: nova.vorschlag) { _, _ in
+                nachUnten(rolle)
             }
         }
         .background(TiefblauGrund())
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Chatzeile(tippt: $tippt) { text in
-                gespraech.aufnehmen(text)
+            Chatzeile(tippt: $tippt, bereit: nova.gekoppelt) { text, gesprochen in
+                nova.senden(text, gesprochen: gesprochen)
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -70,6 +108,15 @@ struct GespraechAnsicht: View {
                     .accessibilityLabel("Nova")
             }
         }
+        .task {
+            await nova.auffrischen()
+        }
+    }
+
+    private func nachUnten(_ rolle: ScrollViewProxy) {
+        withAnimation(.novaHerein) {
+            rolle.scrollTo(GespraechAnsicht.ende, anchor: .bottom)
+        }
     }
 
     private var gruss: some View {
@@ -83,19 +130,13 @@ struct GespraechAnsicht: View {
             Text(datum)
                 .font(.title3)
                 .foregroundStyle(farbe.tinte2)
-            if gespraech.beitraege.isEmpty {
-                Text("Schreib oder sprich. Antworten kann Nova noch nicht: Die Verbindung nach Hause kommt später.")
-                    .font(.body)
-                    .foregroundStyle(farbe.tinte2)
-                    .padding(.top, 18)
-            }
         }
         .padding(.bottom, 8)
     }
 
     /// Ein eigener Beitrag: rechts, auf fester Fläche (kein Glas im Inhalt).
-    private func zeile(_ beitrag: Beitrag) -> some View {
-        Text(beitrag.text)
+    private func eigener(_ text: String) -> some View {
+        Text(verbatim: text)
             .font(.body)
             .foregroundStyle(farbe.tinte)
             .textSelection(.enabled)
@@ -104,5 +145,17 @@ struct GespraechAnsicht: View {
             .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(farbe.flaeche))
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.leading, 48)
+            .accessibilityLabel("Du: \(text)")
+    }
+
+    /// Novas Antwort: links, ohne Fläche, wie ein Satz auf der Seite. „verbatim“: nichts darin wird gedeutet.
+    private func antwort(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(.body)
+            .foregroundStyle(farbe.tinte)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.trailing, 32)
+            .accessibilityLabel("Nova: \(text)")
     }
 }
