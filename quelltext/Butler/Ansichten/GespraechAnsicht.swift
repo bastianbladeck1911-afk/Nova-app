@@ -23,9 +23,6 @@ struct GespraechAnsicht: View {
                     if !nova.gekoppelt {
                         VerbindenHinweis(satz: "Damit Nova antworten kann, muss die App einmal mit Nova zu Hause verbunden werden.")
                     }
-                    ForEach(nova.fragen) { frage in
-                        FrageKarte(frage: frage)
-                    }
                     if nova.gespraech.mehrAeltere {
                         Button("Ältere Beiträge zeigen") {
                             Task {
@@ -54,6 +51,9 @@ struct GespraechAnsicht: View {
                         }
                         .accessibilityElement(children: .combine)
                     }
+                    ForEach(nova.fragen) { frage in
+                        FrageKarte(frage: frage)
+                    }
                     if let vorschlag = nova.vorschlag {
                         VorschlagKarte(vorschlag: vorschlag)
                     }
@@ -80,6 +80,9 @@ struct GespraechAnsicht: View {
                 nachUnten(rolle)
             }
             .onChange(of: nova.vorschlag) { _, _ in
+                nachUnten(rolle)
+            }
+            .onChange(of: nova.fragen.count) { _, _ in
                 nachUnten(rolle)
             }
             .onChange(of: tippt) { _, offen in            // Tastatur auf: die neueste Nachricht bleibt sichtbar
