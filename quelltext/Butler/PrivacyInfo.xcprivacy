@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- ENTWURF (Auftrag 016). Angaben zum Datenschutz für Apple: Die App verfolgt niemanden, sammelt nichts und nutzt
-     keine der Funktionen, für die Apple einen Grund verlangt (ein Test prüft das am Quelltext).
+<!-- Angaben zum Datenschutz für Apple (Auftrag 016, ergänzt in Auftrag 023): Die App verfolgt niemanden und sammelt
+     nichts; nichts verlässt das iPhone. Seit Auftrag 023 merkt sie sich eine einzige Einstellung (Aussehen) im
+     eigenen Speicher der App. Dafür verlangt Apple die Angabe unten mit dem Grund CA92.1 („nur für die App selbst“;
+     Wissen des Planers, ungeprüft).
      Ob Apple die Datei für einen internen Test verlangt, ist nicht belegt (Recherche R6).
      Die übliche DOCTYPE-Zeile fehlt bewusst: Im Baubereich steht keine Adresse. Ob sie nötig ist: ungeprüft. -->
 <plist version="1.0">
@@ -8,6 +10,12 @@
   <key>NSPrivacyTracking</key><false/>
   <key>NSPrivacyTrackingDomains</key><array/>
   <key>NSPrivacyCollectedDataTypes</key><array/>
-  <key>NSPrivacyAccessedAPITypes</key><array/>
+  <key>NSPrivacyAccessedAPITypes</key>
+  <array>
+    <dict>
+      <key>NSPrivacyAccessedAPIType</key><string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+      <key>NSPrivacyAccessedAPITypeReasons</key><array><string>CA92.1</string></array>
+    </dict>
+  </array>
 </dict>
 </plist>

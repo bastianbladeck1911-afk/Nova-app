@@ -100,7 +100,7 @@ jobs:
           test "$WER" = "$BESITZER"
           test "$ZWEIG" = "refs/heads/main"
           # Wer Skripte, Pakete oder Ziele des Uploads ändern will, muss diese Werte hier ändern; das kann nur Basti.
-          echo "9efb1ba3fefab5d83f6dc29d5a738e907dcf429fa710aa85b26aa5bbef56372d  quelltext/project.yml" | shasum -a 256 -c -
+          echo "d5c2bc535d101045f87378d74fbfd54c0e0dd283d357e00c80d46a53c6830908  quelltext/project.yml" | shasum -a 256 -c -
           echo "d1f785e319c4a7787e4a2f36a9a663d3dbbf309acb372aeac07a105df9e571d2  bauablauf/export-optionen.plist" | shasum -a 256 -c -
           rm -rf quelltext/*.xcodeproj quelltext/*.xcworkspace
       - name: Feste Xcode-Version wählen

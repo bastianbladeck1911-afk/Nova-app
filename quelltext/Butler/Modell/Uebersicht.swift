@@ -1,0 +1,102 @@
+// Rechenregeln für das Dashboard (Auftrag 023): Termine und Erinnerungen ordnen, kürzen und beschriften.
+// Hier wird nichts gelesen und nichts geschrieben. Die Daten liefert Geraet/Leser.swift, nur lesend.
+import Foundation
+
+struct Termin: Identifiable, Equatable {
+    let id: String
+    let titel: String
+    let beginn: Date
+    let ganztags: Bool
+}
+
+struct Aufgabe: Identifiable, Equatable {
+    let id: String
+    let titel: String
+    let faellig: Date?
+}
+
+enum Uebersicht {
+    /// So viele Zeilen zeigt eine Kachel höchstens. Der Rest steht als „und … weitere“ darunter.
+    static let zeilen = 5
+    /// So viele Tage schaut der Kalender voraus.
+    static let tage = 7
+
+    static func titel(_ roh: String?) -> String {
+        let knapp = (roh ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return knapp.isEmpty ? "Ohne Titel" : knapp
+    }
+
+    /// Die nächsten Termine, frühester zuerst.
+    static func naechste(_ termine: [Termin]) -> [Termin] {
+        Array(termine.sorted { ($0.beginn, $0.titel) < ($1.beginn, $1.titel) }.prefix(zeilen))
+    }
+
+    /// Offene Erinnerungen: erst die mit Datum (frühestes zuerst), dann die ohne, nach Titel.
+    static func offene(_ aufgaben: [Aufgabe]) -> [Aufgabe] {
+        let geordnet = aufgaben.sorted { a, b in
+            switch (a.faellig, b.faellig) {
+            case let (x?, y?): return (x, a.titel) < (y, b.titel)
+            case (_?, nil): return true
+            case (nil, _?): return false
+            case (nil, nil): return a.titel.localizedCaseInsensitiveCompare(b.titel) == .orderedAscending
+            }
+        }
+        return Array(geordnet.prefix(zeilen))
+    }
+
+    /// Satz für das, was nicht mehr in die Kachel passt. Ohne Rest: nichts.
+    static func rest(gesamt: Int) -> String? {
+        let uebrig = gesamt - zeilen
+        guard uebrig > 0 else { return nil }
+        return uebrig == 1 ? "und 1 weiterer Eintrag" : "und \(uebrig) weitere Einträge"
+    }
+
+    /// Der Termin, der als Nächstes beginnt („gleich dran“). Laufende und ganztägige zählen nicht.
+    static func gleichDran(_ termine: [Termin], jetzt: Date) -> String? {
+        termine.filter { !$0.ganztags && $0.beginn > jetzt }.min { $0.beginn < $1.beginn }?.id
+    }
+
+    /// „Heute, 14:00“, „Morgen, ganztägig“, „Mi., 16. Dez., 09:30“.
+    static func wann(_ tag: Date, ganztags: Bool, jetzt: Date, kalender: Calendar) -> String {
+        let uhr = DateFormatter()
+        uhr.calendar = kalender
+        uhr.timeZone = kalender.timeZone
+        uhr.locale = Locale(identifier: "de_DE")
+        uhr.dateFormat = "HH:mm"
+        let zeit = ganztags ? "ganztägig" : uhr.string(from: tag)
+
+        let heute = kalender.startOfDay(for: jetzt)
+        let abstand = kalender.dateComponents([.day], from: heute, to: kalender.startOfDay(for: tag)).day ?? 0
+        switch abstand {
+        case 0: return "Heute, \(zeit)"
+        case 1: return "Morgen, \(zeit)"
+        default:
+            uhr.setLocalizedDateFormatFromTemplate("EEEdMMM")
+            return "\(uhr.string(from: tag)), \(zeit)"
+        }
+    }
+
+    /// Fälligkeit einer Erinnerung, kurz. Ohne Datum: nichts.
+    static func faellig(_ tag: Date?, jetzt: Date, kalender: Calendar) -> String? {
+        guard let tag else { return nil }
+        let heute = kalender.startOfDay(for: jetzt)
+        let abstand = kalender.dateComponents([.day], from: heute, to: kalender.startOfDay(for: tag)).day ?? 0
+        switch abstand {
+        case ..<0: return "Überfällig"
+        case 0: return "Heute"
+        case 1: return "Morgen"
+        default:
+            let datum = DateFormatter()
+            datum.calendar = kalender
+            datum.timeZone = kalender.timeZone
+            datum.locale = Locale(identifier: "de_DE")
+            datum.setLocalizedDateFormatFromTemplate("EEEdMMM")
+            return datum.string(from: tag)
+        }
+    }
+
+    /// Wortlaut für eine Anzahl. Einzahl und Mehrzahl getrennt, damit nie „1 Fotos“ dasteht.
+    static func anzahl(_ zahl: Int, eins: String, viele: String) -> String {
+        zahl == 1 ? "1 \(eins)" : "\(zahl.formatted(.number.locale(Locale(identifier: "de_DE")))) \(viele)"
+    }
+}

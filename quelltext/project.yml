@@ -1,18 +1,21 @@
 # Beschreibung des Projekts für das Werkzeug XcodeGen. Es erzeugt die Projektdatei erst in der Bauumgebung.
-# ENTWURF, ungebaut. Die App-Kennung steht hier bewusst nur als Platzhalter (sie kommt nie in Chat, Bericht oder Protokoll).
+# Die App-Kennung steht hier bewusst nur als Platzhalter (sie kommt nie in Chat, Bericht oder Protokoll).
+# Auftrag 023: Erlaubnis-Texte für Kalender, Erinnerungen, Kontakte, Fotos, Mikrofon und Spracherkennung ergänzt.
+# Wer diese Datei ändert, muss ihre Prüfsumme im Bauablauf neu setzen lassen; sonst wird gebaut, aber nicht hochgeladen.
 name: Butler
 options:
   deploymentTarget:
     iOS: "18.0"
+  developmentLanguage: de         # die App spricht Deutsch; ungeprüft: so beschriftet das iPhone eigene Knöpfe deutsch
 targets:
   Butler:
     type: application
     platform: iOS
     sources:
       - path: Butler
-        excludes:                 # Probe-Bau (Auftrag 016): Dienste und die vier Bildschirme aus Auftrag 006 werden nicht
-          - "Dienste/**"          # mitgebaut. So enthält der Probe-Bau nichts, was Schlüssel liest oder verbinden könnte.
-          - "Ansichten/Ansichten.swift"   # ungeprüft: Schreibweise der Ausnahmen (Wissen des Planers)
+        excludes:                 # Dienste und die vier Bildschirme aus Auftrag 006 werden weiter nicht mitgebaut.
+          - "Dienste/**"          # So enthält die App nichts, was Schlüssel liest oder verbinden könnte.
+          - "Ansichten/Ansichten.swift"
     scheme:                       # ungeprüft: legt das Bau-Schema „Butler“ samt Tests an, damit der Bauablauf es findet
       testTargets: [ButlerTests]
     settings:
@@ -20,8 +23,17 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: APP-KENNUNG-PLATZHALTER
         DEVELOPMENT_TEAM: TEAM-KENNUNG-PLATZHALTER
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_NSFaceIDUsageDescription: "Mit Face ID bestätigst du Freigaben für den Butler."
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Damit du mit dem Butler sprechen kannst."
+        SWIFT_VERSION: "5.0"       # feste Sprachstufe, damit sich der Bau nicht mit dem Werkzeug ändert
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Mit Face ID bestätigst du Freigaben für Nova."
+        # Erlaubnis-Texte (Auftrag 023). Das iPhone zeigt sie, wenn die App zum ersten Mal um die Erlaubnis bittet.
+        # Jeder Satz stimmt für genau diese Version. Ändert sich, was die App mit den Daten tut, ändert sich der Satz.
+        # Ein Test im Simulator prüft, dass alle sechs im App-Paket ankommen (ButlerTests/PaketTests.swift).
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Damit du mit Nova sprechen kannst. Der Ton bleibt auf deinem iPhone und wird nicht gespeichert."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Damit aus deinen Worten Text wird. Das passiert nur auf deinem iPhone."
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Damit Nova dir deine Termine zeigen kann. Nova ändert nichts, und in dieser Version bleibt alles auf deinem iPhone."
+        INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: "Damit Nova dir deine offenen Erinnerungen zeigen kann. Nova ändert nichts, und in dieser Version bleibt alles auf deinem iPhone."
+        INFOPLIST_KEY_NSContactsUsageDescription: "In dieser Version zählt Nova nur, wie viele Kontakte du hast. Namen und Nummern liest Nova nicht."
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "In dieser Version zählt Nova nur, wie viele Fotos du freigibst. Kein Foto verlässt dein iPhone."
         # Auftrag 016 (Recherche R6): erspart Apples Frage zur Verschlüsselung bei jedem Bau. Stimmt nur, solange die
         # App allein die eingebaute Verschlüsselung des iPhones nutzt; die Sicherheit bestätigt das vor dem ersten Bau.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO

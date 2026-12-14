@@ -1,0 +1,136 @@
+// Einstellungen (Auftrag 023): schlicht wie am iPhone, eine Liste mit Unterseiten.
+// Echt sind: die Wahl „Aussehen“ (das Einzige, was die App sich merkt) und je Erlaubnis eine Seite mit Stand,
+// Zweck, Grenze und dem Weg, sie zurückzunehmen. Was noch nicht geht (Stimme, Ruhezeiten), steht hier nicht.
+import SwiftUI
+import UIKit
+
+struct EinstellungenAnsicht: View {
+    @EnvironmentObject private var erlaubnisse: Erlaubnisse
+    @AppStorage(Aussehen.merkname) private var aussehen = Aussehen.automatisch.rawValue
+    @Environment(\.colorScheme) private var schema
+
+    private var farbe: Tiefblau { .fuer(schema) }
+
+    private var version: String {
+        let info = Bundle.main.infoDictionary
+        let nummer = info?["CFBundleShortVersionString"] as? String ?? "–"
+        let bau = info?["CFBundleVersion"] as? String ?? "–"
+        return "\(nummer) (\(bau))"
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Picker("Aussehen", selection: $aussehen) {
+                    ForEach(Aussehen.allCases) { wahl in
+                        Text(wahl.titel).tag(wahl.rawValue)
+                    }
+                }
+            }
+            .listRowBackground(farbe.flaeche)
+
+            Section {
+                ForEach(ErlaubnisArt.allCases) { art in
+                    NavigationLink(value: art) {
+                        LabeledContent {
+                            Text(erlaubnisse.stand(art).kurz)
+                        } label: {
+                            Label(art.titel, systemImage: art.symbol)
+                        }
+                    }
+                }
+            } header: {
+                Text("Was Nova auf diesem iPhone darf")
+                    .textCase(nil)
+            } footer: {
+                Text("Nova fragt erst, wenn du eine Funktion zum ersten Mal benutzt. Jede Erlaubnis kannst du jederzeit zurücknehmen.")
+            }
+            .listRowBackground(farbe.flaeche)
+
+            Section {
+                LabeledContent("Version", value: version)
+            } footer: {
+                Text("Diese Version sendet nichts ins Internet. Alles, was du hier siehst, bleibt auf deinem iPhone.")
+            }
+            .listRowBackground(farbe.flaeche)
+        }
+        .scrollContentBackground(.hidden)
+        .background(TiefblauGrund())
+        .foregroundStyle(farbe.tinte)
+        .navigationTitle("Einstellungen")
+        .toolbarBackground(.hidden, for: .navigationBar)
+    }
+}
+
+/// Eine Erlaubnis im Einzelnen: Stand, wozu, was Nova damit nicht tut, und wie der Nutzer sie zurücknimmt.
+struct ErlaubnisAnsicht: View {
+    let art: ErlaubnisArt
+
+    @EnvironmentObject private var erlaubnisse: Erlaubnisse
+    @Environment(\.openURL) private var oeffnen
+    @Environment(\.colorScheme) private var schema
+
+    private var farbe: Tiefblau { .fuer(schema) }
+    private var stand: ErlaubnisStand { erlaubnisse.stand(art) }
+
+    var body: some View {
+        List {
+            Section {
+                LabeledContent("Stand", value: stand.kurz)
+            }
+            .listRowBackground(farbe.flaeche)
+
+            Section {
+                Text(art.wozu)
+                Text(art.grenze)
+            } header: {
+                Text("Wozu")
+                    .textCase(nil)
+            }
+            .listRowBackground(farbe.flaeche)
+
+            Section {
+                if stand == .offen {
+                    Button("\(art.titel) erlauben") {
+                        Task {
+                            await erlaubnisse.fragen(art)
+                        }
+                    }
+                    .buttonStyle(Hauptknopf(breit: true))
+                } else {
+                    Button("In den iPhone-Einstellungen ändern") {
+                        einstellungenOeffnen()
+                    }
+                    .buttonStyle(Hauptknopf(breit: true))
+                }
+            } footer: {
+                Text(fussnote)
+                    .padding(.top, 8)
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+        }
+        .scrollContentBackground(.hidden)
+        .background(TiefblauGrund())
+        .foregroundStyle(farbe.tinte)
+        .navigationTitle(art.titel)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+    }
+
+    private var fussnote: String {
+        switch stand {
+        case .offen:
+            return "Das iPhone fragt dich gleich selbst. Du kannst auch Nein sagen; dann bleibt diese Funktion aus."
+        case .gesperrt:
+            return "Das iPhone selbst verbietet diesen Zugriff, zum Beispiel über die Bildschirmzeit. Ändern kannst du das nur dort."
+        case .erlaubt, .auswahl, .abgelehnt:
+            return art.zuruecknehmen
+        }
+    }
+
+    /// Öffnet die Seite der App in den Einstellungen des iPhones. Das ist keine Netzadresse, sondern ein Sprung im Gerät.
+    private func einstellungenOeffnen() {
+        if let ziel = URL(string: UIApplication.openSettingsURLString) { oeffnen(ziel) }
+    }
+}
