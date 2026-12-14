@@ -8,6 +8,7 @@ struct GespraechAnsicht: View {
     let menueOeffnen: () -> Void
 
     @EnvironmentObject private var nova: Nova
+    @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var schema
     @FocusState private var tippt: Bool
 
@@ -110,6 +111,11 @@ struct GespraechAnsicht: View {
         }
         .task {
             await nova.auffrischen()
+        }
+        .onChange(of: phase) { _, neu in                  // zurück in der App: neue Nachrichten holen
+            if neu == .active {
+                Task { await nova.auffrischen() }
+            }
         }
     }
 
