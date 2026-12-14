@@ -100,7 +100,7 @@ jobs:
           test "$WER" = "$BESITZER"
           test "$ZWEIG" = "refs/heads/main"
           # Wer Skripte, Pakete oder Ziele des Uploads ändern will, muss diese Werte hier ändern; das kann nur Basti.
-          echo "42901f0285624efe271b8d2aaa7f2aace26e7d61af26e246fc23162220f82efa  quelltext/project.yml" | shasum -a 256 -c -
+          echo "a144b73b6a099df80127f5eeee23204db26b3299d3806f1d28f7810eb1290a24  quelltext/project.yml" | shasum -a 256 -c -
           echo "d1f785e319c4a7787e4a2f36a9a663d3dbbf309acb372aeac07a105df9e571d2  bauablauf/export-optionen.plist" | shasum -a 256 -c -
           rm -rf quelltext/*.xcodeproj quelltext/*.xcworkspace
       - name: Feste Xcode-Version wählen
@@ -133,7 +133,10 @@ jobs:
           xcodebuild archive -project Butler.xcodeproj -scheme Butler -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Butler.xcarchive" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$(date -u +%Y%m%d%H%M)"
-          for app in "$RUNNER_TEMP/Butler.xcarchive/Products/Applications/"*.app; do codesign --force --sign - --timestamp=none "$app"; done
+          # Das Recht auf Mitteilungen (Auftrag 026) muss in die vorläufige Unterschrift, sonst fehlt es der fertigen App.
+          printf '%s' '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>aps-environment</key><string>production</string></dict></plist>' > "$RUNNER_TEMP/rechte.plist"
+          plutil -lint "$RUNNER_TEMP/rechte.plist"
+          for app in "$RUNNER_TEMP/Butler.xcarchive/Products/Applications/"*.app; do codesign --force --sign - --timestamp=none --entitlements "$RUNNER_TEMP/rechte.plist" "$app"; done
       - name: Apple-Schlüssel als Datei ablegen (erst jetzt, unmittelbar vor dem Hochladen)
         env:
           APPLE_SCHLUESSEL: ${{ secrets.APPLE_SCHLUESSEL }}

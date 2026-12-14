@@ -285,6 +285,13 @@ final class Nova: ObservableObject {
 
     // MARK: Haus
 
+    /// Sagt dem Dienst, wohin Mitteilungen gehen. Klappt es nicht, wird es beim nächsten Start wieder versucht.
+    func pushAnmelden(_ kennung: String) async {
+        guard gekoppelt else { return }
+        let thema = Bundle.main.bundleIdentifier ?? ""
+        let _: Leer? = try? await frage(.pushAnmelden, PushAnmelden(kennung: kennung, thema: thema))
+    }
+
     func projekteLaden() async {
         guard gekoppelt else { return }
         do {

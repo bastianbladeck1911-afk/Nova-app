@@ -6,6 +6,8 @@ import SwiftUI
 
 @main
 struct ButlerApp: App {
+    @UIApplicationDelegateAdaptor(AppEmpfang.self) private var empfang
+
     var body: some Scene {
         WindowGroup {
             WurzelAnsicht()

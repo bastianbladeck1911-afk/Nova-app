@@ -17,6 +17,7 @@ enum NachrichtArt: String, Codable {
     case verlaufHolen = "verlauf_holen"
     case hausHolen = "haus_holen"
     case projekteHolen = "projekte_holen"
+    case pushAnmelden = "push_anmelden"
     case hausSchalten = "haus_schalten"
     case vorschlagAntwort = "vorschlag_antwort"
     case fragenHolen = "fragen_holen"
@@ -194,6 +195,11 @@ struct Raum: Decodable, Identifiable, Equatable {
     let name: String
     let geraete: [Kachel]
     var id: String { name }
+}
+
+struct PushAnmelden: Codable {
+    let kennung: String                // Zustell-Kennung von Apple, Hex
+    let thema: String                  // die Kennung dieser App
 }
 
 struct Projekt: Decodable, Identifiable, Equatable {

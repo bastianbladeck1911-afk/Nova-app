@@ -20,6 +20,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: APP-KENNUNG-PLATZHALTER
         DEVELOPMENT_TEAM: TEAM-KENNUNG-PLATZHALTER
+        CODE_SIGN_ENTITLEMENTS: Nova.entitlements   # Recht auf Mitteilungen (026)
         INFOPLIST_FILE: Netz.plist   # wird mit den erzeugten Angaben zusammengefuehrt
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"       # feste Sprachstufe, damit sich der Bau nicht mit dem Werkzeug ändert

@@ -13,6 +13,7 @@ import Vision
 import VisionKit
 
 struct KoppelAnsicht: View {
+    @ObservedObject private var mitteilungen = Mitteilungen.gemeinsam
     @EnvironmentObject private var nova: Nova
     @EnvironmentObject private var erlaubnisse: Erlaubnisse
     @Environment(\.colorScheme) private var schema
@@ -216,6 +217,18 @@ struct KoppelAnsicht: View {
             .font(.body)
             .foregroundStyle(farbe.tinte)
         absatz("Die App redet nur mit Nova auf deinem Mini-PC, über dein privates Netz. In der App liegt kein Passwort. Die Schlüssel liegen im geschützten Chip dieses iPhones.")
+        if mitteilungen.erlaubt {
+            absatz("Mitteilungen sind eingeschaltet. Nachts kommt nichts.")
+        } else if mitteilungen.abgelehnt {
+            absatz("Mitteilungen sind aus. Du kannst sie in den Einstellungen des iPhones bei Nova erlauben.")
+        } else {
+            Button("Mitteilungen einschalten") {
+                Task {
+                    await mitteilungen.einschalten()
+                }
+            }
+            .buttonStyle(Hauptknopf(breit: true))
+        }
         if nova.stand == .nichtErreichbar {
             Button("Noch einmal versuchen") {
                 Task {

@@ -8,6 +8,7 @@ struct WurzelAnsicht: View {
     @StateObject private var zuhoerer = Zuhoerer()
     @StateObject private var daten = Geraetedaten()
     @StateObject private var nova = Nova()
+    @ObservedObject private var mitteilungen = Mitteilungen.gemeinsam
     @AppStorage(Aussehen.merkname) private var aussehen = Aussehen.automatisch.rawValue
     @Environment(\.scenePhase) private var phase
     @State private var weg = NavigationPath()
@@ -37,6 +38,13 @@ struct WurzelAnsicht: View {
         .environmentObject(zuhoerer)
         .environmentObject(daten)
         .environmentObject(nova)
+        .task {
+            await mitteilungen.pruefen()
+        }
+        .onChange(of: mitteilungen.kennung) { _, kennung in
+            guard let kennung else { return }
+            Task { await nova.pushAnmelden(kennung) }
+        }
         .preferredColorScheme(schema)
         .onChange(of: phase) { _, neu in
             if neu == .active {
