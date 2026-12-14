@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Meisterbude</title>
+<meta name="claude:search" content="Meisterbude ist ein Firmen-Aufbauspiel fürs Handy. Du fängst allein als Elektriker an, erledigst Baustellen, stellst Leute mit eigenem Charakter ein, triffst Entscheidungen und überholst die Konkurrenz. Mit lebendiger Stadtszene, Turbo und Effekten.">
+<style>
+:root{--bg:#0d1020;--karte:#181d33;--karte2:#222947;--tinte:#f4f6ff;--leise:#98a0c4;--akzent:#ffc21f;--akzent2:#3fd2ff;--gut:#4ee08a;--schlecht:#ff6b6b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+body{margin:0;background:var(--bg);color:var(--tinte);font:15px/1.35 system-ui,-apple-system,sans-serif;touch-action:manipulation}
+.app{max-width:520px;margin:0 auto;min-height:100vh;padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
+#kopf{position:sticky;top:0;z-index:3;background:var(--bg);padding-top:env(safe-area-inset-top)}
+.oben{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px 6px}
+#geld{font-size:clamp(24px,7.6vw,34px);font-weight:900;white-space:nowrap;color:var(--akzent);font-variant-numeric:tabular-nums}
+.chip{background:var(--karte2);border-radius:99px;padding:5px 10px;font-weight:700;font-size:13px;white-space:nowrap}
+canvas{display:block;width:100%;height:210px;touch-action:manipulation}
+#ziel{margin:6px 12px;background:var(--karte);border-radius:12px;padding:7px 12px;font-size:13px;display:flex;justify-content:space-between;gap:8px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:4px 12px 8px}
+nav button{background:var(--karte);color:var(--leise);font-size:13px;min-height:40px;padding:0;position:relative}
+nav button.an{background:var(--akzent2);color:#04222e}
+nav button em{position:absolute;top:3px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--schlecht)}
+main{padding:0 12px}
+button{font:inherit;font-weight:800;border:0;border-radius:12px;min-height:44px;padding:0 14px;background:var(--akzent);color:#211500;cursor:pointer}
+button:disabled{background:var(--karte2);color:var(--leise)}
+.k{background:var(--karte);border-radius:16px;padding:11px 12px;margin-bottom:8px;display:flex;gap:11px;align-items:center;border:2px solid transparent}
+.k.eil{border-color:var(--schlecht)}.k.gold{border-color:var(--akzent)}.k.ich{border-color:var(--akzent2)}
+.i{font-size:30px;width:40px;text-align:center;flex:none}
+.m{flex:1;min-width:0}.m b{display:block}.s{font-size:12.5px;color:var(--leise)}
+.l{height:8px;background:var(--karte2);border-radius:4px;overflow:hidden;margin-top:6px}.l i{display:block;height:100%;background:linear-gradient(90deg,var(--akzent),var(--gut))}
+#fuss{position:fixed;left:0;right:0;bottom:0;z-index:4;padding:10px 12px calc(env(safe-area-inset-bottom) + 12px);background:linear-gradient(transparent,var(--bg) 28%)}
+#volt{max-width:496px;margin:0 auto 8px;height:14px;background:var(--karte2);border-radius:7px;overflow:hidden;position:relative}
+#volt i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--akzent2),#b06bff)}
+#volt span{position:absolute;inset:0;text-align:center;font-size:10px;line-height:14px;font-weight:800;letter-spacing:.08em}
+#hau{display:block;width:100%;max-width:496px;margin:0 auto;min-height:76px;font-size:24px;border-radius:22px;box-shadow:0 6px 0 #9c7300,0 10px 30px rgba(255,194,31,.35)}
+#hau:active{transform:translateY(5px);box-shadow:0 1px 0 #9c7300}
+body.turbo #hau{background:linear-gradient(90deg,#b06bff,var(--akzent2));color:#fff;animation:p .25s infinite alternate}
+@keyframes p{to{filter:brightness(1.35)}}
+.flug{position:fixed;z-index:9;font-weight:900;font-size:20px;pointer-events:none;animation:f .9s ease-out forwards;text-shadow:0 2px 6px #000}
+@keyframes f{to{transform:translateY(-70px) scale(1.25);opacity:0}}
+#meld{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 58px);transform:translateX(-50%);z-index:8;background:#fff;color:#10142a;font-weight:800;padding:9px 16px;border-radius:14px;max-width:92%;width:max-content;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s}
+#meld.da{opacity:1}
+#wahl{position:fixed;inset:0;background:rgba(5,7,16,.8);z-index:10;display:none;align-items:flex-end;justify-content:center;padding:14px 14px calc(env(safe-area-inset-bottom) + 14px)}
+#wahl.da{display:flex}
+#wahl div{background:var(--karte);border-radius:22px;padding:20px;width:100%;max-width:480px}
+#wahl h3{margin:0 0 6px;font-size:21px}#wahl p{margin:0 0 14px;color:var(--leise)}
+#wahl button{display:block;width:100%;margin-top:8px;min-height:52px}
+#wahl button+button{background:var(--karte2);color:var(--tinte)}
+@media (prefers-reduced-motion:reduce){.flug,body.turbo #hau{animation:none}}
+</style>
+</head>
+<body>
+<div id="meld" role="status"></div>
+<div id="wahl"><div><h3 id="wt"></h3><p id="wp"></p><span id="wk"></span></div></div>
+<div class="app">
+ <div id="kopf">
+  <div class="oben"><div id="geld"></div><div class="chip" id="ruf"></div><div class="chip" id="tag"></div></div>
+  <canvas id="bild" aria-label="Deine Firma und die Stadt"></canvas>
+  <div id="ziel"></div>
+  <nav id="nav"></nav>
+ </div>
+ <main id="seite"></main>
+</div>
+<div id="fuss"><div id="volt"><i></i><span></span></div><button id="hau">⚡ ANPACKEN</button></div>
+<script>
+const STUFEN=[
+ {n:"Kofferraum-Firma",p:0,k:0},{n:"Garagenbetrieb",p:2,k:3000},{n:"Eigene Werkstatt",p:5,k:150000},
+ {n:"Elektrofirma",p:12,k:4000000},{n:"Firmengruppe",p:30,k:90000000},{n:"Energie-Imperium",p:60,k:2500000000}];
+const BAU=[
+ [["🔌","Steckdose tauschen",10,60],["💡","Lampe anschließen",14,90],["🔔","Klingel retten",18,125]],
+ [["🍳","Herd anschließen",45,330],["🚗","Wallbox setzen",90,760],["🏠","Garage verkabeln",70,550]],
+ [["🛁","Bad neu verkabeln",200,1900],["🗄️","Zählerschrank",300,3000],["☀️","Solardach",420,4400]],
+ [["🏢","Bürohaus",900,10000],["🛒","Supermarkt",1400,16500],["⚡","Ladepark",2000,24500]],
+ [["🏥","Klinik-Neubau",4500,60000],["🏭","Werkshalle",7000,96000],["🏟️","Stadion-Flutlicht",11000,160000]],
+ [["🌬️","Windpark",30000,520000],["🚄","Bahnstrecke",55000,1000000],["🚀","Raketen-Startplatz",90000,1800000]]];
+const TYPEN={azubi:{n:"Azubi",i:"🧑‍🔧",preis:200,lohn:30,k:.8},geselle:{n:"Geselle",i:"👷",preis:900,lohn:95,k:2.5},meister:{n:"Meister",i:"🧙",preis:4000,lohn:260,k:8},profi:{n:"Bauleiter",i:"🦸",preis:30000,lohn:1400,k:45}};
+const NAMEN=["Kevin","Mandy","Ali","Resi","Bruno","Jule","Toni","Gerda","Pauli","Nadja","Xaver","Lotte","Mo","Schorsch","Ida","Knut","Vroni","Emil"];
+const EIGEN=[["Schnellschrauber","arbeitet 40 % schneller",1.4,1,1],["Sparfuchs","will 30 % weniger Lohn",1,.7,1],["Kundenliebling","bringt 5 % mehr Lohn je Auftrag",1,1,1.05],["Morgenmuffel","günstig, aber etwas langsam",.85,.75,1],["Naturtalent","25 % schneller, 2 % mehr Lohn",1.25,1.1,1.02]];
+const ZEUG={werkzeug:{n:"Profi-Werkzeug",i:"🔧",t:"Jeder Tipp schafft mehr",p:150,mal:2.1,max:15},wagen:{n:"Transporter",i:"🚐",t:"Eine Baustelle mehr gleichzeitig",p:600,mal:3.2,max:6},mess:{n:"Messgerät",i:"📟",t:"+10 % Lohn je Auftrag",p:450,mal:2.5,max:10},kaffee:{n:"Kaffeemaschine",i:"☕",t:"Mannschaft 8 % schneller",p:700,mal:2.4,max:10},funk:{n:"Werbung",i:"📣",t:"Öfter Gold- und Eilaufträge",p:1200,mal:3,max:5},buero:{n:"Bürokraft",i:"🗂️",t:"Nimmt Aufträge selbst an",p:3000,mal:1,max:1}};
+const RIVALEN=[["Strippen-Sepp",30],["Kabel Krause",90],["Blitz & Söhne",220],["Volt-Meier AG",500],["MegaWatt Global",1100],["Tesla-Toni",2500]];
+const ZIELE=[["Erledige 3 Aufträge",s=>s.fertig,3,100],["Kauf dir besseres Werkzeug",s=>s.zeug.werkzeug,1,150],["Zieh in die Garage",s=>s.stufe,1,500],["Stell 2 Leute ein",s=>s.team.length,2,600],["Löse einmal den Turbo aus",s=>s.turbos,1,500],["Erledige 40 Aufträge",s=>s.fertig,40,3000],["Eröffne die Werkstatt",s=>s.stufe,2,4000],["Überhole Kabel Krause",s=>s.ruf,91,8000],["Werde Elektrofirma",s=>s.stufe,3,40000],["10 Leute im Team",s=>s.team.length,10,60000],["Gründe die Firmengruppe",s=>s.stufe,4,400000],["Baue das Energie-Imperium",s=>s.stufe,5,5000000]];
+const WAHL=[
+ {t:"Schwarzarbeit?",p:"Ein Bekannter will bar zahlen, ohne Rechnung.",a:["Ablehnen (+Ruf)",s=>{s.ruf+=6;return"Saubere Sache: +6 Ruf"}],b:["Annehmen (riskant)",s=>{if(Math.random()<.55){const g=wert(2);s.geld+=g;return"Niemand hat's gemerkt: +"+euro(g)}const v=wert(2);s.geld-=v;s.ruf=Math.max(0,s.ruf-10);return"Erwischt! −"+euro(v)+" und −10 Ruf"}]},
+ {t:"Der Azubi-Streich",p:"Jemand hat den Werkzeugkoffer versteckt. Mitlachen oder durchgreifen?",a:["Mitlachen",s=>{s.laune=45;return"Beste Stimmung: Team 45 s doppelt so schnell"}],b:["Durchgreifen",s=>{const g=wert(.8);s.geld+=g;return"Ordnung zahlt sich aus: +"+euro(g)}]},
+ {t:"Fasnet-Umzug",p:"Der Verein braucht Strom für den Festwagen. Umsonst.",a:["Klar, helf ich",s=>{s.ruf+=12;return"Die ganze Stadt redet von dir: +12 Ruf"}],b:["Nur gegen Rechnung",s=>{const g=wert(1.2);s.geld+=g;return"+"+euro(g)}]},
+ {t:"Kredit vom Onkel",p:"Onkel Willi bietet dir Startkapital. Er redet aber viel mit.",a:["Geld nehmen",s=>{const g=wert(4);s.geld+=g;s.ruf=Math.max(0,s.ruf-4);return"+"+euro(g)+", −4 Ruf"}],b:["Nein danke",s=>{s.ruf+=3;return"Eigenständig: +3 Ruf"}]},
+ {t:"Lotto-Kunde",p:"Ein Kunde will goldene Steckdosen. Alles aus Gold.",a:["Her damit!",s=>{s.angebote[0]=auftrag("gold");return"Goldauftrag liegt bei den Anfragen"}],b:["Zu verrückt",s=>{s.ruf+=2;return"+2 Ruf für Vernunft"}]},
+ {t:"Sicherung raus?",p:"Der Kunde drängelt: „Arbeite doch unter Strom, geht schneller.“",a:["Niemals. Freischalten.",s=>{s.ruf+=5;return"Sicherheit zuerst: +5 Ruf"}],b:["Schnell unter Strom",s=>{if(Math.random()<.5){for(const a of s.laufend)a.fertig+=a.arbeit*.6;return"Glück gehabt, riesiger Fortschritt"}s.schock=20;return"BZZZT! 20 Sekunden Pause"}]}];
+const DAUER=25;
+const start=()=>({v:2,geld:50,tag:1,zeit:0,ruf:0,stufe:0,team:[],zeug:{werkzeug:0,wagen:0,mess:0,kaffee:0,funk:0,buero:0},laufend:[],angebote:[],minus:0,nr:1,fertig:0,ziel:0,volt:0,turbo:0,turbos:0,laune:0,schock:0,ereignis:40});
+let s=start();
+try{const g=JSON.parse(window.GESPEICHERT||localStorage.getItem("meisterbude")||"null");
+ if(g&&g.nr){if(g.v===2)s=Object.assign(start(),g);else{Object.assign(s,{geld:g.geld,tag:g.tag,ruf:g.ruf,stufe:g.stufe,nr:g.nr});for(const k in g.zeug||{})if(k in s.zeug)s.zeug[k]=g.zeug[k];for(const k in g.leute||{})for(let i=0;i<g.leute[k];i++)s.team.push(person(k));}}}catch(e){}
+const $=id=>document.getElementById(id);
+const app=(name,wert)=>{const m=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers[name];if(m)m.postMessage(wert);return !!m;};
+function ruckeln(art){if(!app("ruckeln",art)&&navigator.vibrate)navigator.vibrate(art==="leicht"?8:30);}
+function sichern(){const t=JSON.stringify(s);if(!app("speichern",t))try{localStorage.setItem("meisterbude",t);}catch(e){}}
+function euro(n){const a=Math.abs(n);const v=a>=1e9?(n/1e9).toFixed(2).replace(".",",")+" Mrd":a>=1e6?(n/1e6).toFixed(2).replace(".",",")+" Mio":Math.round(n).toLocaleString("de-DE");return v+" €";}
+function wert(f){const b=BAU[s.stufe][1][3];return Math.round(b*f);}
+function person(typ){const e=Math.floor(Math.random()*EIGEN.length);return{typ,e,n:NAMEN[Math.floor(Math.random()*NAMEN.length)]};}
+const lohnVon=p=>Math.round(TYPEN[p.typ].lohn*EIGEN[p.e][3]);
+const lohn=()=>s.team.reduce((a,p)=>a+lohnVon(p),0);
+const kraft=()=>s.team.reduce((a,p)=>a+TYPEN[p.typ].k*EIGEN[p.e][2],0)*(1+.08*s.zeug.kaffee)*(s.laune>0?2:1)*(s.turbo>0?2:1);
+const bonus=()=>(1+.1*s.zeug.mess)*s.team.reduce((a,p)=>a*EIGEN[p.e][4],1);
+const tipp=()=>(2+s.zeug.werkzeug*(1+s.stufe*1.5))*(s.turbo>0?3:1);
+const preis=k=>Math.round(ZEUG[k].p*Math.pow(ZEUG[k].mal,s.zeug[k]));
+const plaetze=()=>1+s.zeug.wagen;
+function auftrag(art){
+ let t=s.stufe;if(!art&&t>0&&Math.random()<.3)t--;
+ if(!art){const r=Math.random(),w=.05*s.zeug.funk;art=r<.05+w/2?"gold":r<.2+w?"eil":"";}
+ const [i,n,arbeit,geld]=BAU[t][Math.floor(Math.random()*3)];
+ return{id:s.nr++,i,n,art,arbeit:art==="gold"?arbeit*2:arbeit,geld:art==="gold"?geld*3:art==="eil"?geld*2.2:geld,fertig:0,rest:art==="eil"?30:0,ruf:(art==="gold"?8:art==="eil"?3:1)};
+}
+function fuellen(){while(s.angebote.length<3)s.angebote.push(auftrag());}
+let mz;function melde(t){const m=$("meld");m.textContent=t;m.className="da";clearTimeout(mz);mz=setTimeout(()=>m.className="",2400);}
+function flieg(text,x,y,farbe){if(document.querySelectorAll(".flug").length>14)return;const e=document.createElement("div");e.className="flug";e.textContent=text;e.style.left=(x-20+Math.random()*40)+"px";e.style.top=(y-30)+"px";e.style.color=farbe||"#ffc21f";document.body.appendChild(e);setTimeout(()=>e.remove(),900);}
+let konfetti=[];function feuerwerk(n){for(let i=0;i<n;i++)konfetti.push({x:Math.random()*360,y:40+Math.random()*60,vx:(Math.random()-.5)*5,vy:-Math.random()*4,f:["#ffc21f","#3fd2ff","#4ee08a","#ff6b6b","#b06bff"][i%5],t:70});}
+function annehmen(id){if(s.laufend.length>=plaetze())return false;const i=s.angebote.findIndex(a=>a.id===id);if(i<0)return false;s.laufend.push(s.angebote.splice(i,1)[0]);fuellen();return true;}
+function arbeite(menge){
+ if(!s.laufend.length||s.schock>0)return 0;
+ const je=menge/s.laufend.length;for(const a of s.laufend)a.fertig+=je;
+ let verdient=0;
+ for(const a of s.laufend.filter(a=>a.fertig>=a.arbeit-1e-9)){
+  const g=a.geld*bonus();s.geld+=g;s.ruf+=a.ruf;s.fertig++;verdient+=g;feuerwerk(a.art==="gold"?60:14);ruckeln("erfolg");
+  melde(a.i+" "+a.n+" fertig: +"+euro(g));
+ }
+ s.laufend=s.laufend.filter(a=>a.fertig<a.arbeit-1e-9);
+ return verdient;
+}
+function zielpruefen(){const z=ZIELE[s.ziel];if(z&&z[1](s)>=z[2]){s.geld+=z[3];s.ziel++;feuerwerk(40);melde("🏆 Ziel geschafft: +"+euro(z[3]));}}
+function tagesende(){
+ s.tag++;s.geld-=lohn();s.angebote.shift();fuellen();
+ if(s.geld<0){s.minus++;if(s.minus>=3){const t=s.ziel;s=start();s.ziel=t;fuellen();melde("💥 Pleite! Neuer Anlauf.");}else melde("⚠️ Im Minus: noch "+(3-s.minus)+" Tage");}else s.minus=0;
+}
+let offen=false;
+function ereignis(){
+ const w=WAHL[Math.floor(Math.random()*WAHL.length)];offen=true;
+ $("wt").textContent=w.t;$("wp").textContent=w.p;$("wk").innerHTML="";
+ for(const [text,tun] of [w.a,w.b]){const b=document.createElement("button");b.textContent=text;b.onclick=()=>{const r=tun(s);$("wahl").className="";offen=false;melde(r);zeigen();};$("wk").appendChild(b);}
+ $("wahl").className="da";
+}
+/* Seiten */
+let tab="bau",alt="";
+const karte=(i,titel,text,k,extra="",kl="")=>`<div class="k ${kl}"><div class="i">${i}</div><div class="m"><b>${titel}</b><div class="s">${text}</div>${extra}</div>${k}</div>`;
+const knopf=(t,text,geht)=>`<button data-t="${t}" ${geht?"":"disabled"}>${text}</button>`;
+function seite(){
+ const st=STUFEN[s.stufe];
+ if(tab==="bau")return s.laufend.map(a=>karte(a.i,a.n,euro(a.geld*bonus())+(a.art==="eil"?" · noch "+Math.ceil(a.rest)+" s":""),"",`<div class="l"><i style="width:${Math.min(100,a.fertig/a.arbeit*100).toFixed(0)}%"></i></div>`,a.art)).join("")+
+  `<div class="s" style="margin:6px 2px">Anfragen · ${s.laufend.length}/${plaetze()} Baustellen belegt</div>`+
+  s.angebote.map(a=>karte(a.i,(a.art==="gold"?"🌟 ":a.art==="eil"?"⏱️ ":"")+a.n,euro(a.geld*bonus())+" · Aufwand "+Math.round(a.arbeit)+(a.art==="eil"?" · nur "+Math.ceil(a.rest)+" s Zeit":""),knopf("an:"+a.id,"Los",s.laufend.length<plaetze()),"",a.art)).join("");
+ if(tab==="team"){if(!st.p)return karte("🔒","Noch bist du allein","Mit der Garage kannst du Leute einstellen.","");
+  return Object.entries(TYPEN).filter(([k],i)=>i<s.stufe+1).map(([k,t])=>karte(t.i,t.n+" einstellen","Lohn ca. "+euro(t.lohn)+" je Tag",knopf("neu:"+k,euro(t.preis),s.team.length<st.p&&s.geld>=t.preis))).join("")+
+  `<div class="s" style="margin:6px 2px">Dein Team · ${s.team.length}/${st.p} Plätze · Löhne ${euro(lohn())}</div>`+
+  s.team.map((p,i)=>karte(TYPEN[p.typ].i,p.n+" · "+TYPEN[p.typ].n,"„"+EIGEN[p.e][0]+"“: "+EIGEN[p.e][1],`<button data-t="weg:${i}" style="background:var(--karte2);color:var(--leise)">Tschüss</button>`)).join("");}
+ if(tab==="shop"){const n=STUFEN[s.stufe+1];
+  return (n?karte("🏗️","Ausbau: "+n.n,"Größere Aufträge, "+n.p+" Plätze im Team",knopf("aus:1",euro(n.k),s.geld>=n.k),`<div class="l"><i style="width:${Math.max(0,Math.min(100,s.geld/n.k*100))}%"></i></div>`,"gold"):karte("👑","Ganz oben","Dein Imperium steht.",""))+
+  Object.entries(ZEUG).map(([k,z])=>karte(z.i,z.n+(s.zeug[k]&&z.max>1?" · Stufe "+s.zeug[k]:""),z.t,s.zeug[k]>=z.max?knopf("x","Max",false):knopf("zeug:"+k,euro(preis(k)),s.geld>=preis(k)))).join("");}
+ const liste=[...RIVALEN,["Deine Firma",s.ruf,1]].sort((a,b)=>b[1]-a[1]);
+ return liste.map((r,i)=>karte(i===0?"🥇":i===1?"🥈":i===2?"🥉":"#"+(i+1),r[0],"Ruf "+r[1],"","",r[2]?"ich":"")).join("")+`<p><button data-t="neustart:1" style="background:var(--karte2);color:var(--leise)">${sicher?"Wirklich alles löschen?":"Von vorn anfangen"}</button></p>`;
+}
+let sicher=false;
+function zeigen(){
+ $("geld").textContent=euro(s.geld);$("geld").style.color=s.geld<0?"var(--schlecht)":"";
+ $("ruf").textContent="⭐ "+s.ruf;$("tag").textContent="Tag "+s.tag;
+ const z=ZIELE[s.ziel];$("ziel").innerHTML=z?`<span>🎯 ${z[0]} (${Math.min(z[2],z[1](s))}/${z[2]})</span><b style="color:var(--gut)">+${euro(z[3])}</b>`:"<span>🏆 Alle Ziele geschafft</span>";
+ const n=STUFEN[s.stufe+1];
+ const nav=[["bau","🧰 Bau",!s.laufend.length],["team","👷 Team",s.stufe>0&&s.team.length<STUFEN[s.stufe].p&&s.geld>=900],["shop","🛒 Ausbau",n&&s.geld>=n.k],["rang","🏆 Rang",false]].map(([k,t,p])=>`<button data-t="tab:${k}" class="${tab===k?"an":""}">${t}${p&&tab!==k?"<em></em>":""}</button>`).join("");
+ if($("nav").dataset.h!==nav){$("nav").dataset.h=nav;$("nav").innerHTML=nav;}
+ const h=seite();if(h!==alt){alt=h;$("seite").innerHTML=h;}
+ $("volt").firstElementChild.style.width=(s.turbo>0?s.turbo/10*100:s.volt)+"%";
+ $("volt").lastElementChild.textContent=s.schock>0?"⚡ STROMSCHLAG "+Math.ceil(s.schock)+" s":s.turbo>0?"TURBO! 3× KRAFT":"SPANNUNG";
+ document.body.classList.toggle("turbo",s.turbo>0);
+}
+/* Bedienung */
+function handeln(t){
+ const [was,k]=t.split(":");
+ if(was==="tab")tab=k;
+ if(was==="an")annehmen(+k);
+ if(was==="neu"&&s.geld>=TYPEN[k].preis&&s.team.length<STUFEN[s.stufe].p){s.geld-=TYPEN[k].preis;const p=person(k);s.team.push(p);melde(p.n+" ist dabei: "+EIGEN[p.e][0]);}
+ if(was==="weg"){const p=s.team.splice(+k,1)[0];if(p)melde(p.n+" packt die Sachen");}
+ if(was==="zeug"&&s.zeug[k]<ZEUG[k].max&&s.geld>=preis(k)){s.geld-=preis(k);s.zeug[k]++;}
+ if(was==="aus"){const n=STUFEN[s.stufe+1];if(n&&s.geld>=n.k){s.geld-=n.k;s.stufe++;s.angebote=[];fuellen();feuerwerk(120);melde("🎉 Neu: "+n.n);}}
+ if(was==="neustart"){if(!sicher){sicher=true;setTimeout(()=>{sicher=false},3000);}else{sicher=false;s=start();fuellen();tab="bau";}}
+ zielpruefen();zeigen();
+}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-t]");if(b)handeln(b.dataset.t);});
+function hau(x,y){
+ if(s.schock>0)return;
+ if(!s.laufend.length){const beste=s.angebote[0];if(beste&&annehmen(beste.id)){melde("Angenommen: "+beste.n);}return;}
+ const krit=Math.random()<.08, m=tipp()*(krit?4:1);
+ const g=arbeite(m);
+ flieg(g?"+"+euro(g):(krit?"💥 ":"+")+Math.round(m),x,y,g?"#4ee08a":krit?"#ff6b6b":"#ffc21f");
+ if(s.turbo<=0){s.volt+=4;if(s.volt>=100){s.volt=0;s.turbo=10;s.turbos++;feuerwerk(50);melde("⚡ TURBO!");}}
+ ruckeln(krit?"stark":"leicht");
+ zielpruefen();zeigen();
+}
+$("hau").addEventListener("pointerdown",e=>{e.preventDefault();hau(e.clientX,e.clientY);});
+$("hau").addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();const r=$("hau").getBoundingClientRect();hau(r.left+r.width/2,r.top);}});
+$("bild").addEventListener("pointerdown",e=>hau(e.clientX,e.clientY));
+/* Takt */
+function takt(dt){
+ if(offen)return;
+ if(s.zeug.buero)while(s.laufend.length<plaetze()&&s.angebote.length){const b=s.angebote.reduce((a,c)=>c.geld/c.arbeit>a.geld/a.arbeit?c:a);annehmen(b.id);}
+ if(s.schock>0)s.schock-=dt;if(s.laune>0)s.laune-=dt;if(s.turbo>0)s.turbo-=dt;else s.volt=Math.max(0,s.volt-dt*5);
+ arbeite(kraft()*dt);
+ for(const a of s.angebote)if(a.art==="eil")a.rest-=dt;
+ for(const a of s.laufend)if(a.art==="eil"){a.rest-=dt;}
+ const vorbei=s.laufend.filter(a=>a.art==="eil"&&a.rest<=0);
+ if(vorbei.length){s.ruf=Math.max(0,s.ruf-3*vorbei.length);melde("⌛ Eilauftrag verpasst: −Ruf");s.laufend=s.laufend.filter(a=>!vorbei.includes(a));}
+ s.angebote=s.angebote.filter(a=>a.art!=="eil"||a.rest>0);fuellen();
+ s.zeit+=dt;if(s.zeit>=DAUER){s.zeit=0;tagesende();}
+ s.ereignis-=dt;if(s.ereignis<=0&&s.fertig>=3){s.ereignis=60+Math.random()*30;ereignis();}
+ zielpruefen();
+}
+/* Szene */
+const c=$("bild"),x=c.getContext&&c.getContext("2d");let zeit=0;
+function zeichne(){
+ if(!x)return;const W=360,H=210,dpr=window.devicePixelRatio||1,b=c.clientWidth||360;
+ if(c.width!==Math.round(b*dpr)){c.width=Math.round(b*dpr);c.height=Math.round(210*dpr);}
+ x.setTransform(c.width/W,0,0,c.height/H,0,0);zeit+=.016;
+ const t=(s.zeit/DAUER), nacht=t>.72?Math.min(1,(t-.72)*6):t<.08?1-t*12:0;
+ const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,nacht>.5?"#0b1030":"#4fb4ff");g.addColorStop(1,nacht>.5?"#2a2456":"#d5f0ff");x.fillStyle=g;x.fillRect(0,0,W,H);
+ x.fillStyle=nacht>.5?"#f4f1d0":"#ffd84a";x.beginPath();x.arc(30+t*300,48-Math.sin(t*Math.PI)*28,13,0,7);x.fill();
+ if(nacht>.5){x.fillStyle="#fff";for(let i=0;i<25;i++)x.fillRect((i*97)%W,(i*53)%80,1.5,1.5);}
+ else{x.fillStyle="rgba(255,255,255,.8)";for(let i=0;i<3;i++){const cx=((zeit*6+i*140)%430)-40;x.beginPath();x.arc(cx,26+i*13,10,0,7);x.arc(cx+12,21+i*13,13,0,7);x.arc(cx+26,27+i*13,9,0,7);x.fill();}}
+ /* Stadt im Hintergrund, wächst mit dem Ruf */
+ for(let i=0;i<14;i++){const h=18+((i*37)%30)+Math.min(50,s.stufe*9);x.fillStyle=nacht>.5?"#171a3a":"#8fb3d9";x.fillRect(i*27-4,150-h,23,h);
+  x.fillStyle=nacht>.5?"#ffd86b":"#c9e2fa";for(let y=150-h+5;y<145;y+=9)for(let k=0;k<2;k++)if((i+y+k)%3)x.fillRect(i*27+k*9,y,5,5);}
+ x.fillStyle="#3b8f4f";x.fillRect(0,150,W,14);x.fillStyle="#3d4152";x.fillRect(0,164,W,46);x.fillStyle="#f4d35e";for(let i=0;i<10;i++)x.fillRect((i*44-(zeit*0)%44),186,22,3);
+ /* eigener Betrieb */
+ const bw=[58,82,108,140,166,190][s.stufe],bh=[0,44,58,74,92,112][s.stufe],bx=14;
+ if(s.stufe===0){x.font="34px serif";x.fillText("🚗",bx+8,160);x.font="18px serif";x.fillText("🧰",bx+52,160);}
+ else{x.fillStyle=["","#c96b4b","#d9a441","#4a7fd4","#6c5ad1","#1fa89a"][s.stufe];x.fillRect(bx,156-bh,bw,bh);
+  x.fillStyle="rgba(0,0,0,.25)";x.fillRect(bx-4,156-bh-6,bw+8,8);
+  x.fillStyle="#22263a";x.fillRect(bx+8,156-26,28,26);
+  x.fillStyle=nacht>.5||s.laufend.length?"#ffe58a":"#bfe0ff";for(let y=156-bh+22;y<156-30;y+=18)for(let wx=bx+10;wx<bx+bw-14;wx+=22)x.fillRect(wx,y,13,10);
+  x.fillStyle="#fff";x.font="bold 11px system-ui";x.fillText("⚡ MEISTERBUDE",bx+8,156-bh+13);
+  if(s.stufe>=3){x.font="16px serif";for(let i=0;i<Math.floor(bw/30);i++)x.fillText("☀️",bx+6+i*30,156-bh-7);}
+  if(s.stufe>=5){x.font="40px serif";x.fillText("🚀",bx+bw-30,156-bh-8+Math.sin(zeit*2)*3);}}
+ /* Wagen fahren, Leute laufen */
+ x.font="24px serif";const wagen=Math.min(6,s.zeug.wagen);
+ for(let i=0;i<wagen;i++){const px=((zeit*(38+i*9)+i*97)%440)-40;x.save();x.translate(px,i%2?204:184);x.scale(-1,1);x.fillText("🚐",-24,0);x.restore();}
+ x.font="17px serif";
+ s.team.slice(0,14).forEach((p,i)=>{const px=40+((i*53)%270)+Math.sin(zeit*1.3+i*2)*22,py=162+((i*7)%10)-Math.abs(Math.sin(zeit*7+i))*(s.laufend.length?4:0);x.fillText(TYPEN[p.typ].i,px,py);});
+ /* Baustellen rechts */
+ s.laufend.slice(0,3).forEach((a,i)=>{const px=318-i*44,p=Math.min(1,a.fertig/a.arbeit);x.fillStyle="#cfd6e6";x.fillRect(px,156-40*p-4,34,40*p+4);x.strokeStyle="#ff9f1c";x.lineWidth=2;x.strokeRect(px,112,34,44);x.font="20px serif";x.fillText(a.i,px+6,108);if(Math.random()<.25){x.fillStyle="#fff59d";x.fillRect(px+Math.random()*34,156-40*p-6-Math.random()*8,3,3);}});
+ if(s.turbo>0){x.strokeStyle="#fff";x.lineWidth=2;for(let i=0;i<3;i++){let px=Math.random()*W,py=0;x.beginPath();x.moveTo(px,py);while(py<130){px+=(Math.random()-.5)*30;py+=18;x.lineTo(px,py);}x.stroke();}}
+ konfetti=konfetti.filter(k=>k.t-->0);for(const k of konfetti){k.x+=k.vx;k.y+=k.vy;k.vy+=.12;x.fillStyle=k.f;x.fillRect(k.x,k.y,5,5);}
+ x.fillStyle="rgba(0,0,0,.45)";x.fillRect(W-132,6,126,18);x.fillStyle="#fff";x.font="bold 11px system-ui";x.fillText(STUFEN[s.stufe].n,W-126,19);
+}
+fuellen();zeigen();
+let zuletzt=Date.now();
+setInterval(()=>{const j=Date.now(),dt=Math.min(.5,(j-zuletzt)/1000);zuletzt=j;if(document.hidden)return;takt(dt);zeigen();sichern();},200);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)sichern();});
+(function bild(){zeichne();requestAnimationFrame(bild);})();
+</script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+# Meisterbude (Auftrag 031): baut das Spiel und lädt es zu TestFlight (nur interne Tester).
+name: Spiel
+on:
+  push:
+    branches: [main]
+    paths: ["spiel/**", ".github/workflows/spiel.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+concurrency:
+  group: spiel
+  cancel-in-progress: false
+env:
+  XCODE_PFAD: /Applications/Xcode_26.3.app
+  XCODEGEN_ADRESSE: "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip"
+  XCODEGEN_PRUEFSUMME: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
+jobs:
+  testflight:
+    runs-on: macos-15
+    timeout-minutes: 30
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Feste Xcode-Version wählen
+        run: sudo xcode-select -s "$XCODE_PFAD"
+      - name: XcodeGen holen und Prüfsumme vergleichen
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_ADRESSE"
+          echo "$XCODEGEN_PRUEFSUMME  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+      - name: Bauen ohne Unterschrift
+        env:
+          TEAM_KENNUNG: ${{ secrets.TEAM_KENNUNG }}
+        run: |
+          [[ "$TEAM_KENNUNG" =~ ^[A-Z0-9]{10}$ ]]
+          cd spiel
+          sed -i '' -e "s/TEAM-KENNUNG-PLATZHALTER/$TEAM_KENNUNG/" project.yml
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+          xcodebuild archive -project Spiel.xcodeproj -scheme Spiel -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Spiel.xcarchive" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION=1.1.0 CURRENT_PROJECT_VERSION="$(date -u +%Y%m%d%H%M)"
+          for app in "$RUNNER_TEMP/Spiel.xcarchive/Products/Applications/"*.app; do codesign --force --sign - --timestamp=none "$app"; done
+      - name: Apple-Schlüssel als Datei ablegen (erst jetzt, unmittelbar vor dem Hochladen)
+        env:
+          APPLE_SCHLUESSEL: ${{ secrets.APPLE_SCHLUESSEL }}
+        run: |
+          umask 077
+          # Am iPhone gehen beim Kopieren leicht Zeilenumbrüche oder Striche verloren: Rahmen entfernen und neu setzen.
+          # Ausgegeben wird nie etwas vom Inhalt, nur ein fester Fehlersatz.
+          export LC_ALL=C
+          KERN=$(printf '%s' "$APPLE_SCHLUESSEL" | sed -E 's#[^A-Za-z0-9+/=]*(BEGIN|END) PRIVATE KEY[^A-Za-z0-9+/=]*# #g' | tr -d '[:space:]')
+          if [[ ! "$KERN" =~ ^[A-Za-z0-9+/]+={0,2}$ ]] || (( ${#KERN} < 150 || ${#KERN} > 400 )); then
+            echo "::error::APPLE_SCHLUESSEL passt nicht: Es muss der ganze Text der Schlüssel-Datei hinein (${#KERN} Zeichen gefunden, erwartet rund 200)."; exit 1
+          fi
+          { echo "-----BEGIN PRIVATE KEY-----"; printf '%s\n' "$KERN" | fold -w 64; echo "-----END PRIVATE KEY-----"; } > "$RUNNER_TEMP/apple-schluessel.p8"
+          openssl pkey -in "$RUNNER_TEMP/apple-schluessel.p8" -noout >/dev/null 2>&1 || { echo "::error::APPLE_SCHLUESSEL ist unvollständig oder verändert: Der Text ergibt keinen Schlüssel."; exit 1; }
+      - name: Zu TestFlight hochladen (nur interne Tester)
+        env:
+          TEAM_KENNUNG: ${{ secrets.TEAM_KENNUNG }}
+          APPLE_SCHLUESSEL_KENNUNG: ${{ secrets.APPLE_SCHLUESSEL_KENNUNG }}
+          APPLE_AUSSTELLER_KENNUNG: ${{ secrets.APPLE_AUSSTELLER_KENNUNG }}
+        run: |
+          cp bauablauf/export-optionen.plist "$RUNNER_TEMP/export-optionen.plist"
+          /usr/libexec/PlistBuddy -c "Add :teamID string $TEAM_KENNUNG" "$RUNNER_TEMP/export-optionen.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Spiel.xcarchive" -exportPath "$RUNNER_TEMP/ausgabe" \
+            -exportOptionsPlist "$RUNNER_TEMP/export-optionen.plist" \
+            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/apple-schluessel.p8" \
+            -authenticationKeyID "$APPLE_SCHLUESSEL_KENNUNG" -authenticationKeyIssuerID "$APPLE_AUSSTELLER_KENNUNG"
+      - name: Schlüssel-Datei entfernen, auch nach einem Fehler
+        if: always()
+        run: rm -f "$RUNNER_TEMP/apple-schluessel.p8"

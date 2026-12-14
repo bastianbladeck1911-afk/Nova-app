@@ -1,0 +1,26 @@
+# Meisterbude (Auftrag 031). Die Projektdatei entsteht erst in der Bauumgebung.
+name: Spiel
+options:
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: de
+targets:
+  Spiel:
+    type: application
+    platform: iOS
+    sources:
+      - path: Quellen
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.ttsg.beta
+        DEVELOPMENT_TEAM: TEAM-KENNUNG-PLATZHALTER
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleDisplayName: Meisterbude
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.games
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
