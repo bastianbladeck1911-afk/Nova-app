@@ -60,7 +60,7 @@ struct WurzelAnsicht: View {
         case .haus:
             HausAnsicht()
         case .projekte:
-            NochNichtVerbundenAnsicht(bereich: bereich)
+            ProjekteAnsicht()
         }
     }
 

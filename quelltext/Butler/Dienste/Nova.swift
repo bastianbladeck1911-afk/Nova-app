@@ -23,6 +23,7 @@ final class Nova: ObservableObject {
     @Published private(set) var raeume: [Raum]?
     @Published private(set) var hausHinweis: String?
     @Published private(set) var fragen: [Frage] = []
+    @Published private(set) var projekte: [Projekt]?
     /// Ein Satz, wenn zuletzt etwas nicht geklappt hat. Die Oberfläche zeigt ihn und räumt ihn weg.
     @Published var meldung: String?
 
@@ -216,6 +217,7 @@ final class Nova: ObservableObject {
         unterwegs = nil
         vorschlag = nil
         raeume = nil
+        projekte = nil
         fragen = []
         stand = .nichtGekoppelt
     }
@@ -282,6 +284,17 @@ final class Nova: ObservableObject {
     }
 
     // MARK: Haus
+
+    func projekteLaden() async {
+        guard gekoppelt else { return }
+        do {
+            let stand: Projekte = try await frage(.projekteHolen, Leer())
+            projekte = stand.projekte
+            meldung = nil
+        } catch {
+            melden(error)
+        }
+    }
 
     func hausLaden() async {
         guard gekoppelt else { return }

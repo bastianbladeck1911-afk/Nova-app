@@ -16,6 +16,7 @@ enum NachrichtArt: String, Codable {
     case chatSenden = "chat_senden"
     case verlaufHolen = "verlauf_holen"
     case hausHolen = "haus_holen"
+    case projekteHolen = "projekte_holen"
     case hausSchalten = "haus_schalten"
     case vorschlagAntwort = "vorschlag_antwort"
     case fragenHolen = "fragen_holen"
@@ -193,6 +194,18 @@ struct Raum: Decodable, Identifiable, Equatable {
     let name: String
     let geraete: [Kachel]
     var id: String { name }
+}
+
+struct Projekt: Decodable, Identifiable, Equatable {
+    let name: String
+    let stand: String                  // "läuft", "als Nächstes", "geplant" oder "fertig"
+    let kurz: String
+    let weiter: String
+    var id: String { name }
+}
+
+struct Projekte: Decodable {
+    let projekte: [Projekt]
 }
 
 struct HausStand: Decodable {
