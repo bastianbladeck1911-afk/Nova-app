@@ -78,6 +78,7 @@ final class Nova: ObservableObject {
             roh = try await verbindung.sende(Nachricht(koerper: text, unterschrift: unterschrift), an: gemerkt.adresse,
                                              fingerabdruck: gemerkt.fingerabdruck)
         } catch {
+            letzterNetzfehler = (error as NSError).code                  // nur die Nummer, nie Adresse oder Inhalt
             if gemerkt.bestaetigt, kopplung != nil { stand = .nichtErreichbar }
             throw NovaFehler.nichtErreichbar
         }
@@ -92,11 +93,14 @@ final class Nova: ObservableObject {
         return try JSONDecoder().decode(AntwortDaten<Daten>.self, from: roh).daten
     }
 
+    private var letzterNetzfehler: Int?
+
     /// Macht aus einem Fehler den Satz für die Oberfläche.
     private func melden(_ fehler: Error) {
         switch fehler {
         case NovaFehler.abgelehnt(let grund): meldung = grund.satz
-        case NovaFehler.nichtErreichbar: meldung = VerbindungsStand.nichtErreichbar.satz
+        case NovaFehler.nichtErreichbar:
+            meldung = VerbindungsStand.nichtErreichbar.satz + (letzterNetzfehler.map { " (Fehler \($0))" } ?? "")
         case NovaFehler.nichtGekoppelt: meldung = VerbindungsStand.nichtGekoppelt.satz
         case is SchluesselFehler: meldung = "Der Schlüssel im iPhone ließ sich nicht benutzen. Bitte neu koppeln."
         default: meldung = "Das hat nicht geklappt. Versuch es noch einmal."

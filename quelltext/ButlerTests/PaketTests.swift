@@ -31,5 +31,10 @@ final class PaketTests: XCTestCase {
         let erlaubnisse = Erlaubnisse()
         XCTAssertEqual(erlaubnisse.alle.count, ErlaubnisArt.allCases.count)
     }
+
+    func testNetzAngabeStehtImPaket() {
+        let ats = Bundle.main.object(forInfoDictionaryKey: "NSAppTransportSecurity") as? [String: Any]
+        XCTAssertEqual(ats?["NSAllowsArbitraryLoads"] as? Bool, true)
+    }
 }
 #endif

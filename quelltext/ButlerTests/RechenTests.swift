@@ -147,6 +147,15 @@ final class UebersichtTests: XCTestCase {
         XCTAssertEqual(Uebersicht.ohneDoppelte([], kalender: kalender).count, 0)
     }
 
+    func testGeburtstagInZweiWortlautenEinmal() {
+        let alle = [Termin(id: "a", titel: "Geburtstag von Anna Muster", beginn: tag(10, 0), ganztags: true),
+                    Termin(id: "b", titel: "Anna Musters 30. Geburtstag", beginn: tag(10, 0), ganztags: true),
+                    Termin(id: "c", titel: "Anna", beginn: tag(10, 0), ganztags: true),
+                    Termin(id: "d", titel: "Bernd hat Geburtstag", beginn: tag(10, 0), ganztags: true),
+                    Termin(id: "e", titel: "Urlaub", beginn: tag(10, 0), ganztags: true)]
+        XCTAssertEqual(Uebersicht.ohneDoppelte(alle, kalender: kalender).map { $0.id }, ["a", "d", "e"])
+    }
+
     func testErinnerungenMitDatumZuerst() {
         let alle = [Aufgabe(id: "c", titel: "Zebra", faellig: nil), Aufgabe(id: "a", titel: "spät", faellig: tag(12, 8)),
                     Aufgabe(id: "d", titel: "apfel", faellig: nil), Aufgabe(id: "b", titel: "früh", faellig: tag(10, 8))]

@@ -30,13 +30,30 @@ enum Uebersicht {
     /// So erscheint ein Geburtstag, der in zwei Kalendern steht (zum Beispiel aus den Kontakten und selbst
     /// eingetragen), nur einmal. Termine mit Uhrzeit bleiben unberührt. Die Reihenfolge bleibt erhalten.
     static func ohneDoppelte(_ termine: [Termin], kalender: Calendar) -> [Termin] {
-        var gesehen = Set<String>()
+        var gesehen: [(tag: Date, titel: String, teile: Set<String>, geburtstag: Bool)] = []
         return termine.filter { termin in
             guard termin.ganztags else { return true }
-            let tag = kalender.startOfDay(for: termin.beginn).timeIntervalSince1970
-            let name = termin.titel.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            return gesehen.insert("\(tag)|\(name)").inserted
+            let tag = kalender.startOfDay(for: termin.beginn)
+            let titel = termin.titel.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let teile = namensTeile(titel)
+            let geburtstag = titel.contains("geburtstag") || titel.contains("birthday")
+            let doppelt = gesehen.contains { alt in
+                guard alt.tag == tag else { return false }
+                if alt.titel == titel { return true }
+                // Geburtstag aus zwei Kalendern mit verschiedenem Wortlaut: derselbe Name steckt in beiden.
+                return (geburtstag || alt.geburtstag) && !teile.isEmpty && !alt.teile.isEmpty
+                    && (teile.isSubset(of: alt.teile) || alt.teile.isSubset(of: teile))
+            }
+            if !doppelt { gesehen.append((tag, titel, teile, geburtstag)) }
+            return !doppelt
         }
+    }
+
+    /// Die Wörter eines Titels, die zum Namen gehören (ohne „Geburtstag“, Zahlen, Zeichen und das Genitiv-s).
+    static func namensTeile(_ titel: String) -> Set<String> {
+        let fuellwoerter: Set<String> = ["geburtstag", "birthday", "hat", "von", "vom", "am", "feiert", "der", "die", "s"]
+        let woerter = titel.lowercased().split { !$0.isLetter }.map { String($0) }
+        return Set(woerter.filter { !fuellwoerter.contains($0) }.map { $0.count > 3 && $0.hasSuffix("s") ? String($0.dropLast()) : $0 })
     }
 
     /// Die eine Reihenfolge für Termine: nach Beginn, bei gleichem Beginn nach Titel, dann nach Kennung.

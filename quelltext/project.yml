@@ -20,6 +20,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: APP-KENNUNG-PLATZHALTER
         DEVELOPMENT_TEAM: TEAM-KENNUNG-PLATZHALTER
+        INFOPLIST_FILE: Netz.plist   # wird mit den erzeugten Angaben zusammengefuehrt
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"       # feste Sprachstufe, damit sich der Bau nicht mit dem Werkzeug ändert
         INFOPLIST_KEY_NSFaceIDUsageDescription: "Mit Face ID bestätigst du Freigaben für Nova."
