@@ -78,7 +78,14 @@ jobs:
       - name: Projektdatei erzeugen
         run: cd quelltext && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Bauen und testen im Simulator, ohne Unterschrift
-        run: cd quelltext && xcodebuild test -scheme Butler -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' CODE_SIGNING_ALLOWED=NO
+        # GitHubs Rechner haben nicht immer dieselben Test-iPhones: das erste vorhandene nehmen, sonst eines anlegen
+        # oder die Simulator-Grundlage nachladen.
+        run: |
+          finde() { xcrun simctl list devices available | sed -nE 's/^ +iPhone [^(]*(\([^0-9A-F][^)]*\) )?\(([0-9A-F-]{36})\).*/\2/p' | head -1; }
+          ID=$(finde)
+          if [ -z "$ID" ]; then ID=$(xcrun simctl create pruefung "iPhone 17" 2>/dev/null || true); fi
+          if [ -z "$ID" ]; then xcodebuild -downloadPlatform iOS; ID=$(finde); [ -n "$ID" ] || ID=$(xcrun simctl create pruefung "iPhone 17"); fi
+          cd quelltext && xcodebuild test -scheme Butler -destination "platform=iOS Simulator,id=$ID" CODE_SIGNING_ALLOWED=NO
 
   unterschrift:               # Bau mit Unterschrift und Hochladen zu TestFlight
     needs: [bereit, pruefen]  # nur nach grünem pruefen
