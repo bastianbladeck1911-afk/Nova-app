@@ -82,6 +82,13 @@ struct GespraechAnsicht: View {
             .onChange(of: nova.vorschlag) { _, _ in
                 nachUnten(rolle)
             }
+            .onChange(of: tippt) { _, offen in            // Tastatur auf: die neueste Nachricht bleibt sichtbar
+                guard offen else { return }
+                Task {
+                    try? await Task.sleep(nanoseconds: 350_000_000)       // erst wenn die Tastatur steht
+                    nachUnten(rolle)
+                }
+            }
         }
         .background(TiefblauGrund())
         .safeAreaInset(edge: .bottom, spacing: 0) {
