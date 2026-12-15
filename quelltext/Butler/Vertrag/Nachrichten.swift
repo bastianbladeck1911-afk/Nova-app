@@ -27,6 +27,8 @@ enum NachrichtArt: String, Codable {
     case browserEingabe = "browser_eingabe"
     case browserAnmelden = "browser_anmelden"
     case browserEnde = "browser_ende"
+    case kontenHolen = "konten_holen"
+    case kontenPruefen = "konten_pruefen"
     case fragenHolen = "fragen_holen"
     case frageAntwort = "frage_antwort"
 }
@@ -141,6 +143,20 @@ struct BrowserZiel: Decodable {
 struct BrowserAnmeldeErgebnis: Decodable {
     let eingetragen: Bool
     let warum: String
+}
+
+/// Stand der Anmeldungen im Browser (038): „angemeldet“, „abgemeldet“, „unklar“ oder „unbekannt“ je Seite.
+struct Konto: Decodable, Identifiable, Equatable {
+    let kennung: String
+    let name: String
+    let status: String
+    let vor_minuten: Int               // -1: noch nicht geprüft
+    var id: String { kennung }
+}
+
+struct KontenStand: Decodable {
+    let konten: [Konto]
+    let prueft: Bool
 }
 
 struct BrowserBild: Decodable, Equatable {

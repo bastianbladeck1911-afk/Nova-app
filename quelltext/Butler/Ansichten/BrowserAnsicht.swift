@@ -22,6 +22,7 @@ struct BrowserAnsicht: View {
     @State private var anmeldeHinweis = ""
     @State private var fenster: Fenster = .zu
     @State private var tabs: [BrowserTab] = []
+    @State private var konten: KontenStand?
     @State private var getippt = 0
 
     private var farbe: Tiefblau { .fuer(schema) }
@@ -91,6 +92,7 @@ struct BrowserAnsicht: View {
 
     private var startblock: some View {
         VStack(alignment: .leading, spacing: 14) {
+            kontenBlock
             Text("Hier siehst du den Browser am Mini-PC und kannst ihn bedienen, zum Beispiel um dich bei einer Seite anzumelden. Zum Start brauchst du Face ID. Nach zwei Minuten ohne Eingabe endet die Sitzung von selbst.")
                 .font(.body)
                 .foregroundStyle(farbe.tinte)
@@ -108,6 +110,77 @@ struct BrowserAnsicht: View {
             }
             .buttonStyle(.plain)
             .modifier(Glas(form: RoundedRectangle(cornerRadius: 18, style: .continuous)))
+        }
+    }
+
+    /// Wo bist du im Browser noch angemeldet? Der Mini-PC prüft das von selbst (nur tagsüber, nur die Adresse, nie Inhalte).
+    private var kontenBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Konten im Browser")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(farbe.tinte2)
+            if let konten {
+                ForEach(konten.konten) { konto in
+                    HStack(spacing: 10) {
+                        Image(systemName: symbol(konto.status))
+                            .foregroundStyle(farbe.tinte)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(konto.name)
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(farbe.tinte)
+                            Text(statusText(konto))
+                                .font(.footnote)
+                                .foregroundStyle(farbe.tinte2)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: Mass.fingerziel)
+                    .modifier(Glas(form: RoundedRectangle(cornerRadius: 14, style: .continuous)))
+                }
+                HStack(spacing: 8) {
+                    knopf(konten.prueft ? "Prüft …" : "Jetzt prüfen", symbol: "arrow.clockwise") { kontenAktualisieren(jetzt: true) }
+                }
+                Text("Konto hinzufügen oder neu anmelden: Starte unten den Browser mit Face ID, tippe das Symbol mit dem Schlüssel und wähle die Seite. Das Kennwort holt deine Passwörter-App.")
+                    .font(.footnote)
+                    .foregroundStyle(farbe.tinte2)
+            } else {
+                Text("Der Stand wird geladen …")
+                    .font(.footnote)
+                    .foregroundStyle(farbe.tinte2)
+            }
+        }
+        .task { kontenAktualisieren(jetzt: false) }
+    }
+
+    private func symbol(_ status: String) -> String {
+        switch status {
+        case "angemeldet": return "checkmark.circle.fill"
+        case "abgemeldet": return "exclamationmark.circle"
+        default: return "questionmark.circle"
+        }
+    }
+
+    private func statusText(_ konto: Konto) -> String {
+        let wann = konto.vor_minuten < 0 ? "" : (konto.vor_minuten < 60 ? " (vor \(konto.vor_minuten) Min.)" : " (vor \(konto.vor_minuten / 60) Std.)")
+        switch konto.status {
+        case "angemeldet": return "Angemeldet" + wann
+        case "abgemeldet": return "Bitte neu anmelden" + wann
+        case "unklar": return "Unklar, bitte im Browser ansehen" + wann
+        default: return "Noch nicht geprüft"
+        }
+    }
+
+    /// Holt den Stand; nach einer Prüfung auf Wunsch noch ein paar Mal nachsehen, bis sie fertig ist.
+    private func kontenAktualisieren(jetzt: Bool) {
+        Task {
+            konten = await nova.kontenHolen(jetzt: jetzt)
+            var runden = 0
+            while konten?.prueft == true, runden < 12 {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                konten = await nova.kontenHolen(jetzt: false)
+                runden += 1
+            }
         }
     }
 
@@ -278,7 +351,7 @@ struct BrowserAnsicht: View {
                     symbolKnopf("arrow.right", "Seite öffnen und anmelden") { anmeldungStarten(adresse) }
                 }
             } else {
-                Text("Anmeldung auf \(anmeldeSeite). Tippe in „Benutzername“ und wähle über der Tastatur deinen Eintrag aus den Passwörtern. Nach Face ID trägt der Mini-PC beides ein und drückt die Eingabetaste.")
+                Text("Anmeldung auf \(anmeldeSeite). Tippe in „Benutzername“ und wähle über der Tastatur den Eintrag, der zu \(anmeldeSeite) gehört, nicht den einer anderen Seite. Nach Face ID trägt der Mini-PC beides ein und drückt die Eingabetaste.")
                     .font(.footnote)
                     .foregroundStyle(farbe.tinte)
                 TextField("Benutzername", text: $benutzer, prompt: Text("Benutzername"), axis: .horizontal)

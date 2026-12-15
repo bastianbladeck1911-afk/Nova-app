@@ -350,6 +350,12 @@ final class Nova: ObservableObject {
         return try? await frage(.browserAnmelden, BrowserAnmelden(benutzer: benutzer, kennwort: kennwort))
     }
 
+    /// Stand der Anmeldungen (GitHub, Amazon, Apple). Braucht kein Face ID; „jetzt“ stößt eine neue Prüfung an.
+    func kontenHolen(jetzt: Bool = false) async -> KontenStand? {
+        guard gekoppelt else { return nil }
+        return try? await frage(jetzt ? .kontenPruefen : .kontenHolen, Leer())
+    }
+
     func browserTabs() async -> [BrowserTab]? {
         guard gekoppelt else { return nil }
         let antwort: BrowserTabs? = try? await frage(.browserTabs, Leer())
