@@ -250,6 +250,7 @@ extension Grund {
         case .abgelaufen: return "Das ist abgelaufen."
         case .schonBeantwortet: return "Das ist schon beantwortet."
         case .pruefwertPasstNicht: return "Die Frage hat sich geändert. Lies sie bitte neu."
+        case .browserNichtErreichbar: return "Nova erreicht den Browser am Mini-PC gerade nicht."
         case .stoerung: return "Bei Nova ist etwas schiefgegangen. Versuch es gleich noch einmal."
         }
     }

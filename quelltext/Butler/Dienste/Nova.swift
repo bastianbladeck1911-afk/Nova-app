@@ -305,6 +305,38 @@ final class Nova: ObservableObject {
         let _: TagesblickAblage? = try? await frage(.tagesblickSenden, TagesblickSenden(daten: daten))
     }
 
+    // MARK: Fernbedienung des Butler-Browsers (037)
+
+    /// Beginnt eine Sitzung. Der Dienst verlangt dafür den Freigabe-Schlüssel; dabei fragt das iPhone nach Face ID.
+    func browserStarten() async -> Bool {
+        guard gekoppelt else { return false }
+        do {
+            let _: BrowserGestartet = try await frage(.browserStart, Leer(), mit: .freigabe, anzeige: "Den Browser zu Hause fernbedienen")
+            meldung = nil
+            return true
+        } catch {
+            melden(error)
+            return false
+        }
+    }
+
+    func browserBild() async -> BrowserBild? {
+        guard gekoppelt else { return nil }
+        return try? await frage(.browserBild, Leer())
+    }
+
+    func browserEingabe(_ was: String, x: Int = 0, y: Int = 0, text: String = "", taste: String = "") async -> Bool {
+        guard gekoppelt else { return false }
+        let inhalt = BrowserEingabe(was: was, x: x, y: y, text: text, taste: taste)
+        let ergebnis: Leer? = try? await frage(.browserEingabe, inhalt)
+        return ergebnis != nil
+    }
+
+    func browserBeenden() async {
+        guard gekoppelt else { return }
+        let _: Leer? = try? await frage(.browserEnde, Leer())
+    }
+
     func projekteLaden() async {
         guard gekoppelt else { return }
         do {

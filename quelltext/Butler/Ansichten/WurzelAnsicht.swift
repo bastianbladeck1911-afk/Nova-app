@@ -70,6 +70,8 @@ struct WurzelAnsicht: View {
             HausAnsicht()
         case .projekte:
             ProjekteAnsicht()
+        case .browser:
+            BrowserAnsicht()
         }
     }
 

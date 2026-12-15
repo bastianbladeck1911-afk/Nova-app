@@ -1,9 +1,9 @@
-// Die vier Bereiche des Seitenmenüs (Auftrag 023). Reihenfolge und Wortlaut nach dem Wunsch vom 11.12.2026.
+// Die Bereiche des Seitenmenüs (Auftrag 023). Reihenfolge und Wortlaut nach dem Wunsch vom 11.12.2026.
 // Bewusst kein Chatverlauf im Menü. Nur Text und Namen von Symbolen, keine Logik.
 import Foundation
 
 enum Bereich: String, CaseIterable, Identifiable, Hashable {
-    case projekte, dashboard, haus, einstellungen
+    case projekte, dashboard, haus, browser, einstellungen
 
     var id: String { rawValue }
 
@@ -12,6 +12,7 @@ enum Bereich: String, CaseIterable, Identifiable, Hashable {
         case .projekte: return "Meine Projekte"
         case .dashboard: return "Dashboard"
         case .haus: return "Haussteuerung"
+        case .browser: return "Browser"
         case .einstellungen: return "Einstellungen"
         }
     }
@@ -21,6 +22,7 @@ enum Bereich: String, CaseIterable, Identifiable, Hashable {
         case .projekte: return "Was Nova für dich baut"
         case .dashboard: return "Termine, Erinnerungen und mehr auf einen Blick"
         case .haus: return "Licht, Heizung und mehr zu Hause"
+        case .browser: return "Beim Mini-PC anmelden und tippen"
         case .einstellungen: return "Verbindung, Aussehen und was Nova darf"
         }
     }
@@ -31,6 +33,7 @@ enum Bereich: String, CaseIterable, Identifiable, Hashable {
         case .projekte: return "folder"
         case .dashboard: return "square.grid.2x2"
         case .haus: return "house"
+        case .browser: return "safari"
         case .einstellungen: return "slider.horizontal.3"
         }
     }
@@ -40,7 +43,7 @@ enum Bereich: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .projekte:
             return "Hier siehst du später, woran Nova für dich baut. Diese Seite ist noch nicht fertig. Bis dahin steht hier nichts, auch keine Beispiele."
-        case .dashboard, .haus, .einstellungen:
+        case .dashboard, .haus, .browser, .einstellungen:
             return nil
         }
     }

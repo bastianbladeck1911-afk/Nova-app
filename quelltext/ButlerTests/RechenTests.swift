@@ -7,8 +7,8 @@ import XCTest
 @testable import Butler
 
 final class MenueTests: XCTestCase {
-    func testMenueHatVierBereicheInReihenfolge() {
-        XCTAssertEqual(Bereich.allCases.map { $0.titel }, ["Meine Projekte", "Dashboard", "Haussteuerung", "Einstellungen"])
+    func testMenueHatFuenfBereicheInReihenfolge() {
+        XCTAssertEqual(Bereich.allCases.map { $0.titel }, ["Meine Projekte", "Dashboard", "Haussteuerung", "Browser", "Einstellungen"])
     }
 
     func testNurProjekteHabenNochKeinenInhalt() {

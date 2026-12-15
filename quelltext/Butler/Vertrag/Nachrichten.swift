@@ -21,6 +21,10 @@ enum NachrichtArt: String, Codable {
     case pushAnmelden = "push_anmelden"
     case hausSchalten = "haus_schalten"
     case vorschlagAntwort = "vorschlag_antwort"
+    case browserStart = "browser_start"
+    case browserBild = "browser_bild"
+    case browserEingabe = "browser_eingabe"
+    case browserEnde = "browser_ende"
     case fragenHolen = "fragen_holen"
     case frageAntwort = "frage_antwort"
 }
@@ -55,6 +59,7 @@ enum Grund: String, Codable, CaseIterable {
     case abgelaufen = "abgelaufen"
     case schonBeantwortet = "schon_beantwortet"
     case pruefwertPasstNicht = "pruefwert_passt_nicht"
+    case browserNichtErreichbar = "browser_nicht_erreichbar"
     case stoerung = "stoerung"
 }
 
@@ -108,6 +113,27 @@ struct TagesblickSenden: Codable {
 
 struct TagesblickAblage: Decodable {
     let gespeichert: Bool
+}
+
+/// Fernbedienung des Butler-Browsers (037): ein Tipp, Text, eine Taste oder Scrollen. Alle Felder sind immer da.
+struct BrowserEingabe: Codable {
+    let was: String                    // "klick", "text", "taste" oder "scroll"
+    let x: Int                         // Stelle im Bild in Tausendstel, 0 bis 1000
+    let y: Int                         // beim Scrollen: 500 ist Mitte, kleiner = nach oben
+    let text: String                   // nur bei "text", sonst ""
+    let taste: String                  // "Enter", "Tab", "Backspace", "Escape", "ArrowDown", "ArrowUp" oder ""
+}
+
+struct BrowserBild: Decodable, Equatable {
+    let bild: String                   // JPEG als Base64
+    let titel: String
+    let host: String
+    let verhaeltnis: Double            // Breite durch Höhe
+}
+
+struct BrowserGestartet: Decodable {
+    let leerlauf: Int
+    let hoechstdauer: Int
 }
 
 struct VerlaufHolen: Codable {
