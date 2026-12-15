@@ -73,6 +73,14 @@ struct GespraechAnsicht: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
+            // Wischen von links nach rechts öffnet das Seitenmenü (034). Schräges Scrollen zählt nicht.
+            .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { zug in
+                let weg = zug.translation
+                if weg.width > 70 && abs(weg.height) < weg.width * 0.6 {
+                    tippt = false
+                    menueOeffnen()
+                }
+            })
             .onChange(of: nova.gespraech.beitraege.last?.nr) { _, _ in
                 nachUnten(rolle)
             }
@@ -93,14 +101,6 @@ struct GespraechAnsicht: View {
                 }
             }
         }
-        // Wischen von links nach rechts öffnet das Seitenmenü (034). Schräges Scrollen zählt nicht.
-        .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { zug in
-            let weg = zug.translation
-            if weg.width > 70 && abs(weg.height) < weg.width * 0.6 {
-                tippt = false
-                menueOeffnen()
-            }
-        })
         .background(TiefblauGrund())
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Chatzeile(tippt: $tippt, bereit: nova.gekoppelt) { text, gesprochen in
