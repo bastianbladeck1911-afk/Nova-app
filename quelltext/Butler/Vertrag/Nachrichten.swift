@@ -117,7 +117,7 @@ struct TagesblickAblage: Decodable {
 
 /// Fernbedienung des Butler-Browsers (037): ein Tipp, Text, eine Taste oder Scrollen. Alle Felder sind immer da.
 struct BrowserEingabe: Codable {
-    let was: String                    // "klick", "text", "taste" oder "scroll"
+    let was: String                    // "klick", "text", "taste", "scroll" oder "gehe" (Adresse steht dann in text)
     let x: Int                         // Stelle im Bild in Tausendstel, 0 bis 1000
     let y: Int                         // beim Scrollen: 500 ist Mitte, kleiner = nach oben
     let text: String                   // nur bei "text", sonst ""

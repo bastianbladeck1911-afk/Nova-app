@@ -11,6 +11,7 @@ struct BrowserAnsicht: View {
     @State private var laeuft = false
     @State private var bild: BrowserBild?
     @State private var eingabe = ""
+    @State private var adresse = ""
     @State private var getippt = 0
 
     private var farbe: Tiefblau { .fuer(schema) }
@@ -110,6 +111,17 @@ struct BrowserAnsicht: View {
                     .padding(.vertical, 40)
             }
             HStack(spacing: 10) {
+                TextField("Adresse öffnen, z. B. github.com", text: $adresse, prompt: Text("Adresse öffnen, z. B. github.com"), axis: .horizontal)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled(true)
+                    .submitLabel(.go)
+                    .onSubmit { oeffneAdresse() }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: Mass.fingerziel)
+                    .modifier(Glas(form: RoundedRectangle(cornerRadius: 14, style: .continuous)))
+                knopf("Öffnen", symbol: "arrow.up.right.square") { oeffneAdresse() }
+            }
+            HStack(spacing: 10) {
                 TextField("Text eingeben", text: $eingabe, prompt: Text("Text eingeben"), axis: .horizontal)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled(true)
@@ -165,6 +177,15 @@ struct BrowserAnsicht: View {
                     })
                 }
             }
+    }
+
+    /// Ohne „https://“ davor wird es ergänzt. Der Dienst und der Browser prüfen die Adresse noch einmal.
+    private func oeffneAdresse() {
+        var url = adresse.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !url.isEmpty else { return }
+        if !url.contains("://") { url = "https://" + url }
+        adresse = ""
+        Task { _ = await nova.browserEingabe("gehe", text: String(url.prefix(300))) }
     }
 
     private func sendeText() {
