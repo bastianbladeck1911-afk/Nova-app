@@ -21,6 +21,7 @@ enum NachrichtArt: String, Codable {
     case pushAnmelden = "push_anmelden"
     case hausSchalten = "haus_schalten"
     case vorschlagAntwort = "vorschlag_antwort"
+    case auftragAntwort = "auftrag_antwort"
     case browserStart = "browser_start"
     case browserBild = "browser_bild"
     case browserTabs = "browser_tabs"
@@ -200,6 +201,32 @@ struct VorschlagAntwort: Codable {
     let entscheidung: String           // "ja" oder "nein"
 }
 
+/// Das Ja (nur mit Face ID) oder Nein zu einer Auftragskarte (042).
+struct AuftragAntwort: Codable {
+    let nummer: String
+    let pruefwert: String
+    let entscheidung: String           // "ja" oder "nein"
+}
+
+/// Karte zu einem Auftrag an Zero: was, warum, woran man merkt, dass es fertig ist, dazu die eigenen Worte des Nutzers.
+/// Die Zusammenfassung ist nur ein Vorschlag der KI (Daten); es gelten seine eigenen Worte.
+struct AuftragKarte: Decodable, Equatable {
+    let nummer: String
+    let pruefwert: String
+    let laeuft_ab_in: Int
+    let was: String
+    let warum: String
+    let fertig_wenn: String
+    let original: String
+    let eingefuegt: Bool
+}
+
+struct AuftragErgebnis: Decodable {
+    let entscheidung: String
+    let abgelegt: Bool
+    let antwort: Beitrag
+}
+
 struct FrageAntwort: Codable {
     let kennung: String
     let pruefwert: String
@@ -257,6 +284,7 @@ struct ChatAntwort: Decodable {
     let antwort: Beitrag
     let vorschlag: Vorschlag?
     let ausgefuehrt: Bool
+    let auftrag: AuftragKarte?          // Karte zu einem Auftrag an Zero, wenn Nova einen erkannt hat (042)
 }
 
 struct Verlauf: Decodable {

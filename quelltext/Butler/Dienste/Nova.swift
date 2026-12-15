@@ -20,6 +20,7 @@ final class Nova: ObservableObject {
     /// Der eigene Text, solange Nova noch nachdenkt. Danach steht er im Gespräch.
     @Published private(set) var unterwegs: String?
     @Published private(set) var vorschlag: Vorschlag?
+    @Published private(set) var auftragskarte: AuftragKarte?
     @Published private(set) var raeume: [Raum]?
     @Published private(set) var hausHinweis: String?
     @Published private(set) var fragen: [Frage] = []
@@ -268,6 +269,7 @@ final class Nova: ObservableObject {
         guard gekoppelt, unterwegs == nil, !text.isEmpty else { return false }
         unterwegs = text
         vorschlag = nil
+        auftragskarte = nil
         meldung = nil
         Task {
             do {
@@ -279,6 +281,7 @@ final class Nova: ObservableObject {
                 let antwort: ChatAntwort = try await frage(.chatSenden, ChatSenden(text: text, eingabe: gesprochen ? "sprache" : "text", daten: daten))
                 gespraech.aufnehmen([antwort.beitrag, antwort.antwort])
                 vorschlag = antwort.vorschlag
+                auftragskarte = antwort.auftrag
             } catch {
                 melden(error)
             }
@@ -294,6 +297,20 @@ final class Nova: ObservableObject {
         do {
             let inhalt = VorschlagAntwort(nummer: offen.nummer, pruefwert: offen.pruefwert, entscheidung: ja ? "ja" : "nein")
             let ergebnis: VorschlagErgebnis = try await frage(.vorschlagAntwort, inhalt)
+            gespraech.aufnehmen([ergebnis.antwort])
+        } catch {
+            melden(error)
+        }
+    }
+
+    /// Ja oder Nein zur Auftragskarte. Ein Ja unterschreibt der Freigabe-Schlüssel; dabei fragt das iPhone nach Face ID.
+    func auftragBeantworten(ja: Bool) async {
+        guard gekoppelt, let offen = auftragskarte else { return }
+        do {
+            let inhalt = AuftragAntwort(nummer: offen.nummer, pruefwert: offen.pruefwert, entscheidung: ja ? "ja" : "nein")
+            let ergebnis: AuftragErgebnis = try await frage(.auftragAntwort, inhalt, mit: ja ? .freigabe : .geraet,
+                                                            anzeige: "Auftrag an Zero: " + offen.was)
+            auftragskarte = nil
             gespraech.aufnehmen([ergebnis.antwort])
         } catch {
             melden(error)

@@ -57,6 +57,9 @@ struct GespraechAnsicht: View {
                     if let vorschlag = nova.vorschlag {
                         VorschlagKarte(vorschlag: vorschlag)
                     }
+                    if let karte = nova.auftragskarte {
+                        AuftragKarteAnsicht(karte: karte)
+                    }
                     if let meldung = nova.meldung {
                         Text(meldung)
                             .font(.footnote)
@@ -88,6 +91,9 @@ struct GespraechAnsicht: View {
                 nachUnten(rolle)
             }
             .onChange(of: nova.vorschlag) { _, _ in
+                nachUnten(rolle)
+            }
+            .onChange(of: nova.auftragskarte) { _, _ in
                 nachUnten(rolle)
             }
             .onChange(of: nova.fragen.count) { _, _ in

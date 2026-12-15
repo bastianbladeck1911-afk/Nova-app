@@ -89,6 +89,32 @@ struct VorschlagKarte: View {
     }
 }
 
+/// Karte zu einem Auftrag an Zero (042). Die Zusammenfassung ist nur ein Vorschlag; es gelten die eigenen Worte des Nutzers.
+/// Das Ja unterschreibt Face ID; erst dann bekommt Zero den Auftrag.
+struct AuftragKarteAnsicht: View {
+    let karte: AuftragKarte
+    @EnvironmentObject private var nova: Nova
+
+    private var text: String {
+        var teile = ["Was: " + karte.was]
+        if !karte.warum.isEmpty { teile.append("Warum: " + karte.warum) }
+        if !karte.fertig_wenn.isEmpty { teile.append("Fertig, wenn: " + karte.fertig_wenn) }
+        return teile.joined(separator: "\n")
+    }
+
+    private var zusatz: String {
+        var z = "Deine Worte: " + karte.original
+        if karte.eingefuegt { z += "\nEnthält eingefügten Text. Der gilt nur als Information." }
+        return z
+    }
+
+    var body: some View {
+        JaNeinKarte(symbol: "faceid", text: text, zusatz: zusatz, ja: "Ja, an Zero (Face ID)", nein: "Nein") { wahl in
+            await nova.auftragBeantworten(ja: wahl)
+        }
+    }
+}
+
 /// Der leise Knopf neben dem Hauptknopf: nur ein Rand, gleiche Höhe.
 struct Nebenknopf: ButtonStyle {
     @Environment(\.colorScheme) private var schema
