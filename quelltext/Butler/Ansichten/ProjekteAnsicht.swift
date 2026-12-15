@@ -48,27 +48,37 @@ struct ProjekteAnsicht: View {
     private func standKacheln(_ stand: StandGesamt) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if let karten = stand.karten, karten.anzahl > 0 {
-                kachel("Wartet auf dich", symbol: "questionmark.circle",
+                kachel("Wartet auf deine Antwort", symbol: "questionmark.circle",
                        zeilen: karten.liste.map { $0.text }, zahl: karten.anzahl)
             }
             if let fragen = stand.fragen, fragen.anzahl > 0 {
-                kachel("Offene Fragen", symbol: "text.bubble", zeilen: fragen.liste, zahl: fragen.anzahl)
+                kachel("Nova hat Fragen an dich", symbol: "text.bubble", zeilen: fragen.liste, zahl: fragen.anzahl)
             }
             if let auftraege = stand.auftraege, auftraege.anzahl > 0 {
-                kachel("Aufträge unterwegs", symbol: "paperplane",
+                kachel("Aufträge, an denen Nova arbeitet", symbol: "paperplane",
                        zeilen: auftraege.liste.map { $0.zeit + ": " + $0.text }, zahl: auftraege.anzahl)
             }
+            if leer(stand) {
+                Text(verbatim: "Im Moment ist nichts offen. Alles in Ordnung.")
+                    .font(.subheadline)
+                    .foregroundStyle(farbe.tinte)
+            }
             if let wartet = stand.wartet, wartet > 0 {
-                kachel("Wartet auf einen Anlass", symbol: "hourglass", zeilen: [], zahl: wartet)
+                kachel("Erledigt, wartet auf den richtigen Zeitpunkt", symbol: "hourglass", zeilen: [], zahl: wartet)
             }
             if let gesundheit = stand.gesundheit {
-                kachel(gesundheit.stufe == "gut" ? "Mini-PC: alles gut" : "Mini-PC: Hinweis", symbol: "heart.text.square",
-                       zeilen: gesundheit.auffaellig, zahl: nil)
+                kachel(gesundheit.stufe == "gut" ? "Mini-PC: alles gut" : (gesundheit.stufe == "warnung" ? "Mini-PC: Bitte nachsehen" : "Mini-PC: Etwas ist auffällig"),
+                       symbol: "heart.text.square",
+                       zeilen: gesundheit.stufe == "gut" ? [] : (gesundheit.auffaellig.isEmpty ? ["Genaueres ist nicht bekannt."] : gesundheit.auffaellig), zahl: nil)
             }
-            Text(verbatim: (stand.veraltet ? "Stand veraltet, zuletzt " : "Stand von ") + stand.aktualisiert)
+            Text(verbatim: (stand.veraltet ? "Achtung: Diese Angaben sind nicht mehr frisch (zuletzt " + stand.aktualisiert + ")" : "Stand von " + stand.aktualisiert))
                 .font(.footnote)
                 .foregroundStyle(farbe.tinte2)
         }
+    }
+
+    private func leer(_ stand: StandGesamt) -> Bool {
+        (stand.karten?.anzahl ?? 0) == 0 && (stand.fragen?.anzahl ?? 0) == 0 && (stand.auftraege?.anzahl ?? 0) == 0
     }
 
     private func kachel(_ titel: String, symbol: String, zeilen: [String], zahl: Int?) -> some View {
@@ -97,6 +107,7 @@ struct ProjekteAnsicht: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(Glas(form: form, bedienbar: false))
+        .accessibilityElement(children: .combine)
     }
 
     private func karte(_ projekt: Projekt) -> some View {

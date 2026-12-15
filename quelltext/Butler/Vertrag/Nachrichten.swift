@@ -324,6 +324,15 @@ struct Projekt: Decodable, Identifiable, Equatable {
 struct Projekte: Decodable {
     let projekte: [Projekt]
     let stand: StandGesamt?            // Gesamtstand für die Seite „Stand“ (042); fehlt, solange der Dienst ihn nicht liefert
+
+    private enum CodingKeys: String, CodingKey { case projekte, stand }
+
+    /// Ein kaputter oder fremd geformter Stand entfernt nur den Stand, nicht die Projektliste.
+    init(from decoder: Decoder) throws {
+        let behaelter = try decoder.container(keyedBy: CodingKeys.self)
+        projekte = try behaelter.decode([Projekt].self, forKey: .projekte)
+        stand = try? behaelter.decode(StandGesamt.self, forKey: .stand)
+    }
 }
 
 /// Der Gesamtstand. Jeder Teil kann fehlen; der Dienst hat alle Texte schon gereinigt.
