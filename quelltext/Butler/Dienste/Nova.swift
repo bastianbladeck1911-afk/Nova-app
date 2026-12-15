@@ -336,7 +336,7 @@ final class Nova: ObservableObject {
     }
 
     /// Wählt die Seite für die Anmeldung. Der Dienst öffnet sie in einem neuen Tab und nennt den Rechnernamen, auf dem
-    /// er später eintragen wird (nil, wenn es keine Seite zum Anmelden ist).
+    /// er später eintragen wird (nil, wenn es keine Seite zum Anmelden ist). Ein leerer Name meint die Seite, die gerade vorne steht.
     func browserAnmeldeStart(_ name: String) async -> String? {
         guard gekoppelt else { return nil }
         let inhalt = BrowserEingabe(was: "anmelden_start", x: 0, y: 0, text: name, taste: "")
@@ -345,10 +345,9 @@ final class Nova: ObservableObject {
     }
 
     /// Gibt die Zugangsdaten an den Dienst, der sie auf der gewählten Seite einträgt. Nichts wird gemerkt.
-    func browserAnmelden(benutzer: String, kennwort: String) async -> Bool {
-        guard gekoppelt else { return false }
-        let ergebnis: Leer? = try? await frage(.browserAnmelden, BrowserAnmelden(benutzer: benutzer, kennwort: kennwort))
-        return ergebnis != nil
+    func browserAnmelden(benutzer: String, kennwort: String) async -> BrowserAnmeldeErgebnis? {
+        guard gekoppelt else { return nil }
+        return try? await frage(.browserAnmelden, BrowserAnmelden(benutzer: benutzer, kennwort: kennwort))
     }
 
     func browserTabs() async -> [BrowserTab]? {

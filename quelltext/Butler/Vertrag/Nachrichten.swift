@@ -137,6 +137,12 @@ struct BrowserZiel: Decodable {
     let host: String
 }
 
+/// Antwort auf „browser_anmelden“: ob eingetragen wurde, sonst warum nicht („kein_feld“, „kein_kennwortfeld“, „falsche_seite“).
+struct BrowserAnmeldeErgebnis: Decodable {
+    let eingetragen: Bool
+    let warum: String
+}
+
 struct BrowserBild: Decodable, Equatable {
     let bild: String                   // JPEG als Base64
     let titel: String
