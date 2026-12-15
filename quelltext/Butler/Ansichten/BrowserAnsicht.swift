@@ -285,7 +285,6 @@ struct BrowserAnsicht: View {
                 schnell("App Store Connect")
                 schnell("iCloud")
                 schnell("Google")
-                schnell("Amazon")
             }
         }
     }
