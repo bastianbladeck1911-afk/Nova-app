@@ -119,7 +119,7 @@ struct BrowserAnsicht: View {
                     .padding(.vertical, 40)
             }
             HStack(spacing: 10) {
-                TextField("Adresse öffnen, z. B. github.com", text: $adresse, prompt: Text("Adresse öffnen, z. B. github.com"), axis: .horizontal)
+                TextField("Seite öffnen, z. B. GitHub", text: $adresse, prompt: Text("Seite öffnen, z. B. GitHub"), axis: .horizontal)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled(true)
                     .submitLabel(.go)
@@ -204,7 +204,7 @@ struct BrowserAnsicht: View {
                 }
             }
             HStack(spacing: 10) {
-                TextField("Neuer Tab, z. B. github.com", text: $neueAdresse, prompt: Text("Neuer Tab, z. B. github.com"), axis: .horizontal)
+                TextField("Neuer Tab, z. B. GitHub", text: $neueAdresse, prompt: Text("Neuer Tab, z. B. GitHub"), axis: .horizontal)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled(true)
                     .submitLabel(.go)
@@ -213,6 +213,16 @@ struct BrowserAnsicht: View {
                     .frame(minHeight: Mass.fingerziel)
                     .modifier(Glas(form: RoundedRectangle(cornerRadius: 14, style: .continuous)))
                 knopf("Neu", symbol: "plus") { neuerTab() }
+            }
+            HStack(spacing: 8) {
+                schnell("GitHub")
+                schnell("Apple")
+                schnell("App Store Connect")
+            }
+            HStack(spacing: 8) {
+                schnell("iCloud")
+                schnell("Google")
+                schnell("Amazon")
             }
         }
     }
@@ -254,12 +264,20 @@ struct BrowserAnsicht: View {
     }
 
     private func neuerTab() {
-        var url = neueAdresse.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !url.isEmpty else { return }
-        if !url.contains("://") { url = "https://" + url }
+        let name = neueAdresse.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
         neueAdresse = ""
+        neuerTab(String(name.prefix(300)))
+    }
+
+    private func schnell(_ name: String) -> some View {
+        knopf(name, symbol: "globe") { neuerTab(name) }
+    }
+
+    /// Ein Name wie „GitHub“ oder eine Adresse; der Dienst macht daraus die Seite (und prüft sie).
+    private func neuerTab(_ name: String) {
         Task {
-            _ = await nova.browserEingabe("tab_neu", text: String(url.prefix(300)))
+            _ = await nova.browserEingabe("tab_neu", text: name)
             if let liste = await nova.browserTabs() { tabs = liste }
         }
     }
@@ -294,13 +312,12 @@ struct BrowserAnsicht: View {
             }
     }
 
-    /// Ohne „https://“ davor wird es ergänzt. Der Dienst und der Browser prüfen die Adresse noch einmal.
+    /// Ein Name wie „GitHub“ oder eine Adresse; der Dienst macht daraus die Seite. Der Browser prüft sie noch einmal.
     private func oeffneAdresse() {
-        var url = adresse.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !url.isEmpty else { return }
-        if !url.contains("://") { url = "https://" + url }
+        let name = adresse.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
         adresse = ""
-        Task { _ = await nova.browserEingabe("gehe", text: String(url.prefix(300))) }
+        Task { _ = await nova.browserEingabe("gehe", text: String(name.prefix(300))) }
     }
 
     private func sendeText() {
