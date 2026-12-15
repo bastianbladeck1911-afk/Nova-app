@@ -15,6 +15,9 @@ struct BrowserAnsicht: View {
     @State private var neueAdresse = ""
     @State private var benutzer = ""
     @State private var kennwort = ""
+    @State private var anmeldeName = ""
+    @State private var anmeldeSeite = ""
+    @State private var anmeldungLaeuft = false
     @State private var tabs: [BrowserTab] = []
     @State private var getippt = 0
 
@@ -227,14 +230,30 @@ struct BrowserAnsicht: View {
         }
     }
 
-    /// Anmeldung mit der Passwörter-App: Die Felder tragen die Inhaltsart „Benutzername“ und „Kennwort“, darum bietet das
-    /// iPhone dort seine Passwörter an (Face ID). Erst in das Feld im Browser tippen, dann hier eintragen. Nichts wird gemerkt.
+    /// Anmelden in zwei Schritten: Seite wählen (der Dienst öffnet sie in einem neuen Tab), dann die Zugangsdaten aus der
+    /// Passwörter-App holen. Die Felder tragen die Inhaltsart „Benutzername“ und „Kennwort“, darum bietet das iPhone
+    /// seine Passwörter an (Face ID). Sind beide Felder gefüllt, geht es von selbst weiter. Nichts wird gemerkt.
     private var anmeldeBlock: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Anmelden mit Passwörter-App")
+            Text("Anmelden")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(farbe.tinte2)
-            HStack(spacing: 10) {
+            if anmeldeSeite.isEmpty {
+                HStack(spacing: 10) {
+                    TextField("Anmelden bei …, z. B. GitHub", text: $anmeldeName, prompt: Text("Anmelden bei …, z. B. GitHub"), axis: .horizontal)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled(true)
+                        .submitLabel(.go)
+                        .onSubmit { anmeldungStarten() }
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: Mass.fingerziel)
+                        .modifier(Glas(form: RoundedRectangle(cornerRadius: 14, style: .continuous)))
+                    knopf("Anmelden", symbol: "person.badge.key") { anmeldungStarten() }
+                }
+            } else {
+                Text("Anmeldung auf \(anmeldeSeite): Tippe in das Feld „Benutzername“ und wähle über der Tastatur deinen Eintrag aus den Passwörtern. Face ID fragt, dann läuft die Anmeldung von selbst.")
+                    .font(.footnote)
+                    .foregroundStyle(farbe.tinte)
                 TextField("Benutzername", text: $benutzer, prompt: Text("Benutzername"), axis: .horizontal)
                     .textContentType(.username)
                     .textInputAutocapitalization(.never)
@@ -242,25 +261,52 @@ struct BrowserAnsicht: View {
                     .padding(.horizontal, 14)
                     .frame(minHeight: Mass.fingerziel)
                     .modifier(Glas(form: RoundedRectangle(cornerRadius: 14, style: .continuous)))
-                knopf("Eintragen", symbol: "person") {
-                    let t = String(benutzer.prefix(300))
-                    benutzer = ""
-                    if !t.isEmpty { Task { _ = await nova.browserEingabe("text", text: t) } }
-                }
-            }
-            HStack(spacing: 10) {
+                    .onChange(of: benutzer) { alt, neu in if neu.count - alt.count >= 3 { anmeldungAbsenden() } }
                 SecureField("Kennwort", text: $kennwort, prompt: Text("Kennwort"))
                     .textContentType(.password)
                     .padding(.horizontal, 14)
                     .frame(minHeight: Mass.fingerziel)
                     .modifier(Glas(form: RoundedRectangle(cornerRadius: 14, style: .continuous)))
-                knopf("Eintragen", symbol: "key") {
-                    let t = String(kennwort.prefix(300))
-                    kennwort = ""
-                    if !t.isEmpty { Task { _ = await nova.browserEingabe("text", text: t) } }
+                    .onChange(of: kennwort) { alt, neu in if neu.count - alt.count >= 3 { anmeldungAbsenden() } }
+                HStack(spacing: 10) {
+                    knopf("Eintragen", symbol: "key") { anmeldungAbsenden() }
+                    knopf("Abbrechen", symbol: "xmark") { anmeldungEnde() }
                 }
             }
         }
+    }
+
+    private func anmeldungStarten() {
+        let name = anmeldeName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        anmeldeName = ""
+        Task {
+            if let host = await nova.browserAnmeldeStart(String(name.prefix(300))) {
+                anmeldeSeite = host
+                if let liste = await nova.browserTabs() { tabs = liste }
+            }
+        }
+    }
+
+    /// Sendet von selbst, wenn ein Feld auf einmal mit mehreren Zeichen gefüllt wird (so füllt die Passwörter-App) und das
+    /// andere schon voll ist, sonst erst auf den Knopf. So geht von Hand getippt nie ein halbes Kennwort raus.
+    private func anmeldungAbsenden() {
+        guard !anmeldungLaeuft, !benutzer.isEmpty, !kennwort.isEmpty else { return }
+        anmeldungLaeuft = true
+        let b = String(benutzer.prefix(300)), k = String(kennwort.prefix(300))
+        benutzer = ""
+        kennwort = ""
+        Task {
+            _ = await nova.browserAnmelden(benutzer: b, kennwort: k)
+            anmeldungEnde()
+        }
+    }
+
+    private func anmeldungEnde() {
+        benutzer = ""
+        kennwort = ""
+        anmeldeSeite = ""
+        anmeldungLaeuft = false
     }
 
     private func neuerTab() {

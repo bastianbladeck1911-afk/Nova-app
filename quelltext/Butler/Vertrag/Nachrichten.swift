@@ -25,6 +25,7 @@ enum NachrichtArt: String, Codable {
     case browserBild = "browser_bild"
     case browserTabs = "browser_tabs"
     case browserEingabe = "browser_eingabe"
+    case browserAnmelden = "browser_anmelden"
     case browserEnde = "browser_ende"
     case fragenHolen = "fragen_holen"
     case frageAntwort = "frage_antwort"
@@ -118,11 +119,22 @@ struct TagesblickAblage: Decodable {
 
 /// Fernbedienung des Butler-Browsers (037): ein Tipp, Text, eine Taste oder Scrollen. Alle Felder sind immer da.
 struct BrowserEingabe: Codable {
-    let was: String                    // "klick", "text", "taste", "scroll", "gehe", "tab_neu" (Adresse in text), "tab_vor" oder "tab_zu" (Nummer in x)
+    let was: String                    // "klick", "text", "taste", "scroll", "gehe", "tab_neu" (Adresse in text), "tab_vor" oder "tab_zu" (Nummer in x), "anmelden_start" (Name der Seite in text)
     let x: Int                         // Stelle im Bild in Tausendstel, 0 bis 1000
     let y: Int                         // beim Scrollen: 500 ist Mitte, kleiner = nach oben
     let text: String                   // nur bei "text", sonst ""
     let taste: String                  // "Enter", "Tab", "Backspace", "Escape", "ArrowDown", "ArrowUp" oder ""
+}
+
+/// Zugangsdaten aus der Passwörter-App des iPhones (Face ID). Der Dienst trägt sie ein und vergisst sie sofort.
+struct BrowserAnmelden: Codable {
+    let benutzer: String
+    let kennwort: String
+}
+
+/// Antwort auf „anmelden_start“: der Rechnername, auf dem der Dienst später die Zugangsdaten einträgt.
+struct BrowserZiel: Decodable {
+    let host: String
 }
 
 struct BrowserBild: Decodable, Equatable {

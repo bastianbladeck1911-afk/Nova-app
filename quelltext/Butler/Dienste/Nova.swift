@@ -335,6 +335,22 @@ final class Nova: ObservableObject {
         return try? await frage(.browserBild, Leer())
     }
 
+    /// Wählt die Seite für die Anmeldung. Der Dienst öffnet sie in einem neuen Tab und nennt den Rechnernamen, auf dem
+    /// er später eintragen wird (nil, wenn es keine Seite zum Anmelden ist).
+    func browserAnmeldeStart(_ name: String) async -> String? {
+        guard gekoppelt else { return nil }
+        let inhalt = BrowserEingabe(was: "anmelden_start", x: 0, y: 0, text: name, taste: "")
+        let ziel: BrowserZiel? = try? await frage(.browserEingabe, inhalt)
+        return ziel?.host
+    }
+
+    /// Gibt die Zugangsdaten an den Dienst, der sie auf der gewählten Seite einträgt. Nichts wird gemerkt.
+    func browserAnmelden(benutzer: String, kennwort: String) async -> Bool {
+        guard gekoppelt else { return false }
+        let ergebnis: Leer? = try? await frage(.browserAnmelden, BrowserAnmelden(benutzer: benutzer, kennwort: kennwort))
+        return ergebnis != nil
+    }
+
     func browserTabs() async -> [BrowserTab]? {
         guard gekoppelt else { return nil }
         let antwort: BrowserTabs? = try? await frage(.browserTabs, Leer())
