@@ -25,6 +25,7 @@ final class Nova: ObservableObject {
     @Published private(set) var hausHinweis: String?
     @Published private(set) var fragen: [Frage] = []
     @Published private(set) var projekte: [Projekt]?
+    @Published private(set) var gesamtstand: StandGesamt?
     /// Ein Satz, wenn zuletzt etwas nicht geklappt hat. Die Oberfläche zeigt ihn und räumt ihn weg.
     @Published var meldung: String?
 
@@ -229,6 +230,7 @@ final class Nova: ObservableObject {
         vorschlag = nil
         raeume = nil
         projekte = nil
+        gesamtstand = nil
         fragen = []
         stand = .nichtGekoppelt
     }
@@ -396,6 +398,7 @@ final class Nova: ObservableObject {
         do {
             let stand: Projekte = try await frage(.projekteHolen, Leer())
             projekte = stand.projekte
+            gesamtstand = stand.stand
             meldung = nil
         } catch {
             melden(error)

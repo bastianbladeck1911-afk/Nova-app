@@ -8,7 +8,7 @@ import XCTest
 
 final class MenueTests: XCTestCase {
     func testMenueHatFuenfBereicheInReihenfolge() {
-        XCTAssertEqual(Bereich.allCases.map { $0.titel }, ["Meine Projekte", "Dashboard", "Haussteuerung", "Browser", "Einstellungen"])
+        XCTAssertEqual(Bereich.allCases.map { $0.titel }, ["Stand", "Dashboard", "Haussteuerung", "Browser", "Einstellungen"])
     }
 
     func testNurProjekteHabenNochKeinenInhalt() {

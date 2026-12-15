@@ -13,6 +13,9 @@ struct ProjekteAnsicht: View {
                 if !nova.gekoppelt {
                     VerbindenHinweis(satz: "Hier siehst du, woran Nova für dich baut. Dafür muss die App einmal mit Nova zu Hause verbunden werden.")
                 } else if let projekte = nova.projekte {
+                    if let stand = nova.gesamtstand {
+                        standKacheln(stand)
+                    }
                     ForEach(projekte) { projekt in
                         karte(projekt)
                     }
@@ -31,7 +34,7 @@ struct ProjekteAnsicht: View {
             .frame(maxWidth: .infinity)
         }
         .background(TiefblauGrund())
-        .navigationTitle("Meine Projekte")
+        .navigationTitle("Stand")
         .toolbarBackground(.hidden, for: .navigationBar)
         .task {
             await nova.projekteLaden()
@@ -39,6 +42,61 @@ struct ProjekteAnsicht: View {
         .refreshable {
             await nova.projekteLaden()
         }
+    }
+
+    /// Die Kacheln der Seite „Stand“: wartet auf dich, läuft, Haus, Stand der Daten. Nur Anzeige.
+    private func standKacheln(_ stand: StandGesamt) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let karten = stand.karten, karten.anzahl > 0 {
+                kachel("Wartet auf dich", symbol: "questionmark.circle",
+                       zeilen: karten.liste.map { $0.text }, zahl: karten.anzahl)
+            }
+            if let fragen = stand.fragen, fragen.anzahl > 0 {
+                kachel("Offene Fragen", symbol: "text.bubble", zeilen: fragen.liste, zahl: fragen.anzahl)
+            }
+            if let auftraege = stand.auftraege, auftraege.anzahl > 0 {
+                kachel("Aufträge unterwegs", symbol: "paperplane",
+                       zeilen: auftraege.liste.map { $0.zeit + ": " + $0.text }, zahl: auftraege.anzahl)
+            }
+            if let wartet = stand.wartet, wartet > 0 {
+                kachel("Wartet auf einen Anlass", symbol: "hourglass", zeilen: [], zahl: wartet)
+            }
+            if let gesundheit = stand.gesundheit {
+                kachel(gesundheit.stufe == "gut" ? "Mini-PC: alles gut" : "Mini-PC: Hinweis", symbol: "heart.text.square",
+                       zeilen: gesundheit.auffaellig, zahl: nil)
+            }
+            Text(verbatim: (stand.veraltet ? "Stand veraltet, zuletzt " : "Stand von ") + stand.aktualisiert)
+                .font(.footnote)
+                .foregroundStyle(farbe.tinte2)
+        }
+    }
+
+    private func kachel(_ titel: String, symbol: String, zeilen: [String], zahl: Int?) -> some View {
+        let form = RoundedRectangle(cornerRadius: Mass.eckeGlas, style: .continuous)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .foregroundStyle(farbe.tinte2)
+                    .accessibilityHidden(true)
+                Text(verbatim: titel)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(farbe.tinte)
+                if let zahl {
+                    Spacer()
+                    Text(verbatim: String(zahl))
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(farbe.tinte2)
+                }
+            }
+            if !zeilen.isEmpty {
+                Text(verbatim: zeilen.joined(separator: "\n"))
+                    .font(.subheadline)
+                    .foregroundStyle(farbe.tinte)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(Glas(form: form, bedienbar: false))
     }
 
     private func karte(_ projekt: Projekt) -> some View {

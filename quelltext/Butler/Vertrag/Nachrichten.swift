@@ -323,6 +323,46 @@ struct Projekt: Decodable, Identifiable, Equatable {
 
 struct Projekte: Decodable {
     let projekte: [Projekt]
+    let stand: StandGesamt?            // Gesamtstand für die Seite „Stand“ (042); fehlt, solange der Dienst ihn nicht liefert
+}
+
+/// Der Gesamtstand. Jeder Teil kann fehlen; der Dienst hat alle Texte schon gereinigt.
+struct StandGesamt: Decodable, Equatable {
+    struct Karten: Decodable, Equatable {
+        struct Eintrag: Decodable, Equatable {
+            let text: String
+            let empfehlung: String?
+        }
+        let anzahl: Int
+        let liste: [Eintrag]
+    }
+    struct Fragen: Decodable, Equatable {
+        let anzahl: Int
+        let zeit: String
+        let liste: [String]
+    }
+    struct Auftraege: Decodable, Equatable {
+        struct Eintrag: Decodable, Equatable {
+            let zeit: String
+            let text: String
+            let eingefuegt: Bool
+        }
+        let anzahl: Int
+        let liste: [Eintrag]
+    }
+    struct Gesundheit: Decodable, Equatable {
+        let stufe: String              // "gut", "hinweis" oder "warnung"
+        let zeit: String
+        let platte_prozent: Int?
+        let auffaellig: [String]
+    }
+    let aktualisiert: String
+    let veraltet: Bool
+    let karten: Karten?
+    let fragen: Fragen?
+    let wartet: Int?
+    let auftraege: Auftraege?
+    let gesundheit: Gesundheit?
 }
 
 struct HausStand: Decodable {

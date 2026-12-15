@@ -9,7 +9,7 @@ enum Bereich: String, CaseIterable, Identifiable, Hashable {
 
     var titel: String {
         switch self {
-        case .projekte: return "Meine Projekte"
+        case .projekte: return "Stand"
         case .dashboard: return "Dashboard"
         case .haus: return "Haussteuerung"
         case .browser: return "Browser"
@@ -19,7 +19,7 @@ enum Bereich: String, CaseIterable, Identifiable, Hashable {
 
     var untertitel: String {
         switch self {
-        case .projekte: return "Was Nova für dich baut"
+        case .projekte: return "Was gerade läuft und was auf dich wartet"
         case .dashboard: return "Termine, Erinnerungen und mehr auf einen Blick"
         case .haus: return "Licht, Heizung und mehr zu Hause"
         case .browser: return "Beim Mini-PC anmelden und tippen"
