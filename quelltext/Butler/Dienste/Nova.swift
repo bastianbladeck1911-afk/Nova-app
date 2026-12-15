@@ -47,6 +47,8 @@ final class Nova: ObservableObject {
 
     // MARK: Senden
 
+    private var nummerBesetzt = false
+
     /// Sendet eine Nachricht und liest die Antwort. Laufen zwei Nachrichten fast gleichzeitig, kann die spätere die
     /// frühere überholen; der Dienst lehnt die frühere dann als „zu alt“ ab und tut nichts. Nur in diesem Fall wird
     /// sie einmal mit neuer Nummer wiederholt. Bei jedem anderen Fehler wird nie von selbst wiederholt: Sonst könnte
@@ -62,6 +64,13 @@ final class Nova: ObservableObject {
 
     private func einmal<Inhalt: Codable, Daten: Decodable>(_ art: NachrichtArt, _ inhalt: Inhalt, mit schluessel: SchluesselArt,
                                                            anzeige: String) async throws -> Daten {
+        // Nummer ziehen und unterschreiben geschehen unter einer Sperre. Sonst zieht eine andere Nachricht eine höhere
+        // Nummer und kommt zuerst an, während die Face-ID-Abfrage noch läuft; der Dienst lehnt die ältere Nummer ab (037).
+        while nummerBesetzt { try? await Task.sleep(nanoseconds: 40_000_000) }
+        nummerBesetzt = true
+        var freigegeben = false
+        func freigeben() { if !freigegeben { freigegeben = true; nummerBesetzt = false } }
+        defer { freigeben() }
         guard var gemerkt = kopplung else { throw NovaFehler.nichtGekoppelt }
         gemerkt.laufnummer = Laufnummer.naechste(letzte: gemerkt.laufnummer, jetzt: Date())
         kopplung = gemerkt
@@ -73,6 +82,7 @@ final class Nova: ObservableObject {
         let unterschrift = try await Task.detached {
             try Schluesselbund.unterschreiben(text, mit: schluessel, anzeige: anzeige)
         }.value
+        freigeben()
 
         let roh: Data
         do {
