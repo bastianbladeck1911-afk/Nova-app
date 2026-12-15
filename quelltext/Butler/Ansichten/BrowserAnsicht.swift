@@ -12,6 +12,10 @@ struct BrowserAnsicht: View {
     @State private var bild: BrowserBild?
     @State private var eingabe = ""
     @State private var adresse = ""
+    @State private var neueAdresse = ""
+    @State private var benutzer = ""
+    @State private var kennwort = ""
+    @State private var tabs: [BrowserTab] = []
     @State private var getippt = 0
 
     private var farbe: Tiefblau { .fuer(schema) }
@@ -44,7 +48,10 @@ struct BrowserAnsicht: View {
         .task(id: laeuft ? phase == .active : false) {
             guard laeuft, phase == .active else { return }
             var fehlversuche = 0
+            var runde = 0
             while !Task.isCancelled {
+                if runde % 3 == 0, let liste = await nova.browserTabs() { tabs = liste }
+                runde += 1
                 if let neu = await nova.browserBild() {
                     bild = neu
                     fehlversuche = 0
@@ -99,6 +106,7 @@ struct BrowserAnsicht: View {
 
     private var sitzung: some View {
         VStack(alignment: .leading, spacing: 12) {
+            tabBlock
             if let bild {
                 Text(bild.host.isEmpty ? bild.titel : bild.host)
                     .font(.footnote)
@@ -132,6 +140,7 @@ struct BrowserAnsicht: View {
                     .modifier(Glas(form: RoundedRectangle(cornerRadius: 14, style: .continuous)))
                 knopf("Senden", symbol: "paperplane") { sendeText() }
             }
+            anmeldeBlock
             HStack(spacing: 10) {
                 knopf("Eingabe", symbol: "return") { Task { _ = await nova.browserEingabe("taste", taste: "Enter") } }
                 knopf("Tab", symbol: "arrow.right.to.line") { Task { _ = await nova.browserEingabe("taste", taste: "Tab") } }
@@ -146,6 +155,112 @@ struct BrowserAnsicht: View {
                     Task { await nova.browserBeenden() }
                 }
             }
+        }
+    }
+
+    /// Offene Tabs: Tipp wechselt, Kreuz schließt. Unten eine Adresse für einen neuen Tab.
+    private var tabBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Offene Tabs")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(farbe.tinte2)
+            ForEach(tabs) { tab in
+                HStack(spacing: 8) {
+                    Button {
+                        Task {
+                            _ = await nova.browserEingabe("tab_vor", x: tab.nr)
+                            if let liste = await nova.browserTabs() { tabs = liste }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: tab.vorne ? "checkmark.circle.fill" : "circle")
+                            Text(tab.titel.isEmpty ? (tab.host.isEmpty ? "Ohne Titel" : tab.host) : tab.titel)
+                                .font(.footnote)
+                                .lineLimit(1)
+                            Spacer()
+                            if !tab.host.isEmpty {
+                                Text(tab.host).font(.footnote).lineLimit(1).foregroundStyle(farbe.tinte2)
+                            }
+                        }
+                        .foregroundStyle(farbe.tinte)
+                        .frame(minHeight: Mass.fingerziel)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if tabs.count > 1 {
+                        Button {
+                            Task {
+                                _ = await nova.browserEingabe("tab_zu", x: tab.nr)
+                                if let liste = await nova.browserTabs() { tabs = liste }
+                            }
+                        } label: {
+                            Image(systemName: "xmark")
+                                .foregroundStyle(farbe.tinte2)
+                                .frame(width: Mass.fingerziel, height: Mass.fingerziel)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Tab schließen")
+                    }
+                }
+            }
+            HStack(spacing: 10) {
+                TextField("Neuer Tab, z. B. github.com", text: $neueAdresse, prompt: Text("Neuer Tab, z. B. github.com"), axis: .horizontal)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled(true)
+                    .submitLabel(.go)
+                    .onSubmit { neuerTab() }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: Mass.fingerziel)
+                    .modifier(Glas(form: RoundedRectangle(cornerRadius: 14, style: .continuous)))
+                knopf("Neu", symbol: "plus") { neuerTab() }
+            }
+        }
+    }
+
+    /// Anmeldung mit der Passwörter-App: Die Felder tragen die Inhaltsart „Benutzername“ und „Kennwort“, darum bietet das
+    /// iPhone dort seine Passwörter an (Face ID). Erst in das Feld im Browser tippen, dann hier eintragen. Nichts wird gemerkt.
+    private var anmeldeBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Anmelden mit Passwörter-App")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(farbe.tinte2)
+            HStack(spacing: 10) {
+                TextField("Benutzername", text: $benutzer, prompt: Text("Benutzername"), axis: .horizontal)
+                    .textContentType(.username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled(true)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: Mass.fingerziel)
+                    .modifier(Glas(form: RoundedRectangle(cornerRadius: 14, style: .continuous)))
+                knopf("Eintragen", symbol: "person") {
+                    let t = String(benutzer.prefix(300))
+                    benutzer = ""
+                    if !t.isEmpty { Task { _ = await nova.browserEingabe("text", text: t) } }
+                }
+            }
+            HStack(spacing: 10) {
+                SecureField("Kennwort", text: $kennwort, prompt: Text("Kennwort"))
+                    .textContentType(.password)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: Mass.fingerziel)
+                    .modifier(Glas(form: RoundedRectangle(cornerRadius: 14, style: .continuous)))
+                knopf("Eintragen", symbol: "key") {
+                    let t = String(kennwort.prefix(300))
+                    kennwort = ""
+                    if !t.isEmpty { Task { _ = await nova.browserEingabe("text", text: t) } }
+                }
+            }
+        }
+    }
+
+    private func neuerTab() {
+        var url = neueAdresse.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !url.isEmpty else { return }
+        if !url.contains("://") { url = "https://" + url }
+        neueAdresse = ""
+        Task {
+            _ = await nova.browserEingabe("tab_neu", text: String(url.prefix(300)))
+            if let liste = await nova.browserTabs() { tabs = liste }
         }
     }
 

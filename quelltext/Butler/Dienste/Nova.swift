@@ -335,6 +335,12 @@ final class Nova: ObservableObject {
         return try? await frage(.browserBild, Leer())
     }
 
+    func browserTabs() async -> [BrowserTab]? {
+        guard gekoppelt else { return nil }
+        let antwort: BrowserTabs? = try? await frage(.browserTabs, Leer())
+        return antwort?.tabs
+    }
+
     func browserEingabe(_ was: String, x: Int = 0, y: Int = 0, text: String = "", taste: String = "") async -> Bool {
         guard gekoppelt else { return false }
         let inhalt = BrowserEingabe(was: was, x: x, y: y, text: text, taste: taste)

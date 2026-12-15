@@ -23,6 +23,7 @@ enum NachrichtArt: String, Codable {
     case vorschlagAntwort = "vorschlag_antwort"
     case browserStart = "browser_start"
     case browserBild = "browser_bild"
+    case browserTabs = "browser_tabs"
     case browserEingabe = "browser_eingabe"
     case browserEnde = "browser_ende"
     case fragenHolen = "fragen_holen"
@@ -117,7 +118,7 @@ struct TagesblickAblage: Decodable {
 
 /// Fernbedienung des Butler-Browsers (037): ein Tipp, Text, eine Taste oder Scrollen. Alle Felder sind immer da.
 struct BrowserEingabe: Codable {
-    let was: String                    // "klick", "text", "taste", "scroll" oder "gehe" (Adresse steht dann in text)
+    let was: String                    // "klick", "text", "taste", "scroll", "gehe", "tab_neu" (Adresse in text), "tab_vor" oder "tab_zu" (Nummer in x)
     let x: Int                         // Stelle im Bild in Tausendstel, 0 bis 1000
     let y: Int                         // beim Scrollen: 500 ist Mitte, kleiner = nach oben
     let text: String                   // nur bei "text", sonst ""
@@ -129,6 +130,18 @@ struct BrowserBild: Decodable, Equatable {
     let titel: String
     let host: String
     let verhaeltnis: Double            // Breite durch Höhe
+}
+
+struct BrowserTab: Decodable, Identifiable, Equatable {
+    let nr: Int
+    let titel: String
+    let host: String
+    let vorne: Bool
+    var id: Int { nr }
+}
+
+struct BrowserTabs: Decodable {
+    let tabs: [BrowserTab]
 }
 
 struct BrowserGestartet: Decodable {
