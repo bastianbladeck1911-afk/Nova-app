@@ -1,4 +1,4 @@
-# Lichterdorf (Auftrag 043, Bauphase P4). Die Xcode-Projektdatei entsteht erst in der Bauumgebung (XcodeGen).
+# Lichtreflex (Auftrag 043, Bauphase P4). Die Xcode-Projektdatei entsteht erst in der Bauumgebung (XcodeGen).
 # Vorlage: spiel031/app/spiel/project.yml (Ziel- und Schemaname „Spiel“ bleiben gleich, damit die Bauumgebung passt).
 # Bundle-ID und Team-Kennung sind aus der Vorlage übernommen und noch NICHT endgültig: siehe store/OFFENE-PUNKTE.md.
 # Vor dem Bauen: sh app/kopieren.sh (holt ../index.html nach Quellen/index.html).
@@ -28,7 +28,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        INFOPLIST_KEY_CFBundleDisplayName: Lichterdorf
+        INFOPLIST_KEY_CFBundleDisplayName: Lichtreflex
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         INFOPLIST_KEY_UIStatusBarStyle: UIStatusBarStyleLightContent

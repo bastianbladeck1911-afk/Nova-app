@@ -44,7 +44,7 @@ jobs:
         run: python3 -B spiel/Tests/regeln.py
       - name: Projektdatei ohne Apple-Zugang erzeugen
         run: cd spiel && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
-      - name: Lichterdorf auf zwei iPhone-Größen testen
+      - name: Lichtreflex auf zwei iPhone-Größen testen
         run: cd spiel && python3 -B ../bauablauf/simulatortests.py Spiel
 
   testflight:
