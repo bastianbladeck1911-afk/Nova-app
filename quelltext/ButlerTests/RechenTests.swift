@@ -241,6 +241,23 @@ final class GespraechTests: XCTestCase {
                        "Schon getippt. Ein Test für heute. Und später ins Bad.")
     }
 
+    func testCedarUndErsatz() {
+        var ton = Data("RIFF0000WAVE".utf8)
+        ton.append(Data(repeating: 0, count: 40))
+        let antwort = SprachAntwort(status: "ok", ton: ton)
+        let roh = try! JSONEncoder().encode(antwort)
+        let daten = try! JSONDecoder().decode(SprachAntwort.self, from: roh)
+        XCTAssertTrue(daten.spielbar)
+        XCTAssertEqual(daten.ton, ton)
+        for grund in ["reserve", "tag", "kurz", "fehlt", "privat", "lokal", "unbekannt"] {
+            let ersatz = SprachAntwort(status: grund, ton: ton)
+            XCTAssertFalse(ersatz.spielbar)
+            XCTAssertTrue(ersatz.hinweis.contains("iPhone"))
+        }
+        XCTAssertFalse(SprachAntwort(status: "ok", ton: Data()).spielbar)
+        XCTAssertTrue(SprachAntwort(status: "reserve", ton: Data()).hinweis.contains("Guthaben"))
+    }
+
     func testUmgeschriebeneWorte() {
         for (alt, neu) in [
             ("Ich möchte das Regal auf bauen", "Ich möchte das Regal aufbauen."),

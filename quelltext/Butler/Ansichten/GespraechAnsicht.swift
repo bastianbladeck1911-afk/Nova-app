@@ -98,7 +98,7 @@ struct GespraechAnsicht: View {
                     vorlesen = false
                     if phase == .active, nova.meldung == nil, !zuhoerer.hoert,
                        let letzte = nova.gespraech.beitraege.last, letzte.vonNova {
-                        sprecher.lies(letzte.text)
+                        sprecher.lies(letzte.text, mit: nova)
                     }
                 }
                 nachUnten(rolle)
@@ -131,7 +131,7 @@ struct GespraechAnsicht: View {
                         if sprecher.spricht {
                             Button("Stopp") { sprecher.stopp() }
                         } else if let letzte = nova.gespraech.beitraege.last, letzte.vonNova, sprecher.wahl != "aus" {
-                            Button("Vorlesen") { sprecher.lies(letzte.text) }
+                            Button("Vorlesen") { sprecher.lies(letzte.text, mit: nova) }
                         }
                     }
                     .font(.subheadline.weight(.semibold))

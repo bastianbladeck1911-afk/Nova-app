@@ -67,6 +67,7 @@ struct EinstellungenAnsicht: View {
 
             Section {
                 Picker("Stimme", selection: $stimmwahl) {
+                    Text("Cedar · KI von OpenAI").tag("cedar")
                     Text("Männlich").tag("mann")
                     Text("Weiblich").tag("frau")
                     Text("iPhone-Stimme").tag("system")
@@ -77,7 +78,7 @@ struct EinstellungenAnsicht: View {
                         if sprecher.spricht { sprecher.stopp() }
                         else {
                             sprecher.wahl = stimmwahl
-                            sprecher.lies("Hallo, hier ist Nova. Lass uns mit einer Sache anfangen.")
+                            sprecher.lies("Hallo, hier ist Nova. Lass uns mit einer Sache anfangen.", mit: nova)
                         }
                     }
                     if !sprecher.hinweis.isEmpty { Text(sprecher.hinweis) }
@@ -85,7 +86,11 @@ struct EinstellungenAnsicht: View {
             } header: {
                 Text("Vorlesen").textCase(nil)
             } footer: {
-                Text("Bei gesprochenen Fragen liest Nova die Antwort vor. Im Lautlosmodus bleibt es still. Mit „Aus“ schaltest du das Vorlesen ab.")
+                if stimmwahl == "cedar" {
+                    Text("Cedar ist eine KI-Stimme von OpenAI. OpenAI erhält den Vorlesetext. Darin können persönliche Angaben stehen. Bei knappem Guthaben übernimmt die iPhone-Stimme. Im Lautlosmodus bleibt es still.")
+                } else {
+                    Text("Bei gesprochenen Fragen liest Nova die Antwort vor. Im Lautlosmodus bleibt es still. Mit „Aus“ schaltest du das Vorlesen ab.")
+                }
             }
             .listRowBackground(farbe.flaeche)
             .onDisappear { sprecher.stopp() }

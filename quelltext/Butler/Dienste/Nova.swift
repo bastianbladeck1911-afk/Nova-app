@@ -78,6 +78,19 @@ final class Nova: ObservableObject {
     private var anmeldung = 0
 
     // Kein Verlauf, keine Kontakte und kein Kalender. Nur die aktive Karte.
+    func vorlesen(_ text: String) async -> SprachAntwort {
+        let ersatz = SprachAntwort(status: "lokal", ton: Data())
+        guard let stand = basis, stand.eingeschraenkt != true,
+              !text.isEmpty, text.unicodeScalars.count <= 2000, !Task.isCancelled else { return ersatz }
+        let start = anmeldung
+        do {
+            let eingabe = VorleseWunsch(sitzung: stand.sitzung, text: text)
+            let antwort: SprachAntwort = try await frage(.basisVorlesen, eingabe)
+            guard !Task.isCancelled, start == anmeldung, stand.sitzung == basis?.sitzung else { return ersatz }
+            return antwort
+        } catch { return ersatz }
+    }
+
     func ordnen(text: String, bisher: String) async -> Gedankenantwort? {
         guard let stand = basis, stand.eingeschraenkt != true else { return nil }
         let start = anmeldung

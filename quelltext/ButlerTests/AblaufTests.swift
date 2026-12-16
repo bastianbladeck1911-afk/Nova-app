@@ -24,6 +24,48 @@ final class AblaufTests: XCTestCase {
     private let basis = #"{"ok":true,"grund":"ok","daten":{"sitzung":"probe","beleg":"eins","konten":[],"andere":[],"aufgaben":[],"anbieter":"kurz","ruhe":"normal","hinweis":"","verbrauch":0,"grenze":5,"kosten":0,"sicherung":false,"still":true}}"#
 
     @MainActor
+    func testCedarMitGuthabenpause() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        let vorher = await app.vorlesen("Ein Test")
+        XCTAssertFalse(vorher.spielbar)
+        XCTAssertTrue(leitung.nachrichten.isEmpty)
+        let pause = #"{"ok":true,"grund":"ok","daten":{"status":"reserve","ton":""}}"#
+        leitung.antworten = [anfang, basis, verlauf, fragen, pause]
+        await app.anmelden()
+        let ergebnis = await app.vorlesen("Ein Test")
+        XCTAssertFalse(ergebnis.spielbar)
+        XCTAssertTrue(ergebnis.hinweis.contains("Guthaben"))
+        XCTAssertEqual(leitung.nachrichten.count, 5)
+        let letzte = try XCTUnwrap(leitung.nachrichten.last)
+        let an = try JSONDecoder().decode(Koerper<VorleseWunsch>.self, from: Data(letzte.koerper.utf8))
+        XCTAssertEqual(an.art, .basisVorlesen)
+        XCTAssertEqual(an.inhalt.text, "Ein Test")
+        XCTAssertEqual(NetzVerbindung.grenze(letzte), 13_200_000)
+        XCTAssertEqual(NetzVerbindung.grenze(leitung.nachrichten[0]), 400_000)
+        XCTAssertNil(app.auftragskarte)
+        XCTAssertNil(app.vorschlag)
+    }
+
+    @MainActor
+    func testCedarAusUndStopp() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        leitung.antworten = [anfang, basis, verlauf, fragen]
+        await app.anmelden()
+        let sprecher = Sprecher()
+        sprecher.wahl = "aus"
+        sprecher.lies("Test", mit: app)
+        XCTAssertFalse(sprecher.spricht)
+        sprecher.wahl = "cedar"
+        sprecher.lies("Test", mit: app)
+        sprecher.stopp()
+        await Task.yield()
+        XCTAssertFalse(sprecher.spricht)
+        XCTAssertEqual(leitung.nachrichten.count, 4)
+    }
+
+    @MainActor
     func testSortierenOhneWeitergabe() async throws {
         let leitung = TestLeitung()
         let app = Nova(simuliertMit: leitung)

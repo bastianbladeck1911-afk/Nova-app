@@ -25,6 +25,13 @@ struct NetzVerbindung: Verbindung {
     /// Die Antwort von Nova darf dauern (sie denkt nach), aber nicht ewig.
     static let warten: TimeInterval = 130
     static let antwortHoechstens = 400_000
+    private struct Zweck: Decodable { let art: NachrichtArt }
+
+    // Nur ein selbst gesendeter Vorlesewunsch erlaubt eine größere Tonantwort.
+    static func grenze(_ nachricht: Nachricht) -> Int {
+        let zweck = try? JSONDecoder().decode(Zweck.self, from: Data(nachricht.koerper.utf8))
+        return zweck?.art == .basisVorlesen ? 13_200_000 : antwortHoechstens
+    }
 
     func sende(_ nachricht: Nachricht, an adresse: String, fingerabdruck: String) async throws -> Data {
         guard Koppelbild.istAdresse(adresse), let ziel = URL(string: "https://\(adresse)/n") else {
@@ -37,7 +44,7 @@ struct NetzVerbindung: Verbindung {
         anfrage.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
         let (daten, antwort) = try await Sitzungen.fuer(fingerabdruck).data(for: anfrage)
-        guard (antwort as? HTTPURLResponse)?.statusCode == 200, daten.count <= NetzVerbindung.antwortHoechstens else {
+        guard (antwort as? HTTPURLResponse)?.statusCode == 200, daten.count <= NetzVerbindung.grenze(nachricht) else {
             throw VerbindungsFehler.antwort
         }
         return daten

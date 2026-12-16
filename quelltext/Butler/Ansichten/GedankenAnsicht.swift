@@ -83,7 +83,7 @@ struct GedankenAnsicht: View {
             }
             if sprecher.wahl != "aus" && !entwurf.lesetext.isEmpty {
                 Button(sprecher.spricht ? "Stopp" : "Karte vorlesen") {
-                    if sprecher.spricht { sprecher.stopp() } else { sprecher.lies(entwurf.lesetext) }
+                    if sprecher.spricht { sprecher.stopp() } else { sprecher.lies(entwurf.lesetext, mit: nova) }
                 }.disabled(gesperrt || zuhoerer.hoert)
             }
         }.listRowBackground(farbe.flaeche)
@@ -233,7 +233,7 @@ struct GedankenAnsicht: View {
             entwurf.frage = antwort.frage
             bearbeiten = false
             if text == roh { text = "" }
-            if vorlesen && phase == .active { sprecher.lies(entwurf.lesetext) }
+            if vorlesen && phase == .active { sprecher.lies(entwurf.lesetext, mit: nova) }
         }
         // Der Text bleibt bei Fehlern und Unterbrechungen in der Eingabe.
         return false
