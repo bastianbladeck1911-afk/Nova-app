@@ -2,7 +2,7 @@ import SwiftUI
 import WebKit
 import AVFoundation
 
-/// Lichterdorf (Auftrag 043, Bauphase P4): App-Hülle um das fest eingebaute Spiel (Quellen/index.html).
+/// Lichtreflex (Auftrag 043, Bauphase P4): App-Hülle um das fest eingebaute Spiel (Quellen/index.html).
 /// Kein Netz für das Spiel, keine Fremdbibliothek, keine Datenerfassung.
 @main
 struct LichterdorfApp: App {
