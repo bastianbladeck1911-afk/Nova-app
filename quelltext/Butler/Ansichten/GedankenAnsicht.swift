@@ -3,6 +3,7 @@
 import SwiftUI
 
 struct GedankenAnsicht: View {
+    var ausChat = false
     @EnvironmentObject private var nova: Nova
     @EnvironmentObject private var mappe: Tagesmappe
     @EnvironmentObject private var sprecher: Sprecher
@@ -80,7 +81,15 @@ struct GedankenAnsicht: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .bottom, spacing: 0) { eingabe }
-        .task { await nova.basisLaden() }
+        .task {
+            if ausChat, let gesprochen = nova.startAbholen() {
+                guard !Task.isCancelled, phase == .active, !gesperrt, leer, !text.isEmpty,
+                      nova.basis != nil else { return }
+                if sortieren(text, vorlesen: gesprochen) { text = ""; nova.entwuerfeSichern() }
+            } else if arbeit == nil {
+                await nova.basisLaden()
+            }
+        }
         .onAppear { sichtbar = true }
         .onDisappear {
             sichtbar = false
