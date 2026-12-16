@@ -1,12 +1,14 @@
 // Einstellungen (Auftrag 023, 025): schlicht wie am iPhone, eine Liste mit Unterseiten.
 // Echt sind: die Verbindung zu Nova zu Hause, die Wahl „Aussehen“ und je Erlaubnis eine Seite mit Stand,
-// Zweck, Grenze und dem Weg, sie zurückzunehmen. Was noch nicht geht (Stimme, Ruhezeiten), steht hier nicht.
+// Zweck, Grenze und dem Weg, sie zurückzunehmen. Die Stimme lässt sich umstellen und direkt anhören.
 import SwiftUI
 import UIKit
 
 struct EinstellungenAnsicht: View {
     @EnvironmentObject private var erlaubnisse: Erlaubnisse
     @EnvironmentObject private var nova: Nova
+    @EnvironmentObject private var sprecher: Sprecher
+    @AppStorage("NovaStimme") private var stimmwahl = "mann"
     @AppStorage(Aussehen.merkname) private var aussehen = Aussehen.automatisch.rawValue
     @Environment(\.colorScheme) private var schema
 
@@ -35,6 +37,63 @@ struct EinstellungenAnsicht: View {
                     .textCase(nil)
             }
             .listRowBackground(farbe.flaeche)
+
+            if let stand = nova.basis, stand.eingeschraenkt == true {
+                Section {
+                    Text(stand.hinweis)
+                    Button("Abmelden und erneut versuchen") { nova.sperren() }
+                } header: {
+                    Text("Mein Nova").textCase(nil)
+                }.listRowBackground(farbe.flaeche)
+            } else if let stand = nova.basis {
+                Section {
+                    ForEach(MeineSeite.allCases) { seite in
+                        NavigationLink(value: seite) {
+                            LabeledContent {
+                                Text(stand.aufSeite(seite))
+                            } label: {
+                                Label(seite.titel, systemImage: seite.bild)
+                            }
+                        }
+                    }
+                    Button("Abmelden") { nova.sperren() }
+                } header: {
+                    Text("Mein Nova").textCase(nil)
+                } footer: {
+                    Text("Teste Konten und KI mit erfundenen Daten. Es entstehen keine Zusatzkosten.")
+                }
+                .listRowBackground(farbe.flaeche)
+            }
+
+            Section {
+                Picker("Stimme", selection: $stimmwahl) {
+                    Text("Cedar · KI von OpenAI").tag("cedar")
+                    Text("Männlich").tag("mann")
+                    Text("Weiblich").tag("frau")
+                    Text("iPhone-Stimme").tag("system")
+                    Text("Aus").tag("aus")
+                }
+                if stimmwahl != "aus" {
+                    Button(sprecher.spricht ? "Stopp" : "Stimme anhören") {
+                        if sprecher.spricht { sprecher.stopp() }
+                        else {
+                            sprecher.wahl = stimmwahl
+                            sprecher.lies("Hallo, hier ist Nova. Lass uns mit einer Sache anfangen.", mit: nova)
+                        }
+                    }
+                    if !sprecher.hinweis.isEmpty { Text(sprecher.hinweis) }
+                }
+            } header: {
+                Text("Vorlesen").textCase(nil)
+            } footer: {
+                if stimmwahl == "cedar" {
+                    Text("Cedar ist eine KI-Stimme von OpenAI. OpenAI erhält den Vorlesetext. Darin können persönliche Angaben stehen. Bei knappem Guthaben übernimmt die iPhone-Stimme. Im Lautlosmodus bleibt es still.")
+                } else {
+                    Text("Bei gesprochenen Fragen liest Nova die Antwort vor. Im Lautlosmodus bleibt es still. Mit „Aus“ schaltest du das Vorlesen ab.")
+                }
+            }
+            .listRowBackground(farbe.flaeche)
+            .onDisappear { sprecher.stopp() }
 
             Section {
                 Picker("Aussehen", selection: $aussehen) {

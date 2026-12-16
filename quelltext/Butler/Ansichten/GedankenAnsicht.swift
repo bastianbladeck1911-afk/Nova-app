@@ -1,0 +1,266 @@
+// Nova · Eine Frage oder eine Karte. Es gibt keinen Weg von hier zu
+// anderen Diensten, zu einer Nachricht oder einem Schaltauftrag.
+import SwiftUI
+
+struct GedankenAnsicht: View {
+    @EnvironmentObject private var nova: Nova
+    @EnvironmentObject private var sprecher: Sprecher
+    @EnvironmentObject private var zuhoerer: Zuhoerer
+    @Environment(\.colorScheme) private var schema
+    @Environment(\.scenePhase) private var phase
+    @FocusState private var tippt: Bool
+    private var text: String {
+        get { nova.gedankenText }
+        nonmutating set { nova.gedankenText = newValue }
+    }
+    @State private var entwurf = Entwurf()
+    @State private var bearbeiten = false
+    @State private var hinweis = ""
+    @State private var arbeit: Task<Void, Never>?
+    @State private var bestaetigtGerade = false
+    private var farbe: Tiefblau { .fuer(schema) }
+    private var leer: Bool { entwurf.punkte.isEmpty && entwurf.frage.isEmpty && entwurf.platz.isEmpty }
+    private var gesperrt: Bool { arbeit != nil || bestaetigtGerade || nova.basisLaedt }
+
+    var body: some View {
+        List {
+            if !hinweis.isEmpty || !sprecher.hinweis.isEmpty {
+                Section {
+                    Text(sprecher.hinweis.isEmpty ? hinweis : sprecher.hinweis)
+                        .font(.subheadline)
+                }.listRowBackground(farbe.flaeche)
+            }
+            if leer { anfang } else { karte }
+        }
+        .scrollContentBackground(.hidden)
+        .background(TiefblauGrund())
+        .foregroundStyle(farbe.tinte)
+        .navigationTitle("Gedanken ordnen")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .safeAreaInset(edge: .bottom, spacing: 0) { eingabe }
+        .task { await nova.basisLaden() }
+        .onDisappear {
+            arbeit?.cancel()
+            arbeit = nil
+            sprecher.stopp()
+            zuhoerer.abbrechen()
+        }
+    }
+
+    private var anfang: some View {
+        Section {
+            Text("Eine Sache nach der anderen.").font(.title3.weight(.semibold))
+            Text("Erzähl einfach drauflos. Pausen sind okay. Mit dem Mikrofon kannst du weitersprechen. Der Pfeil schickt deinen Text an Claude.")
+            Text("Nur was du hier eingibst und die aktuelle Karte. Keine Zugänge oder fremden Daten nennen.")
+                .font(.footnote).foregroundStyle(farbe.tinte2)
+            if let warten = nova.basis?.spaeter, !warten.isEmpty {
+                Text("Später").font(.body.weight(.semibold))
+                ForEach(warten) { karte in
+                    Button {
+                        guard !gesperrt else { return }
+                        entwurf = Entwurf(punkte: karte.punkte, platz: karte.platz)
+                        hinweis = ""
+                    } label: {
+                        Label(karte.punkte.first?.titel ?? "Gespeicherte Karte", systemImage: "clock")
+                    }.disabled(gesperrt || !text.isEmpty || zuhoerer.hoert)
+                }
+            }
+            NavigationLink(value: MeineSeite.aufgaben) {
+                Label("Meine Aufgaben", systemImage: "checklist")
+            }
+        }.listRowBackground(farbe.flaeche)
+    }
+
+    @ViewBuilder private var karte: some View {
+        Section {
+            if !entwurf.frage.isEmpty {
+                Text(entwurf.frage).font(.title3.weight(.semibold))
+                Text("Antworte unten mit einem Satz.").font(.footnote)
+            } else if let erster = entwurf.punkte.first {
+                Text("Dein nächster Schritt").font(.subheadline.weight(.semibold)).foregroundStyle(farbe.tinte2)
+                Text(verbatim: erster.schritt).font(.title3.weight(.semibold))
+            }
+            if sprecher.wahl != "aus" && !entwurf.lesetext.isEmpty {
+                Button(sprecher.spricht ? "Stopp" : "Karte vorlesen") {
+                    if sprecher.spricht { sprecher.stopp() } else { sprecher.lies(entwurf.lesetext, mit: nova) }
+                }.disabled(gesperrt || zuhoerer.hoert)
+            }
+        }.listRowBackground(farbe.flaeche)
+        ForEach(entwurf.zeilen) { zeile in
+            Section {
+                if bearbeiten {
+                    felder(zeile.id)
+                } else {
+                    Text(verbatim: zeile.punkt.kurz).font(.footnote).foregroundStyle(farbe.tinte2)
+                    Text(verbatim: zeile.punkt.titel).font(.body.weight(.semibold))
+                    if zeile.id > 0 { Text(verbatim: zeile.punkt.schritt).font(.subheadline) }
+                }
+            }.listRowBackground(farbe.flaeche).disabled(gesperrt)
+        }
+        Section {
+            if !entwurf.punkte.isEmpty && entwurf.frage.isEmpty && !bearbeiten {
+                Button {
+                    entscheiden(.ja)
+                } label: {
+                    Label("Ja, übernehmen mit Face ID", systemImage: "faceid")
+                }
+                Button("Später entscheiden") { entscheiden(.spaeter) }
+            }
+            if !entwurf.punkte.isEmpty {
+                Button(bearbeiten ? "Änderungen ansehen" : "Ändern") {
+                    sprecher.stopp()
+                    bearbeiten.toggle()
+                    hinweis = ""
+                }
+            }
+            if !entwurf.platz.isEmpty {
+                Button("Zurück zu den Karten") { loslassen() }
+            }
+            Button("Nein, verwerfen") { entscheiden(.nein) }
+            Button("Aktualisieren") { Task { await nova.basisLaden(); hinweis = nova.basisMeldung } }
+        } footer: {
+            Text("Ein Ja speichert die gezeigten Punkte unter „Meine Aufgaben“. Termine bleiben Vorschläge. Es wird nichts verschickt oder gebucht. Nur gespeicherte Karten bleiben nach dem Schließen erhalten.")
+        }
+        .listRowBackground(farbe.flaeche)
+        .disabled(gesperrt || zuhoerer.hoert || !text.isEmpty)
+    }
+
+    private func feld(_ index: Int, _ pfad: WritableKeyPath<Gedanke, String>) -> Binding<String> {
+        Binding(get: {
+            entwurf.punkte.indices.contains(index) ? entwurf.punkte[index][keyPath: pfad] : ""
+        }, set: { neu in
+            guard entwurf.punkte.indices.contains(index) else { return }
+            entwurf.punkte[index][keyPath: pfad] = neu
+        })
+    }
+
+    @ViewBuilder private func felder(_ index: Int) -> some View {
+        Picker("Art", selection: feld(index, \.art)) {
+            Text("Aufgabe").tag("Aufgabe")
+            Text("Termin").tag("Termin")
+            Text("Idee").tag("Idee")
+            Text("Wunsch").tag("Wunsch")
+        }
+        TextField("Titel", text: feld(index, \.titel), prompt: nil, axis: .vertical)
+        TextField("Wann, falls bekannt", text: feld(index, \.wann), prompt: nil, axis: .vertical)
+        TextField("Erster Schritt", text: feld(index, \.schritt), prompt: nil, axis: .vertical)
+        Button("Punkt weglassen") { weglassen(index) }
+    }
+
+    private var eingabe: some View {
+        VStack(spacing: 0) {
+            if arbeit != nil {
+                HStack {
+                    ProgressView()
+                    Text("Ich sortiere …")
+                    Button("Stopp") {
+                        arbeit?.cancel()
+                        arbeit = nil
+                        hinweis = "Gestoppt. Nichts übernommen."
+                    }
+                }
+            } else if bestaetigtGerade {
+                ProgressView()
+            } else if !text.isEmpty && !zuhoerer.hoert && !zuhoerer.wartet {
+                Button("Eingabe verwerfen") {
+                    zuhoerer.abbrechen()
+                    text = ""
+                    hinweis = ""
+                }.font(.footnote)
+            } else if !leer && !zuhoerer.hoert {
+                Text("Du kannst unten auch sagen, was anders sein soll.")
+                    .font(.footnote).foregroundStyle(farbe.tinte2)
+            }
+            Chatzeile(tippt: $tippt, bereit: !gesperrt, text: Binding(get: { text }, set: { text = $0 }), gedanken: true) { roh, gesprochen in
+                sortieren(roh, vorlesen: gesprochen)
+            }.disabled(gesperrt)
+        }
+    }
+
+    private func weglassen(_ index: Int) {
+        sprecher.stopp()
+        entwurf.entferne(index)
+        if entwurf.punkte.isEmpty {
+            bearbeiten = false
+            if entwurf.platz.isEmpty && entwurf.frage.isEmpty { entwurf = Entwurf() }
+        }
+    }
+
+    private func kommando(_ roh: String) -> Bool {
+        switch Entwurf.befehl(roh) {
+        case "stopp", "stop":
+            sprecher.stopp()
+            hinweis = "Gestoppt. Nichts übernommen."
+        case "anders" where !entwurf.punkte.isEmpty:
+            bearbeiten = true
+            hinweis = "Was soll anders sein?"
+        case "vergiss den letzten punkt" where !entwurf.punkte.isEmpty:
+            weglassen(entwurf.punkte.count - 1)
+            hinweis = "Letzter Punkt weggelassen."
+        default: return false
+        }
+        return true
+    }
+
+    private func sortieren(_ roh: String, vorlesen: Bool) -> Bool {
+        guard !gesperrt else { return false }
+        let neu = roh.trimmingCharacters(in: .whitespacesAndNewlines)
+        if kommando(neu) { return true }
+        let bisher = entwurf.kontext
+        guard !neu.isEmpty, Gespraech.passt(neu), bisher.unicodeScalars.count <= 15_000 else {
+            hinweis = "Bitte kürze die Eingabe oder ändere die Karte direkt."
+            return false
+        }
+        sprecher.stopp()
+        tippt = false
+        hinweis = ""
+        arbeit = Task {
+            let antwort = await nova.ordnen(text: neu, bisher: bisher)
+            guard !Task.isCancelled else { return }
+            arbeit = nil
+            guard let antwort else {
+                hinweis = "Keine Antwort. Dein Text bleibt hier."
+                return
+            }
+            if !antwort.hinweis.isEmpty { hinweis = antwort.hinweis; return }
+            if antwort.frage.isEmpty {
+                entwurf.ursprung = ""
+            } else {
+                entwurf.ursprung = [entwurf.ursprung, neu].filter { !$0.isEmpty }.joined(separator: " ")
+            }
+            entwurf.punkte = antwort.punkte
+            entwurf.frage = antwort.frage
+            bearbeiten = false
+            if text == roh { text = "" }
+            if vorlesen && phase == .active { sprecher.lies(entwurf.lesetext, mit: nova) }
+        }
+        // Der Text bleibt bei Fehlern und Unterbrechungen in der Eingabe.
+        return false
+    }
+
+    private func loslassen() {
+        sprecher.stopp()
+        entwurf = Entwurf()
+        hinweis = ""
+        bearbeiten = false
+    }
+
+    private func entscheiden(_ wahl: Kartenwahl) {
+        sprecher.stopp()
+        if wahl == .nein && entwurf.platz.isEmpty { loslassen(); return }
+        guard !gesperrt, let stand = nova.basis else { return }
+        if let problem = entwurf.problem(stand, wahl: wahl) { hinweis = problem; return }
+        guard let plan = entwurf.plan(stand, wahl) else {
+            hinweis = "Bitte kürze die Karte."
+            return
+        }
+        bestaetigtGerade = true
+        Task {
+            let ok = await nova.basisLaden(plan)
+            if ok { loslassen() }
+            hinweis = nova.basisMeldung
+            bestaetigtGerade = false
+        }
+    }
+}

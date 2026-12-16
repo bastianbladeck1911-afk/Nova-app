@@ -6,6 +6,107 @@ import Foundation
 import XCTest
 @testable import Butler
 
+final class GedankenTests: XCTestCase {
+    let aufgabe = Gedanke(art: "Aufgabe", titel: "Regal aufbauen", wann: "Freitag", schritt: "Werkzeug bereitlegen.")
+    let idee = Gedanke(art: "Idee", titel: "Malen", wann: "", schritt: "Stifte suchen.")
+
+    private var basis: MeineBasis {
+        MeineBasis(sitzung: "probe", beleg: "eins", konten: [], andere: [], aufgaben: [],
+                   anbieter: "aus", ruhe: "normal", hinweis: "", verbrauch: 0,
+                   grenze: 0, kosten: 0, sicherung: false, still: true, eingeschraenkt: false)
+    }
+
+    func testPersoenlicheAuswahl() {
+        var karte = Entwurf(punkte: [aufgabe, idee])
+        XCTAssertTrue(karte.gueltig)
+        XCTAssertEqual(karte.zeilen.count, 2)
+        XCTAssertTrue(karte.lesetext.contains("Werkzeug"))
+        XCTAssertTrue(karte.kontext.contains("Malen"))
+        karte.entferne(1)
+        XCTAssertFalse(karte.kontext.contains("Malen"))
+        karte.punkte[0].wann = "Samstag"
+        let w = karte.plan(basis, .ja)?.wunsch
+        XCTAssertEqual(w?.aktion, "karte_ja")
+        XCTAssertEqual(w?.beleg, basis.beleg)
+        XCTAssertTrue(w?.paket?.contains("Samstag") == true)
+        XCTAssertFalse(w?.paket?.contains("Freitag") == true)
+        XCTAssertFalse(w?.paket?.contains("Malen") == true)
+    }
+
+    func testRueckfrageBleibtOffen() {
+        var karte = Entwurf(punkte: [idee], frage: "Was fehlt?", ursprung: "Bild und noch etwas")
+        XCTAssertTrue(karte.kontext.contains("Bild und noch etwas"))
+        XCTAssertTrue(karte.plan(basis, .ja) == nil)
+        karte.frage = ""
+        XCTAssertFalse(karte.kontext.contains("Bild und noch etwas"))
+        XCTAssertEqual(karte.plan(basis, .spaeter)?.wunsch.aktion, "karte_spaeter")
+        karte.platz = "probe"
+        XCTAssertEqual(karte.plan(basis, .nein)?.wunsch.wahl, "probe")
+        XCTAssertTrue(karte.plan(basis, .nein)?.wunsch.paket == nil)
+    }
+
+    func testZweiGleicheUndUngueltigePunkte() {
+        var karte = Entwurf(punkte: [idee, idee])
+        XCTAssertFalse(karte.gueltig)
+        karte.entferne(1)
+        karte.punkte[0].art = "Ausführen"
+        XCTAssertFalse(karte.gueltig)
+        karte.punkte = [aufgabe]
+        karte.punkte[0].schritt = ""
+        XCTAssertFalse(karte.gueltig)
+        XCTAssertTrue(karte.plan(basis, .ja) == nil)
+        karte.punkte = [aufgabe]
+        karte.punkte[0].titel = "Zwei\nZeilen"
+        XCTAssertFalse(karte.gueltig)
+        XCTAssertEqual(Gedanke.vergleich("Straße"), Gedanke.vergleich("STRASSE"))
+    }
+
+    func testSprachpausenUndBefehle() {
+        XCTAssertEqual(Entwurf.befehl("Stopp!"), "stopp")
+        XCTAssertEqual(Entwurf.befehl(" Anders. "), "anders")
+        XCTAssertEqual(Entwurf.befehl("Vergiss den letzten Punkt."), "vergiss den letzten punkt")
+        XCTAssertEqual(Diktat.zusammen(vorher: "Regal", gesprochen: "am Freitag"), "Regal am Freitag")
+    }
+}
+
+final class FundamentTests: XCTestCase {
+    private func stand(_ anbieter: String, _ benutzt: Int, _ kosten: Int = 0) -> MeineBasis {
+        MeineBasis(sitzung: "probe", beleg: "eins", konten: [], andere: [], aufgaben: [],
+                   anbieter: anbieter, ruhe: "normal", hinweis: "", verbrauch: benutzt,
+                   grenze: 5, kosten: kosten, sicherung: false, still: true, eingeschraenkt: false)
+    }
+
+    func testKostenUndPausen() {
+        XCTAssertTrue(stand("kurz", 4).kannZaehlen)
+        XCTAssertTrue(stand("satz", 0).kannZaehlen)
+        XCTAssertFalse(stand("aus", 0).kannZaehlen)
+        XCTAssertFalse(stand("unbekannt", 0).kannZaehlen)
+        XCTAssertFalse(stand("kurz", 5).kannZaehlen)
+        XCTAssertFalse(stand("kurz", 0, 1).kannZaehlen)
+        XCTAssertEqual(stand("satz", 7).rest, 0)
+    }
+
+    func testFolgtDerAuswahl() {
+        let basis = stand("satz", 3)
+        let plan = BasisPlan(basis, "Testkalender trennen?", "trennen", "kalender")
+        XCTAssertEqual(plan.wunsch.sitzung, basis.sitzung)
+        XCTAssertEqual(plan.wunsch.beleg, basis.beleg)
+        XCTAssertEqual(plan.wunsch.aktion, "trennen")
+        XCTAssertEqual(plan.wunsch.wahl, "kalender")
+        XCTAssertEqual(plan.wunsch.titel, "")
+        XCTAssertEqual(basis.aufSeite(.ki), "Ganzer Satz")
+    }
+
+    func testLeserecht() {
+        let konto = ProbeKonto(name: "post", titel: "Testpost", verbunden: true, lesen: false)
+        XCTAssertEqual(konto.stand, "Lesen pausiert")
+        let aufgabe = Merkaufgabe(platz: "eins", titel: "Probe", status: "wartet",
+                                 ergebnis: "", quelle: "", anbieter: "")
+        XCTAssertTrue(aufgabe.offen)
+        XCTAssertEqual(MeineSeite.allCases.count, 4)
+    }
+}
+
 final class HintergrundTests: XCTestCase {
     private func eintrag(_ takt: String, _ minuten: Int?, _ ergebnis: String = "gruen") -> StandGesamt.Hintergrund.Eintrag {
         StandGesamt.Hintergrund.Eintrag(kennung: "x", name: "Test", takt: takt, ki: "nein", ergebnis: ergebnis, vor_minuten: minuten)
@@ -110,14 +211,110 @@ final class GespraechTests: XCTestCase {
         Beitrag(nr: nr, wer: wer, text: "Testsatz \(nr)", zeit: 1_000 + nr)
     }
 
-    func testTextWirdBereinigtUndGekuerzt() {
+    func testTextBleibtVollstaendig() {
         XCTAssertEqual(Gespraech.bereinigt("  Testsatz eins \n"), "Testsatz eins")
         XCTAssertEqual(Gespraech.bereinigt("  \n\t "), "")
-        XCTAssertEqual(Gespraech.bereinigt(String(repeating: "a", count: Gespraech.hoechstlaenge + 50)).count, Gespraech.hoechstlaenge)
-        // Fällt der Schnitt hinter ein Wort, bleibt am Ende kein Leerraum stehen (Nachtrag Zero, 14.12.).
-        let lang = String(repeating: "a", count: Gespraech.hoechstlaenge - 2) + " \n " + String(repeating: "b", count: 50)
-        XCTAssertEqual(Gespraech.bereinigt(lang), String(repeating: "a", count: Gespraech.hoechstlaenge - 2))
+        let lang = String(repeating: "Wort ", count: 2399) + "Ende!"
+        XCTAssertEqual(Gespraech.bereinigt(lang), lang)
+        XCTAssertTrue(Gespraech.passt(lang))
+        XCTAssertFalse(Gespraech.passt(lang + "ä"))
+        XCTAssertEqual(Gespraech.bereinigt(lang + "ä"), lang + "ä")
+        XCTAssertFalse(Gespraech.passt(lang + "\u{301}"))
         XCTAssertEqual(Gespraech.hoechstlaenge, Vertrag.textHoechstens)
+    }
+
+    func testPauseUndZwischenstaende() {
+        var d = DiktatVerlauf()
+        d.uebernehmen("Ein")
+        d.uebernehmen("Ein Test")
+        d.uebernehmen("Ein Test für heute.")
+        d.uebernehmen("Ein Test")
+        d.uebernehmen("")
+        d.uebernehmen("heute.")
+        XCTAssertEqual(d.text, "Ein Test für heute.")
+        d.uebernehmen("Und")
+        d.uebernehmen("Und später ins Tal")
+        d.uebernehmen("Und später ins Bad.")
+        d.uebernehmen("Und später ins Bad.")
+        XCTAssertEqual(d.text, "Ein Test für heute. Und später ins Bad.")
+        XCTAssertEqual(Diktat.zusammen(vorher: "Schon getippt.", gesprochen: d.text),
+                       "Schon getippt. Ein Test für heute. Und später ins Bad.")
+    }
+
+    func testCedarUndErsatz() {
+        var ton = Data("RIFF0000WAVE".utf8)
+        ton.append(Data(repeating: 0, count: 40))
+        let antwort = SprachAntwort(status: "ok", ton: ton)
+        let roh = try! JSONEncoder().encode(antwort)
+        let daten = try! JSONDecoder().decode(SprachAntwort.self, from: roh)
+        XCTAssertTrue(daten.spielbar)
+        XCTAssertEqual(daten.ton, ton)
+        for grund in ["reserve", "tag", "kurz", "fehlt", "privat", "lokal", "unbekannt"] {
+            let ersatz = SprachAntwort(status: grund, ton: ton)
+            XCTAssertFalse(ersatz.spielbar)
+            XCTAssertTrue(ersatz.hinweis.contains("iPhone"))
+        }
+        XCTAssertFalse(SprachAntwort(status: "ok", ton: Data()).spielbar)
+        XCTAssertTrue(SprachAntwort(status: "reserve", ton: Data()).hinweis.contains("Guthaben"))
+    }
+
+    func testUmgeschriebeneWorte() {
+        for (alt, neu) in [
+            ("Ich möchte das Regal auf bauen", "Ich möchte das Regal aufbauen."),
+            ("Das kostet zwei tausend Euro", "Das kostet 2000 Euro."),
+            ("Mir", "Wir fahren morgen."),
+            ("Ihr könnt", "Wir können heute."),
+            ("Am Montag in Bern treffen wir uns dann wieder am Bahnhof",
+             "Am Montag in Bremen treffen wir uns dann wieder am Bahnhof.")
+        ] {
+            var d = DiktatVerlauf()
+            d.uebernehmen(alt, von: 0.1, bis: 3)
+            d.uebernehmen(neu, von: 0.1, bis: 3.2)
+            XCTAssertEqual(d.text, neu)
+        }
+        var d = DiktatVerlauf()
+        d.uebernehmen("Ich möchte das Regal auf bauen")
+        d.uebernehmen("Ich möchte das Regal aufbauen")
+        XCTAssertEqual(d.text, "Ich möchte das Regal aufbauen")
+        d.uebernehmen("Dann")
+        XCTAssertEqual(d.text, "Ich möchte das Regal aufbauen Dann")
+    }
+
+    func testGleichesWortAmWechsel() {
+        var d = DiktatVerlauf()
+        d.uebernehmen("Zuerst nein nein", von: 0.1, bis: 43.5)
+        d.naechsterAbschnitt(mitUeberlappung: true, wechselBei: 43)
+        d.uebernehmen("Nein nein nein weiter", von: 0.1, bis: 2, wortzeiten: [0.1, 0.6, 0.9, 1.4])
+        XCTAssertEqual(d.text, "Zuerst nein nein nein nein weiter")
+        d.naechsterAbschnitt(mitUeberlappung: true, wechselBei: 43)
+        d.uebernehmen("Weiter geht es", von: 1, bis: 2, wortzeiten: [1, 1.3, 1.8])
+        XCTAssertEqual(d.text, "Zuerst nein nein nein nein weiter Weiter geht es")
+    }
+
+    func testWiederholungMitPause() {
+        var d = DiktatVerlauf()
+        d.uebernehmen("Ja.", von: 0.1, bis: 0.7)
+        d.uebernehmen("Ja.", von: 3.2, bis: 3.8)
+        d.uebernehmen("Ja. Weiter.", von: 3.2, bis: 5.2)
+        XCTAssertEqual(d.text, "Ja. Ja. Weiter.")
+    }
+
+    func testVieleAbschnitteMitUebergang() {
+        var d = DiktatVerlauf()
+        d.uebernehmen("Der Start")
+        var erwartet = "Der Start"
+        for i in 1...40 {
+            d.naechsterAbschnitt(mitUeberlappung: true)
+            let vorher = i == 1 ? "Start" : "Teil \(i - 1)."
+            let satz = String(repeating: "Wir gehen am Fluss entlang. ", count: 8) + "Teil \(i)."
+            d.uebernehmen(vorher)
+            d.uebernehmen(vorher + " " + satz)
+            erwartet += " " + satz
+            XCTAssertEqual(d.text, erwartet)
+        }
+        d.naechsterAbschnitt(mitUeberlappung: false)
+        d.uebernehmen("Letzter Satz.")
+        XCTAssertEqual(d.text, erwartet + " Letzter Satz.")
     }
 
     func testVerlaufWirdGeordnetUndJedeNummerNurEinmal() {

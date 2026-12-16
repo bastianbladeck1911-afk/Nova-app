@@ -20,6 +20,141 @@ final class AblaufTests: XCTestCase {
     let fragen = #"{"ok":true,"grund":"ok","daten":{"fragen":[]}}"#
     let alt = #"{"ok":false,"grund":"zaehler_alt"}"#
 
+    private let anfang = #"{"ok":true,"grund":"ok","daten":{"anfang":"probe"}}"#
+    private let basis = #"{"ok":true,"grund":"ok","daten":{"sitzung":"probe","beleg":"eins","konten":[],"andere":[],"aufgaben":[],"anbieter":"kurz","ruhe":"normal","hinweis":"","verbrauch":0,"grenze":5,"kosten":0,"sicherung":false,"still":true}}"#
+
+    @MainActor
+    func testCedarMitGuthabenpause() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        let vorher = await app.vorlesen("Ein Test")
+        XCTAssertFalse(vorher.spielbar)
+        XCTAssertTrue(leitung.nachrichten.isEmpty)
+        let pause = #"{"ok":true,"grund":"ok","daten":{"status":"reserve","ton":""}}"#
+        leitung.antworten = [anfang, basis, verlauf, fragen, pause]
+        await app.anmelden()
+        let ergebnis = await app.vorlesen("Ein Test")
+        XCTAssertFalse(ergebnis.spielbar)
+        XCTAssertTrue(ergebnis.hinweis.contains("Guthaben"))
+        XCTAssertEqual(leitung.nachrichten.count, 5)
+        let letzte = try XCTUnwrap(leitung.nachrichten.last)
+        let an = try JSONDecoder().decode(Koerper<VorleseWunsch>.self, from: Data(letzte.koerper.utf8))
+        XCTAssertEqual(an.art, .basisVorlesen)
+        XCTAssertEqual(an.inhalt.text, "Ein Test")
+        XCTAssertEqual(NetzVerbindung.grenze(letzte), 13_200_000)
+        XCTAssertEqual(NetzVerbindung.grenze(leitung.nachrichten[0]), 400_000)
+        XCTAssertNil(app.auftragskarte)
+        XCTAssertNil(app.vorschlag)
+    }
+
+    @MainActor
+    func testCedarAusUndStopp() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        leitung.antworten = [anfang, basis, verlauf, fragen]
+        await app.anmelden()
+        let sprecher = Sprecher()
+        sprecher.wahl = "aus"
+        sprecher.lies("Test", mit: app)
+        XCTAssertFalse(sprecher.spricht)
+        sprecher.wahl = "cedar"
+        sprecher.lies("Test", mit: app)
+        sprecher.stopp()
+        await Task.yield()
+        XCTAssertFalse(sprecher.spricht)
+        XCTAssertEqual(leitung.nachrichten.count, 4)
+    }
+
+    @MainActor
+    func testSortierenOhneWeitergabe() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        let gesperrt = await app.ordnen(text: "Probe", bisher: "")
+        XCTAssertNil(gesperrt)
+        XCTAssertTrue(leitung.nachrichten.isEmpty)
+        let antwort = #"{"ok":true,"grund":"ok","daten":{"punkte":[{"art":"Idee","titel":"Malen","wann":"","schritt":"Stifte suchen."}],"frage":"","hinweis":""}}"#
+        leitung.antworten = [anfang, basis, verlauf, fragen, antwort]
+        await app.anmelden()
+        let ergebnis = await app.ordnen(text: "Mal wieder malen", bisher: "")
+        XCTAssertEqual(ergebnis?.punkte.first?.titel, "Malen")
+        XCTAssertEqual(leitung.nachrichten.count, 5)
+        let letzte = try XCTUnwrap(leitung.nachrichten.last)
+        let an = try JSONDecoder().decode(Koerper<SortierWunsch>.self, from: Data(letzte.koerper.utf8))
+        XCTAssertEqual(an.art, .basisSortieren)
+        XCTAssertEqual(an.inhalt.bisher, "")
+        XCTAssertEqual(app.basis?.aufgaben.count, 0)
+        XCTAssertNil(app.auftragskarte)
+        XCTAssertNil(app.vorschlag)
+    }
+
+    @MainActor
+    func testKartenJaMitFreigabe() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        leitung.antworten = [anfang, basis, verlauf, fragen, basis]
+        await app.anmelden()
+        let stand = try XCTUnwrap(app.basis)
+        let karte = Entwurf(punkte: [Gedanke(art: "Wunsch", titel: "Malen", wann: "", schritt: "Farbe aussuchen.")])
+        let plan = try XCTUnwrap(karte.plan(stand, .ja))
+        let ok = await app.basisLaden(plan)
+        XCTAssertTrue(ok)
+        let letzte = try XCTUnwrap(leitung.nachrichten.last)
+        let an = try JSONDecoder().decode(Koerper<BasisWunsch>.self, from: Data(letzte.koerper.utf8))
+        XCTAssertEqual(an.art, .basisAendern)
+        XCTAssertEqual(an.schluessel, .freigabe)
+        XCTAssertEqual(an.inhalt.aktion, "karte_ja")
+        XCTAssertTrue(an.inhalt.paket?.contains("Malen") == true)
+    }
+
+    @MainActor
+    func testPersoenlicheAnmeldung() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        leitung.antworten = [anfang, basis, verlauf, fragen]
+        await app.anmelden()
+        XCTAssertNotNil(app.basis)
+        XCTAssertEqual(leitung.nachrichten.count, 4)
+        let zweite = try XCTUnwrap(leitung.nachrichten.dropFirst().first)
+        let an = try JSONDecoder().decode(Koerper<BasisAnfang>.self, from: Data(zweite.koerper.utf8))
+        XCTAssertEqual(an.art, .basisStart)
+        XCTAssertEqual(an.schluessel, .freigabe)
+        app.sperren()
+        XCTAssertNil(app.basis)
+        let nochOffen = await app.basisLaden()
+        XCTAssertFalse(nochOffen)
+    }
+
+    @MainActor
+    func testNurLesenWennJaVeraltet() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        leitung.antworten = [anfang, basis, verlauf, fragen, #"{"ok":false,"grund":"abgelaufen"}"#,
+                             basis.replacingOccurrences(of: "eins", with: "zwei")]
+        await app.anmelden()
+        let alt = try XCTUnwrap(app.basis)
+        let plan = BasisPlan(alt, "Probeläufe anhalten?", "ki", "aus")
+        let erfolg = await app.basisLaden(plan)
+        XCTAssertFalse(erfolg)
+        XCTAssertEqual(app.basis?.beleg, "zwei")
+        let letzte = try XCTUnwrap(leitung.nachrichten.last)
+        let neu = try JSONDecoder().decode(Koerper<BasisSitzung>.self, from: Data(letzte.koerper.utf8))
+        XCTAssertEqual(neu.art, .basisLesen)
+        let wiederholung = await app.basisLaden(plan)
+        XCTAssertFalse(wiederholung)
+        XCTAssertEqual(leitung.nachrichten.count, 6)
+    }
+
+    @MainActor
+    func testAnmeldungBeiSperre() async {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        leitung.antworten = [#"{"ok":false,"grund":"geraet_gesperrt"}"#]
+        await app.anmelden()
+        XCTAssertNil(app.basis)
+        XCTAssertFalse(app.basisMeldung.isEmpty)
+        XCTAssertEqual(leitung.nachrichten.count, 1)
+    }
+
     @MainActor
     func testAusfallUndWiederverbindung() async {
         let leitung = TestLeitung()
@@ -77,6 +212,7 @@ final class AblaufTests: XCTestCase {
         let leitung = TestLeitung()
         let app = Nova(simuliertMit: leitung)
         leitung.antworten = [#"{"ok":true,"grund":"ok","daten":{"beitrag":{"nr":1,"wer":"nutzer","text":"Probe","zeit":1},"antwort":{"nr":2,"wer":"nova","text":"OK","zeit":2},"ausgefuehrt":false}}"#]
+        app.chatEntwurf = "Probe"
         XCTAssertFalse(app.senden("   ", gesprochen: false))
         XCTAssertTrue(app.senden("Probe", gesprochen: false))
         XCTAssertFalse(app.senden("Probe", gesprochen: false))
@@ -86,8 +222,49 @@ final class AblaufTests: XCTestCase {
         }
         XCTAssertNil(app.unterwegs)
         XCTAssertNil(app.meldung)
+        XCTAssertEqual(app.chatEntwurf, "")
         XCTAssertEqual(app.gespraech.beitraege.map(\.nr), [1, 2])
         XCTAssertEqual(leitung.nachrichten.count, 1)
+    }
+
+    @MainActor
+    func testEntwurfOhneNetzUndBeiSperre() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        let lang = String(repeating: "Wort ", count: 2399) + "Ende!"
+        app.chatEntwurf = lang
+        app.gedankenText = "Eigener Entwurf"
+        app.sperren()
+        XCTAssertEqual(app.chatEntwurf, lang)
+        XCTAssertEqual(app.gedankenText, "Eigener Entwurf")
+        XCTAssertFalse(app.senden(lang + "!", gesprochen: true))
+        XCTAssertTrue(leitung.nachrichten.isEmpty)
+        XCTAssertTrue(app.senden(lang, gesprochen: true))
+        for _ in 0..<100 {
+            if app.unterwegs == nil { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertNil(app.unterwegs)
+        XCTAssertNotNil(app.meldung)
+        XCTAssertEqual(app.chatEntwurf, lang)
+        XCTAssertEqual(app.gedankenText, "Eigener Entwurf")
+    }
+
+    @MainActor
+    func testNeueEingabeBleibtStehen() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        leitung.antworten = [#"{"ok":true,"grund":"ok","daten":{"beitrag":{"nr":1,"wer":"nutzer","text":"Probe","zeit":1},"antwort":{"nr":2,"wer":"nova","text":"OK","zeit":2},"ausgefuehrt":false}}"#]
+        app.chatEntwurf = "Probe"
+        XCTAssertTrue(app.senden("Probe", gesprochen: true))
+        app.chatEntwurf = "Schon weitergeschrieben"
+        for _ in 0..<100 {
+            if app.unterwegs == nil { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertNil(app.unterwegs)
+        XCTAssertNil(app.meldung)
+        XCTAssertEqual(app.chatEntwurf, "Schon weitergeschrieben")
     }
 
     @MainActor

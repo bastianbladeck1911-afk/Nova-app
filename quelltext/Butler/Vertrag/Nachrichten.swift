@@ -6,8 +6,8 @@ import Foundation
 
 enum Vertrag {
     static let version = 2
-    static let hoechstlaenge = 16_000
-    static let textHoechstens = 2_000
+    static let hoechstlaenge = 60_000
+    static let textHoechstens = 12_000
 }
 
 enum NachrichtArt: String, Codable {
@@ -28,6 +28,13 @@ enum NachrichtArt: String, Codable {
     case browserEingabe = "browser_eingabe"
     case browserAnmelden = "browser_anmelden"
     case browserEnde = "browser_ende"
+    case basisVorlesen = "basis_vorlesen"
+    case basisSortieren = "basis_sortieren"
+    case basisAnfrage = "basis_anfrage"
+    case basisStart = "basis_start"
+    case basisLesen = "basis_lesen"
+    case basisEnde = "basis_ende"
+    case basisAendern = "basis_aendern"
     case kontenHolen = "konten_holen"
     case kontenPruefen = "konten_pruefen"
     case fragenHolen = "fragen_holen"
@@ -92,6 +99,38 @@ enum Stufe: String, Codable {
 // MARK: Inhalte der Nachrichten. Die Feldnamen sind die des Vertrags.
 
 struct Leer: Codable {}
+
+struct BasisAnfang: Codable { let anfang: String }
+struct BasisSitzung: Codable { let sitzung: String }
+struct VorleseWunsch: Codable { let sitzung, text: String }
+
+struct SprachAntwort: Codable {
+    let status: String
+    let ton: Data
+
+    var spielbar: Bool {
+        status == "ok" && ton.count > 44 && ton.count <= 9_830_444 &&
+        ton.starts(with: "RIFF".utf8) && ton.dropFirst(8).starts(with: "WAVE".utf8)
+    }
+
+    var hinweis: String {
+        switch status {
+        case "reserve": return "Cedar pausiert zum Schutz deines Guthabens. Ich lese mit der iPhone-Stimme weiter."
+        case "tag": return "Cedar hat die Tagesgrenze erreicht. Zum Schutz deines Guthabens liest die iPhone-Stimme weiter."
+        case "kurz": return "Kurze Pause für Cedar. Die iPhone-Stimme übernimmt."
+        case "fehlt": return "Cedar ist noch nicht verbunden. Bis dahin liest die iPhone-Stimme vor."
+        case "privat": return "Diesen Text liest die iPhone-Stimme direkt auf deinem Gerät vor."
+        default: return "Cedar ist gerade nicht verfügbar. Die iPhone-Stimme übernimmt."
+        }
+    }
+}
+
+struct SortierWunsch: Codable { let sitzung, text, bisher: String }
+struct BasisWunsch: Codable {
+    let sitzung, beleg, aktion, wahl, titel: String
+    var paket: String? = nil
+}
+
 
 struct GeraetAnmelden: Codable {
     let code: String

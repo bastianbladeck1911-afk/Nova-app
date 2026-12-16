@@ -19,6 +19,16 @@ final class Nova: ObservableObject {
     @Published private(set) var gespraech = Gespraech()
     /// Der eigene Text, solange Nova noch nachdenkt. Danach steht er im Gespräch.
     @Published private(set) var unterwegs: String?
+
+    // Nur im Arbeitsspeicher. Ein Seitenwechsel oder die Face-ID-Sperre
+    // verdeckt Entwürfe. Eine neue Kopplung darf sie nie übernehmen.
+    @Published var chatEntwurf = ""
+    @Published var gedankenText = ""
+
+    private func entwuerfeVerwerfen() {
+        chatEntwurf = ""
+        gedankenText = ""
+    }
     @Published private(set) var vorschlag: Vorschlag?
     @Published private(set) var auftragskarte: AuftragKarte?
     @Published private(set) var raeume: [Raum]?
@@ -60,6 +70,160 @@ final class Nova: ObservableObject {
 
     var gekoppelt: Bool { kopplung?.bestaetigt == true }
 
+    // MARK: Persönlicher Bereich. Ein Wechsel in den Hintergrund beendet die Sitzung.
+    @Published private(set) var basis: MeineBasis?
+    @Published private(set) var basisLaedt = false
+    @Published private(set) var basisMeldung = ""
+    @Published private(set) var laeuftAb = false
+    private var anmeldung = 0
+
+    // Kein Verlauf, keine Kontakte und kein Kalender. Nur die aktive Karte.
+    func vorlesen(_ text: String) async -> SprachAntwort {
+        let ersatz = SprachAntwort(status: "lokal", ton: Data())
+        guard let stand = basis, stand.eingeschraenkt != true,
+              !text.isEmpty, text.unicodeScalars.count <= 2000, !Task.isCancelled else { return ersatz }
+        let start = anmeldung
+        do {
+            let eingabe = VorleseWunsch(sitzung: stand.sitzung, text: text)
+            let antwort: SprachAntwort = try await frage(.basisVorlesen, eingabe)
+            guard !Task.isCancelled, start == anmeldung, stand.sitzung == basis?.sitzung else { return ersatz }
+            return antwort
+        } catch { return ersatz }
+    }
+
+    func ordnen(text: String, bisher: String) async -> Gedankenantwort? {
+        guard let stand = basis, stand.eingeschraenkt != true else { return nil }
+        let start = anmeldung
+        do {
+            let eingabe = SortierWunsch(sitzung: stand.sitzung, text: text, bisher: bisher)
+            let antwort: Gedankenantwort = try await frage(.basisSortieren, eingabe)
+            guard !Task.isCancelled, start == anmeldung, stand.sitzung == basis?.sitzung else { return nil }
+            return antwort
+        } catch {
+            return nil
+        }
+    }
+
+    func anmelden() async {
+        guard gekoppelt, !basisLaedt, basis == nil else { return }
+        let start = anmeldung
+        basisLaedt = true
+        basisMeldung = ""
+        defer { if start == anmeldung { basisLaedt = false } }
+        do {
+            let fragezeichen: BasisAnfang = try await frage(.basisAnfrage, Leer())
+            guard start == anmeldung else { return }
+            let neu: MeineBasis = try await frage(.basisStart, fragezeichen, mit: .freigabe,
+                                                 anzeige: "Bei Nova anmelden")
+            guard start == anmeldung, gekoppelt, neu.kosten == 0 else { return }
+            basis = neu
+            await auffrischen()
+        } catch {
+            if start == anmeldung {
+                switch error {
+                case NovaFehler.abgelehnt(.geraetGesperrt), NovaFehler.abgelehnt(.unbekanntesGeraet):
+                    basisMeldung = "Dieses Gerät hat keinen Zugang mehr."
+                case NovaFehler.nichtErreichbar:
+                    basisMeldung = "Der Nova-Server ist gerade nicht erreichbar."
+                case NovaFehler.abgelehnt(.formFalsch):
+                    basisMeldung = "Der Nova-Server braucht die passende Version."
+                default:
+                    basisMeldung = "Anmeldung nicht bestätigt. Bitte versuche es erneut."
+                }
+            }
+        }
+    }
+
+    func sperren(_ hinweis: String = "") {
+        let alt = basis?.sitzung
+        anmeldung += 1
+        laeuftAb = false
+        basis = nil
+        basisLaedt = false
+        basisMeldung = hinweis
+        unterwegs = nil
+        hausHinweis = nil
+        kalenderBis = .distantPast
+        gespraech.leeren()
+        auftragskarte = nil
+        vorschlag = nil
+        raeume = nil
+        projekte = nil
+        gesamtstand = nil
+        fragen = []
+        meldung = nil
+        if let alt {
+            Task {
+                let _: Leer? = try? await frage(.basisEnde, BasisSitzung(sitzung: alt))
+            }
+        }
+    }
+
+    func pruefeLaufzeit() async {
+        guard basis != nil else { return }
+        let beginn = anmeldung
+        do {
+            try await Task.sleep(nanoseconds: 830_000_000_000)
+            guard anmeldung == beginn else { return }
+            laeuftAb = true
+            try await Task.sleep(nanoseconds: 60_000_000_000)
+        } catch { return }
+        if anmeldung == beginn { sperren("Deine Sitzung ist abgelaufen.") }
+    }
+
+    @discardableResult
+    func basisLaden(_ plan: BasisPlan? = nil) async -> Bool {
+        guard let alt = basis, !basisLaedt else { return false }
+        let start = anmeldung
+        basisLaedt = true
+        basisMeldung = ""
+        defer { if start == anmeldung { basisLaedt = false } }
+        do {
+            let neu: MeineBasis
+            if let plan {
+                guard plan.wunsch.beleg == alt.beleg, plan.wunsch.sitzung == alt.sitzung else {
+                    basisMeldung = "Der Stand hat sich geändert. Bitte erneut auswählen."
+                    return false
+                }
+                neu = try await frage(.basisAendern, plan.wunsch, mit: .freigabe,
+                                      anzeige: "Die angezeigte Änderung in Nova bestätigen")
+            } else {
+                neu = try await frage(.basisLesen, BasisSitzung(sitzung: alt.sitzung))
+            }
+            guard start == anmeldung, gekoppelt, neu.sitzung == alt.sitzung, neu.kosten == 0 else { return false }
+            basis = neu
+            basisMeldung = neu.hinweis
+            return true
+        } catch {
+            guard start == anmeldung else { return false }
+            switch error {
+            case NovaFehler.abgelehnt(.abgelaufen):
+                // Ein abgelaufener Beleg darf nur neu gelesen, nie still wiederholt werden.
+                if plan != nil {
+                    do {
+                        let frisch: MeineBasis = try await frage(.basisLesen, BasisSitzung(sitzung: alt.sitzung))
+                        guard start == anmeldung, frisch.sitzung == alt.sitzung, frisch.kosten == 0 else { return false }
+                        basis = frisch
+                        basisMeldung = "Der Stand war veraltet. Bitte prüfe ihn und wähle erneut."
+                        return false
+                    } catch {
+                        guard start == anmeldung else { return false }
+                    }
+                }
+                sperren("Bitte melde dich erneut an.")
+            case NovaFehler.abgelehnt(.geraetGesperrt), NovaFehler.abgelehnt(.unbekanntesGeraet):
+                sperren("Dieses Gerät hat keinen Zugang mehr.")
+            case NovaFehler.abgelehnt(.nichtErlaubt):
+                basisMeldung = "Nichts übernommen. Prüfe doppelte Titel oder lange Zahlen und aktualisiere die Karte."
+            case is SchluesselFehler:
+                basisMeldung = "Nicht bestätigt. Du kannst es erneut versuchen."
+            default:
+                basisMeldung = "Keine Bestätigung erhalten. Bitte aktualisieren und den Stand prüfen."
+            }
+            return false
+        }
+    }
+
     // MARK: Senden
 
     private var nummerBesetzt = false
@@ -81,7 +245,9 @@ final class Nova: ObservableObject {
                                                            anzeige: String) async throws -> Daten {
         // Nummer ziehen und unterschreiben geschehen unter einer Sperre. Sonst zieht eine andere Nachricht eine höhere
         // Nummer und kommt zuerst an, während die Face-ID-Abfrage noch läuft; der Dienst lehnt die ältere Nummer ab (037).
-        while nummerBesetzt { try? await Task.sleep(nanoseconds: 40_000_000) }
+        let anfang = anmeldung
+        while nummerBesetzt { try await Task.sleep(nanoseconds: 40_000_000) }
+        guard anfang == anmeldung else { throw CancellationError() }
         nummerBesetzt = true
         var freigegeben = false
         func freigeben() { if !freigegeben { freigegeben = true; nummerBesetzt = false } }
@@ -109,20 +275,28 @@ final class Nova: ObservableObject {
         let unterschrift = try await signieren()
         #endif
         freigeben()
+        guard anfang == anmeldung else { throw CancellationError() }
 
         let roh: Data
         do {
             roh = try await verbindung.sende(Nachricht(koerper: text, unterschrift: unterschrift), an: gemerkt.adresse,
                                              fingerabdruck: gemerkt.fingerabdruck)
         } catch {
+            guard anfang == anmeldung else { throw CancellationError() }
             letzterNetzfehler = (error as NSError).code                  // nur die Nummer, nie Adresse oder Inhalt
             if gemerkt.bestaetigt, kopplung != nil { stand = .nichtErreichbar }
             throw NovaFehler.nichtErreichbar
         }
+        guard anfang == anmeldung else { throw CancellationError() }
         let kopf = try JSONDecoder().decode(AntwortKopf.self, from: roh)
         guard kopf.ok else {
             if kopf.grund == .unbekanntesGeraet || kopf.grund == .geraetGesperrt {
+                entwuerfeVerwerfen()
                 stand = .abgelehnt(kopf.grund)
+                if basis != nil { sperren("Dieses Gerät hat keinen Zugang mehr.") }
+            }
+            if kopf.grund == .abgelaufen && basis != nil && art != .basisAendern && art != .basisEnde {
+                sperren("Deine Sitzung ist abgelaufen.")
             }
             throw NovaFehler.abgelehnt(kopf.grund)
         }
@@ -134,6 +308,7 @@ final class Nova: ObservableObject {
 
     /// Macht aus einem Fehler den Satz für die Oberfläche.
     private func melden(_ fehler: Error) {
+        if fehler is CancellationError { return }
         switch fehler {
         case NovaFehler.abgelehnt(let grund): meldung = grund.satz
         case NovaFehler.nichtErreichbar:
@@ -195,7 +370,6 @@ final class Nova: ObservableObject {
             if let gemerkt = kopplung { Merker.schreiben(gemerkt) }
             stand = .verbunden
             meldung = nil
-            await auffrischen()
             return true
         case .nochmal:
             meldung = "Das Wort stimmt nicht. Tippe genau das Fertig-Wort ein, das der Mini-PC zeigt."
@@ -215,6 +389,7 @@ final class Nova: ObservableObject {
     }
 
     private func koppelnVerwerfen() {
+        entwuerfeVerwerfen()
         versuch = nil
         kopplung = nil
         Merker.entfernen()
@@ -244,6 +419,10 @@ final class Nova: ObservableObject {
     /// Trennt die App von Nova: Schlüssel und Kopplung verschwinden vom iPhone. Am Mini-PC bleibt das Gerät in der
     /// Liste, kann aber nichts mehr unterschreiben.
     func entkoppeln() {
+        Privatwahl().speichern()
+        UserDefaults.standard.set(false, forKey: abgleichMerker)
+        entwuerfeVerwerfen()
+        sperren()
         Schluesselbund.entfernen(.geraet)
         Schluesselbund.entfernen(.freigabe)
         Merker.entfernen()
@@ -289,10 +468,11 @@ final class Nova: ObservableObject {
 
     private var kalenderBis = Date.distantPast
 
-    /// Schickt einen Text an Nova und wartet auf die Antwort. Antwort: Wurde er angenommen (dann leert sich die Zeile)?
+    /// Schickt einen Text an Nova und wartet auf die Antwort. Rückgabe bedeutet nur, dass das Senden begonnen hat.
     func senden(_ roh: String, gesprochen: Bool) -> Bool {
         let text = Gespraech.bereinigt(roh)
-        guard gekoppelt, unterwegs == nil, !text.isEmpty else { return false }
+        guard gekoppelt, unterwegs == nil, !text.isEmpty, Gespraech.passt(text) else { return false }
+        let start = anmeldung
         unterwegs = text
         vorschlag = nil
         auftragskarte = nil
@@ -304,14 +484,17 @@ final class Nova: ObservableObject {
                 if mit { kalenderBis = Date().addingTimeInterval(120) }
                 if !mit && text.lowercased().hasPrefix("und ") { mit = Date() < kalenderBis }
                 let daten = mit ? await KalenderText.holen() : nil
+                guard start == anmeldung else { return }
                 let antwort: ChatAntwort = try await frage(.chatSenden, ChatSenden(text: text, eingabe: gesprochen ? "sprache" : "text", daten: daten))
+                guard start == anmeldung else { return }
+                if chatEntwurf == roh { chatEntwurf = "" }
                 gespraech.aufnehmen([antwort.beitrag, antwort.antwort])
                 vorschlag = antwort.vorschlag
                 auftragskarte = antwort.auftrag
             } catch {
                 melden(error)
             }
-            unterwegs = nil
+            if start == anmeldung { unterwegs = nil }
         }
         return true
     }
@@ -347,15 +530,48 @@ final class Nova: ObservableObject {
 
     /// Sagt dem Dienst, wohin Mitteilungen gehen. Klappt es nicht, wird es beim nächsten Start wieder versucht.
     func pushAnmelden(_ kennung: String) async {
-        guard gekoppelt else { return }
+        guard gekoppelt, basis != nil else { return }
         let thema = Bundle.main.bundleIdentifier ?? ""
         let _: Leer? = try? await frage(.pushAnmelden, PushAnmelden(kennung: kennung, thema: thema))
     }
 
     /// Schickt die nächsten Termine und Erinnerungen für den Startbildschirm (033). Ein Fehlschlag bleibt still.
+    @Published private(set) var abgleich = ""
+    private var sendetTag = false
+    private var erneutSenden = false
+    private let abgleichMerker = "Nova.Tagesblick.aufServer"
+
     func tagesblickSenden() async {
-        guard gekoppelt, let daten = await KalenderText.tagesblick() else { return }
-        let _: TagesblickAblage? = try? await frage(.tagesblickSenden, TagesblickSenden(daten: daten))
+        if sendetTag { erneutSenden = true; return }
+        sendetTag = true
+        defer { sendetTag = false }
+        repeat {
+            erneutSenden = false
+            let start = anmeldung
+            let wahl = Privatwahl.aktuell
+            let merker = UserDefaults.standard
+            guard gekoppelt, basis != nil else { return }
+            if !wahl.anServer && !merker.bool(forKey: abgleichMerker) {
+                abgleich = ""
+                return
+            }
+            abgleich = "Ich gleiche ab …"
+            let daten = await KalenderText.tagesblick()
+            guard start == anmeldung, basis != nil else { return }
+            guard wahl == Privatwahl.aktuell else { erneutSenden = true; continue }
+            guard let daten else { abgleich = "Abgleich wartet auf einen neuen Versuch."; return }
+            if wahl.anServer { merker.set(true, forKey: abgleichMerker) }
+            let ergebnis: TagesblickAblage? = try? await frage(.tagesblickSenden, TagesblickSenden(daten: daten))
+            guard start == anmeldung else { return }
+            if ergebnis?.gespeichert == true {
+                merker.set(wahl.anServer, forKey: abgleichMerker)
+                abgleich = wahl.anServer
+                    ? "Abgeglichen um " + Date.now.formatted(date: .omitted, time: .shortened)
+                    : "Die Übersicht auf dem Server ist leer."
+            } else {
+                abgleich = "Abgleich ausstehend. Ich versuche es erneut."
+            }
+        } while erneutSenden && !Task.isCancelled
     }
 
     // MARK: Fernbedienung des Butler-Browsers (037)

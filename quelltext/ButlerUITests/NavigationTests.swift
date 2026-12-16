@@ -7,7 +7,6 @@ final class NavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
         app.launch()
-        defer { app.terminate() }
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 45))
 
         // Die Beschriftungen sind für Menschen. Stabile Bedienelemente unabhängig
@@ -42,5 +41,8 @@ final class NavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Bild scannen"].waitForExistence(timeout: 30))
         // Keine Kamera öffnen und keine Erlaubnis anfordern.
         XCTAssertFalse(app.alerts.firstMatch.exists)
+        // Den laufenden Simulator räumt der Testrechner auf. Ein zusätzliches
+        // terminate() kann beim Abbau der Bedienungssitzung ins Zeitlimit laufen.
+        XCTAssertEqual(app.state, .runningForeground)
     }
 }

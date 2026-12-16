@@ -2,10 +2,14 @@
 // Hier leben die vier gemeinsamen Helfer: Erlaubnisse, Zuhörer, Gerätedaten und die Verbindung zu Nova.
 // Gemerkt wird die Wahl „Aussehen“ und (im Schlüsselbund des iPhones) die Kopplung.
 import SwiftUI
+import EventKit
+import Combine
 
 struct WurzelAnsicht: View {
     @StateObject private var erlaubnisse = Erlaubnisse()
     @StateObject private var zuhoerer = Zuhoerer()
+    @StateObject private var sprecher = Sprecher()
+    @AppStorage("NovaStimme") private var stimmwahl = "mann"
     @StateObject private var daten = Geraetedaten()
     @StateObject private var nova = Nova()
     @ObservedObject private var mitteilungen = Mitteilungen.gemeinsam
@@ -16,26 +20,75 @@ struct WurzelAnsicht: View {
 
     var body: some View {
         ZStack {
-            NavigationStack(path: $weg) {
-                GespraechAnsicht(menueOeffnen: { menueOffen = true })
-                    .navigationDestination(for: Bereich.self) { bereich in
-                        seite(bereich)
-                    }
-                    .navigationDestination(for: ErlaubnisArt.self) { art in
-                        ErlaubnisAnsicht(art: art)
-                    }
-                    .navigationDestination(for: Ziel.self) { _ in
-                        KoppelAnsicht()
-                    }
+            if nova.gekoppelt && nova.basis == nil {
+                AnmeldenAnsicht()
+            } else {
+                NavigationStack(path: $weg) {
+                    GespraechAnsicht(menueOeffnen: { menueOffen = true })
+                        .navigationDestination(for: Bereich.self) { bereich in
+                            seite(bereich)
+                        }
+                        .navigationDestination(for: ErlaubnisArt.self) { art in
+                            ErlaubnisAnsicht(art: art)
+                        }
+                        .navigationDestination(for: Ziel.self) { _ in
+                            KoppelAnsicht()
+                        }
+                        .navigationDestination(for: GedankenZiel.self) { _ in
+                            GedankenAnsicht()
+                        }
+                        .navigationDestination(for: MeineSeite.self) { seite in
+                            FundamentAnsicht(seite: seite)
+                        }
+                }
+                Seitenmenue(offen: $menueOffen) { bereich in
+                    menueOffen = false
+                    weg.append(bereich)
+                }
             }
-            Seitenmenue(offen: $menueOffen) { bereich in
+            if phase != .active { TiefblauGrund() }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if nova.laeuftAb && phase == .active {
+                Text("Du wirst in weniger als einer Minute abgemeldet.")
+                    .font(.footnote).padding(10)
+            }
+        }
+        .task(id: nova.basis != nil) { await nova.pruefeLaufzeit() }
+        .onChange(of: nova.basis != nil) { _, offen in
+            if !offen {
+                sprecher.stopp()
+                zuhoerer.abbrechen()
+                weg = NavigationPath()
                 menueOffen = false
-                weg.append(bereich)
+            } else {
+                Task {
+                    if let kennung = mitteilungen.kennung { await nova.pushAnmelden(kennung) }
+                    if nova.basis != nil { await nova.tagesblickSenden() }
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .novaPrivatwahl)) { _ in
+            if phase == .active { Task { await nova.tagesblickSenden() } }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)
+            .debounce(for: .seconds(2), scheduler: RunLoop.main)) { _ in
+            if phase == .active && nova.basis != nil {
+                Task { await nova.tagesblickSenden() }
+            }
+        }
+        .task(id: phase == .active && nova.basis != nil) {
+            guard phase == .active && nova.basis != nil else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(600)) } catch { return }
+                await nova.tagesblickSenden()
             }
         }
         .modifier(NovaTinte())
         .environmentObject(erlaubnisse)
         .environmentObject(zuhoerer)
+        .environmentObject(sprecher)
+        .onChange(of: stimmwahl, initial: true) { _, neu in sprecher.wahl = neu }
         .environmentObject(daten)
         .environmentObject(nova)
         .task {
@@ -49,11 +102,18 @@ struct WurzelAnsicht: View {
         .onChange(of: phase) { _, neu in
             if neu == .active {
                 erlaubnisse.auffrischen()      // der Nutzer kann in den iPhone-Einstellungen etwas geändert haben
+                guard !nova.gekoppelt || nova.basis != nil else { return }
                 Task {
                     await nova.auffrischen()   // Verlauf und offene Fragen frisch vom Mini-PC
                     await nova.tagesblickSenden()
                 }
             } else {
+                if neu == .background && nova.gekoppelt {
+                    nova.sperren()
+                    weg = NavigationPath()
+                    menueOffen = false
+                }
+                sprecher.stopp()
                 zuhoerer.abbrechen()           // im Hintergrund wird nie zugehört
             }
         }
