@@ -48,6 +48,8 @@ struct FundamentAnsicht: View {
     let seite: MeineSeite
     @EnvironmentObject private var nova: Nova
     @Environment(\.colorScheme) private var schema
+    @EnvironmentObject private var mappe: Tagesmappe
+    @State private var uebernahme: Tagesaufgabe?
     @State private var titel = ""
     @State private var plan: BasisPlan?
     @State private var archiv = false
@@ -69,7 +71,7 @@ struct FundamentAnsicht: View {
                         Task { await nova.basisLaden() }
                     } label: { Label("Aktualisieren", systemImage: "arrow.clockwise") }
                 } footer: {
-                    Text("Testbereich · 0 € zusätzlich. Es werden keine echten Konten oder KI-Dienste aufgerufen.")
+                    Text("Ein Testkonto enthält nur Beispiele. Meine Post und die iCloud-Auswahl haben jeweils eigene Freigaben.")
                 }.listRowBackground(farbe.flaeche)
             } else {
                 Text("Bitte zuerst anmelden.")
@@ -114,6 +116,10 @@ struct FundamentAnsicht: View {
     }
 
     @ViewBuilder private func konten(_ s: MeineBasis) -> some View {
+        Section {
+            NavigationLink { PostAnsicht() } label: { Label("Meine Post", systemImage: "envelope") }
+            NavigationLink { PrivatwahlAnsicht() } label: { Label("Meine iCloud-Auswahl", systemImage: "calendar") }
+        }.listRowBackground(farbe.flaeche)
         ForEach(s.konten) { k in
             Section {
                 LabeledContent(k.titel, value: k.stand)
@@ -166,12 +172,19 @@ struct FundamentAnsicht: View {
     }
 
     @ViewBuilder private func aufgaben(_ s: MeineBasis) -> some View {
+        Section {
+            NavigationLink { TagesplanAnsicht() } label: {
+                Label("Mein Tag", systemImage: "list.bullet.clipboard")
+            }
+            Text("Aufgaben hinzufügen, ändern, verschieben, pausieren und wiederholen.").font(.footnote)
+        }.listRowBackground(farbe.flaeche)
+        .sheet(item: $uebernahme) { wahl in Tageseditor(aufgabe: wahl) }
         let kurz = titel.trimmingCharacters(in: .whitespacesAndNewlines)
         Section {
-            TextField("Was soll ich mir merken?", text: $titel, prompt: nil, axis: .vertical)
+            TextField("Auf dem Nova-Server merken", text: $titel, prompt: nil, axis: .vertical)
             Button {
                 plan = BasisPlan(s, "„\(kurz)“ als Aufgabe speichern?", "merken", titel: kurz)
-            } label: { Label("Aufgabe hinzufügen", systemImage: "plus.circle") }
+            } label: { Label("Auf dem Server hinzufügen", systemImage: "plus.circle") }
                 .disabled(kurz.isEmpty || kurz.unicodeScalars.count > 100)
             Button(archiv ? "Zu meinen Aufgaben" : "Archiv öffnen") { archiv.toggle() }
         } footer: {
@@ -193,6 +206,13 @@ struct FundamentAnsicht: View {
                     Button("Zurückholen") { plan = BasisPlan(s, "„\(a.titel)“ zurückholen?", "zurueck", a.platz) }
                 } else {
                     if a.offen {
+                        if !mappe.plan.punkte.contains(where: { $0.quelle == a.platz }) {
+                            Button("Kopie in Mein Tag planen") {
+                                uebernahme = Tagesaufgabe(titel: a.titel, naechster: a.gedanke?.schritt ?? "", quelle: a.platz)
+                            }
+                        } else {
+                            NavigationLink("Kopie in Mein Tag öffnen") { TagesplanAnsicht() }
+                        }
                         Button("Als erledigt markieren") {
                             plan = BasisPlan(s, "„\(a.titel)“ als erledigt markieren?", "erledigt", a.platz)
                         }
@@ -215,7 +235,7 @@ struct FundamentAnsicht: View {
 
     @ViewBuilder private func schutz(_ s: MeineBasis) -> some View {
         Section {
-            LabeledContent("Zusatzkosten", value: "0 €")
+            LabeledContent("Erlaubte Zusatzkosten", value: "0 €")
             LabeledContent("Ruhezeit", value: s.ruhe == "lang" ? "21 bis 9 Uhr" : "22 bis 8 Uhr")
             Button(s.ruhe == "lang" ? "22 bis 8 Uhr wählen" : "21 bis 9 Uhr wählen") {
                 let lang = s.ruhe != "lang"

@@ -1,5 +1,5 @@
 // Hintergrundaufgaben (Auftrag 045), Stufe 1: nur Anzeige. Welche Prüfungen im Hintergrund laufen, wann zuletzt, mit welchem Ergebnis.
-// Kein Schalter, kein Schreibweg: Prüfungen hinzufügen und abschalten folgt später mit Ja und Face ID.
+// Lokale Aufgaben und ausdrücklich bestätigte Änderungen auf dem freigeschalteten Server.
 import SwiftUI
 
 struct HintergrundAnsicht: View {
@@ -11,6 +11,16 @@ struct HintergrundAnsicht: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                if nova.basis != nil {
+                    Betriebsanzeige()
+                    AblaufAuswahl()
+                    Divider()
+                    Text("Auf dem Nova-Server").font(.headline)
+                    Text(nova.basis?.zeitwahl == nil
+                         ? "Schalter für den Server brauchen noch die neue Serverversion."
+                         : "Eine Änderung braucht Face ID. Geschützte Dienste laufen weiter. Der angezeigte Zustand kann einige Minuten nachlaufen.").font(.footnote)
+                    if !nova.basisMeldung.isEmpty { Text(nova.basisMeldung).font(.footnote) }
+                }
                 if !nova.gekoppelt {
                     VerbindenHinweis(satz: "Hier siehst du, was Nova im Hintergrund prüft. Dafür muss die App einmal mit Nova zu Hause verbunden werden.")
                 } else if let hintergrund = nova.gesamtstand?.hintergrund {
@@ -24,6 +34,7 @@ struct HintergrundAnsicht: View {
                     }
                     ForEach(hintergrund.liste) { eintrag in
                         karte(eintrag)
+                        ServerAblauf(eintrag: eintrag)
                     }
                 } else if nova.gesamtstand != nil || nova.projekte != nil {
                     Text(verbatim: "Zurzeit gibt es keine Angaben zu den Hintergrundaufgaben. Deshalb zeigt Nova hier nichts.")

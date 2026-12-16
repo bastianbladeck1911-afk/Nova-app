@@ -5,6 +5,7 @@ import Combine
 struct MorgenKarte: View {
     @EnvironmentObject private var sprecher: Sprecher
     @EnvironmentObject private var nova: Nova
+    @EnvironmentObject private var mappe: Tagesmappe
     @EnvironmentObject private var zuhoerer: Zuhoerer
     @Environment(\.scenePhase) private var phase
     @State private var erneuern = 0
@@ -30,6 +31,9 @@ struct MorgenKarte: View {
                         }.frame(minHeight: 40).contentShape(Rectangle())
                     }
                     if !zugeklappt {
+                        NavigationLink { TagesplanAnsicht() } label: {
+                            Label("Mein Tag", systemImage: "checklist").font(.subheadline.weight(.medium))
+                        }
                         if let text {
                             Text(text).font(.body).fixedSize(horizontal: false, vertical: true)
                             HStack {
@@ -68,6 +72,7 @@ struct MorgenKarte: View {
             .debounce(for: .seconds(2), scheduler: RunLoop.main)) { _ in
                 erneuern += 1
         }
+        .onChange(of: mappe.plan) { _, _ in erneuern += 1 }
         .onChange(of: phase) { _, neu in
             if neu != .active { text = nil; cedarFrage = false }
         }
@@ -98,6 +103,10 @@ struct MorgenKarte: View {
         }
         if listen { aufgaben = await Leser.aufgaben() }
         guard !Task.isCancelled, w == Privatwahl.aktuell, phase == .active, nova.basis != nil else { return }
+        let lokal = mappe.plan.offen.filter { $0.faellig != nil }.map {
+            Aufgabe(id: $0.id.uuidString, titel: $0.titel, faellig: $0.faellig)
+        }
+        if !lokal.isEmpty { aufgaben = (aufgaben ?? []) + lokal }
         text = Morgenblick.text(jetzt: jetzt, termine: ereignisse, erinnerungen: aufgaben)
         einrichten = text == nil
     }

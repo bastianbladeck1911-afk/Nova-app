@@ -12,6 +12,7 @@ struct HausAnsicht: View {
     @State private var beschaeftigt: Set<String> = []
     @State private var dimmen: Kachel?
     @State private var getippt = 0
+    @AppStorage(AppAblauf.haus.schluessel) private var automatisch = true
     @Environment(\.scenePhase) private var phase
 
     private var farbe: Tiefblau { .fuer(schema) }
@@ -22,11 +23,24 @@ struct HausAnsicht: View {
             VStack(alignment: .leading, spacing: 28) {
                 if !nova.gekoppelt {
                     VerbindenHinweis(satz: "Hier schaltest du Licht und mehr, nach Räumen sortiert. Dafür muss die App einmal mit Nova zu Hause verbunden werden.")
+                } else if nova.basis?.hausFest != true {
+                    satz("Die sichere Liste für dein Zuhause ist noch nicht eingerichtet. Bis dahin fragt Nova hier keine Geräte ab und schaltet nichts.")
                 } else if let raeume = nova.raeume {
+                    ForEach(Array(nova.messungen.enumerated()), id: \.offset) { _, messung in
+                        HStack {
+                            Image(systemName: messung.art == "wetter" ? "cloud.sun" : "thermometer.medium")
+                            VStack(alignment: .leading) {
+                                Text(verbatim: messung.name).font(.headline)
+                                Text(verbatim: messung.raum).font(.footnote)
+                            }
+                            Spacer()
+                            Text(verbatim: messung.wert).font(.headline)
+                        }.padding().glas()
+                    }
                     if let hinweis = nova.hausHinweis {
                         satz(hinweis)
                     }
-                    if raeume.isEmpty {
+                    if raeume.isEmpty && nova.messungen.isEmpty {
                         satz("Nova hat in deinem Zuhause noch nichts gefunden, das sie zeigen darf.")
                     }
                     ForEach(raeume) { raum in
@@ -52,10 +66,10 @@ struct HausAnsicht: View {
         .navigationTitle("Haussteuerung")
         .toolbarBackground(.hidden, for: .navigationBar)
         .task(id: phase) {
-            guard phase == .active else { return }
+            guard phase == .active, nova.basis?.hausFest == true else { return }
             await nova.hausLaden()
-            while !Task.isCancelled {                             // nur solange diese Seite offen ist
-                try? await Task.sleep(nanoseconds: 4_000_000_000)
+            while automatisch && !Task.isCancelled {                             // nur solange diese Seite offen ist
+                try? await Task.sleep(nanoseconds: 45_000_000_000)
                 if Task.isCancelled { break }
                 await nova.hausLaden(leise: true)
             }

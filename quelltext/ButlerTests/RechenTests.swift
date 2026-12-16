@@ -494,7 +494,7 @@ final class HausTests: XCTestCase {
     func testTippSchaltetUm() {
         XCTAssertEqual(HausRegeln.tipp(kachel(.licht)), Schaltwunsch(aktion: .an, wert: 0))
         XCTAssertEqual(HausRegeln.tipp(kachel(.licht, an: true, hell: 40)), Schaltwunsch(aktion: .aus, wert: 0))
-        XCTAssertEqual(HausRegeln.tipp(kachel(.steckdose, an: true)), Schaltwunsch(aktion: .aus, wert: 0))
+        XCTAssertNil(HausRegeln.tipp(kachel(.steckdose, an: true)))
         XCTAssertEqual(HausRegeln.tipp(kachel(.szene)), Schaltwunsch(aktion: .ausloesen, wert: 0))
         XCTAssertNil(HausRegeln.tipp(kachel(.licht, da: false)))
     }
@@ -524,7 +524,7 @@ final class HausTests: XCTestCase {
     func testRaumTeiltSichInSzenenUndGeraete() {
         let raum = Raum(name: "Testraum", geraete: [kachel(.licht, kennung: "a"), kachel(.szene, kennung: "b"), kachel(.steckdose, kennung: "c")])
         XCTAssertEqual(HausRegeln.szenen(raum).map { $0.kennung }, ["b"])
-        XCTAssertEqual(HausRegeln.geraete(raum).map { $0.kennung }, ["a", "c"])
+        XCTAssertEqual(HausRegeln.geraete(raum).map { $0.kennung }, ["a"])
         let neu = HausRegeln.ersetzt([raum], durch: kachel(.licht, an: true, hell: 80, kennung: "a"))
         XCTAssertEqual(neu[0].geraete[0].helligkeit, 80)
         XCTAssertEqual(neu[0].geraete[1], raum.geraete[1])

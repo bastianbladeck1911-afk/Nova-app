@@ -24,15 +24,48 @@ final class Nova: ObservableObject {
     // verdeckt Entwürfe. Eine neue Kopplung darf sie nie übernehmen.
     @Published var chatEntwurf = ""
     @Published var gedankenText = ""
+    @Published var gedankenKarte = Entwurf()
+    @Published var davor: Entwurf?
+
+    @Published private(set) var schreibHinweis = ""
+    private var fachGeraet: String?
+    var schrift: Schreibstand { Schreibstand(chat: chatEntwurf, gedanken: gedankenText, karte: gedankenKarte) }
+
+    private func entwuerfeOeffnen() {
+        guard let geraet = kopplung?.geraet, !geraet.isEmpty, fachGeraet == nil else { return }
+        do {
+            if let alt = try Entwurfsfach.lesen(geraet), schrift.leer && !alt.leer {
+                chatEntwurf = alt.chat
+                gedankenText = alt.gedanken
+                gedankenKarte = alt.karte
+                schreibHinweis = "Entwurf zurückgeholt. Prüfe vor dem Senden, ob schon eine Antwort da ist."
+            }
+            fachGeraet = geraet
+        } catch { schreibHinweis = "Ich kann den letzten Entwurf gerade nicht öffnen. Ich überschreibe ihn nicht." }
+    }
+
+    func entwuerfeSichern() {
+        guard let geraet = fachGeraet, geraet == kopplung?.geraet else { return }
+        do {
+            try Entwurfsfach.sichern(schrift, fuer: geraet)
+            if schrift.leer { schreibHinweis = "" }
+        } catch { schreibHinweis = "Dein Entwurf ist gerade nur in der offenen App sicher." }
+    }
 
     private func entwuerfeVerwerfen() {
         chatEntwurf = ""
         gedankenText = ""
+        gedankenKarte = Entwurf()
+        davor = nil
+        entwuerfeSichern()
+        fachGeraet = nil
+        schreibHinweis = ""
     }
     @Published private(set) var vorschlag: Vorschlag?
     @Published private(set) var auftragskarte: AuftragKarte?
     @Published private(set) var raeume: [Raum]?
     @Published private(set) var hausHinweis: String?
+    @Published private(set) var messungen: [HausMessung] = []
     @Published private(set) var fragen: [Frage] = []
     @Published private(set) var projekte: [Projekt]?
     @Published private(set) var gesamtstand: StandGesamt?
@@ -117,6 +150,7 @@ final class Nova: ObservableObject {
                                                  anzeige: "Bei Nova anmelden")
             guard start == anmeldung, gekoppelt, neu.kosten == 0 else { return }
             basis = neu
+            entwuerfeOeffnen()
             await auffrischen()
         } catch {
             if start == anmeldung {
@@ -136,6 +170,7 @@ final class Nova: ObservableObject {
 
     func sperren(_ hinweis: String = "") {
         let alt = basis?.sitzung
+        entwuerfeSichern()
         anmeldung += 1
         laeuftAb = false
         basis = nil
@@ -143,6 +178,8 @@ final class Nova: ObservableObject {
         basisMeldung = hinweis
         unterwegs = nil
         hausHinweis = nil
+        messungen = []
+        raeume = nil
         kalenderBis = .distantPast
         gespraech.leeren()
         auftragskarte = nil
@@ -443,12 +480,15 @@ final class Nova: ObservableObject {
     /// Lädt die neuesten Beiträge und die offenen Fragen. Läuft beim Öffnen der App.
     func auffrischen() async {
         guard gekoppelt, !frischtAuf else { return }
+        let start = anmeldung
         frischtAuf = true
         defer { frischtAuf = false }
         do {
             let verlauf: Verlauf = try await frage(.verlaufHolen, VerlaufHolen(vor: 0, anzahl: Gespraech.seite))
+            guard start == anmeldung else { return }
             gespraech.uebernehmen(verlauf)
             let liste: Fragen = try await frage(.fragenHolen, Leer())
+            guard start == anmeldung else { return }
             fragen = liste.fragen
             meldung = nil
         } catch {
@@ -487,7 +527,7 @@ final class Nova: ObservableObject {
                 guard start == anmeldung else { return }
                 let antwort: ChatAntwort = try await frage(.chatSenden, ChatSenden(text: text, eingabe: gesprochen ? "sprache" : "text", daten: daten))
                 guard start == anmeldung else { return }
-                if chatEntwurf == roh { chatEntwurf = "" }
+                if chatEntwurf == roh { chatEntwurf = ""; entwuerfeSichern() }
                 gespraech.aufnehmen([antwort.beitrag, antwort.antwort])
                 vorschlag = antwort.vorschlag
                 auftragskarte = antwort.auftrag
@@ -502,6 +542,10 @@ final class Nova: ObservableObject {
     /// Ja oder Nein zu Novas Vorschlag. Erst das unterschriebene Ja lässt den Dienst schalten.
     func vorschlagBeantworten(ja: Bool) async {
         guard gekoppelt, let offen = vorschlag else { return }
+        if ja {
+            meldung = "Nutze zum Schalten die geprüfte Haussteuerung."
+            return
+        }
         vorschlag = nil
         do {
             let inhalt = VorschlagAntwort(nummer: offen.nummer, pruefwert: offen.pruefwert, entscheidung: ja ? "ja" : "nein")
@@ -541,7 +585,9 @@ final class Nova: ObservableObject {
     private var erneutSenden = false
     private let abgleichMerker = "Nova.Tagesblick.aufServer"
 
-    func tagesblickSenden() async {
+    func tagesblickSenden(manuell: Bool = false) async {
+        if !manuell && !AppAblauf.abgleich.an && Privatwahl.aktuell.anServer &&
+            !UserDefaults.standard.bool(forKey: "Nova.LeerungOffen") { return }
         if sendetTag { erneutSenden = true; return }
         sendetTag = true
         defer { sendetTag = false }
@@ -556,7 +602,8 @@ final class Nova: ObservableObject {
                 return
             }
             abgleich = "Ich gleiche ab …"
-            let daten = await KalenderText.tagesblick()
+            let leeren = !wahl.anServer || (!manuell && !AppAblauf.abgleich.an)
+            let daten = await KalenderText.tagesblick(leeren: leeren)
             guard start == anmeldung, basis != nil else { return }
             guard wahl == Privatwahl.aktuell else { erneutSenden = true; continue }
             guard let daten else { abgleich = "Abgleich wartet auf einen neuen Versuch."; return }
@@ -564,8 +611,11 @@ final class Nova: ObservableObject {
             let ergebnis: TagesblickAblage? = try? await frage(.tagesblickSenden, TagesblickSenden(daten: daten))
             guard start == anmeldung else { return }
             if ergebnis?.gespeichert == true {
-                merker.set(wahl.anServer, forKey: abgleichMerker)
-                abgleich = wahl.anServer
+                merker.set(!leeren, forKey: abgleichMerker)
+                if !erneutSenden && wahl == Privatwahl.aktuell {
+                    merker.set(false, forKey: "Nova.LeerungOffen")
+                }
+                abgleich = !leeren
                     ? "Abgeglichen um " + Date.now.formatted(date: .omitted, time: .shortened)
                     : "Die Übersicht auf dem Server ist leer."
             } else {
@@ -647,12 +697,17 @@ final class Nova: ObservableObject {
 
     /// „leise“: das Nachziehen im Hintergrund. Es meldet keine Fehler und überschreibt keinen frischen Tipp.
     func hausLaden(leise: Bool = false) async {
-        guard gekoppelt, !(leise && schaltetGerade > 0) else { return }
+        guard gekoppelt, basis?.hausFest == true, !(leise && schaltetGerade > 0) else { return }
+        let start = anmeldung
         let vorher = schaltungen
         do {
             let haus: HausStand = try await frage(.hausHolen, Leer())
-            guard vorher == schaltungen else { return }           // inzwischen wurde getippt: der Stand ist veraltet
-            raeume = haus.raeume
+            guard start == anmeldung, basis?.hausFest == true, vorher == schaltungen else { return }           // inzwischen wurde getippt: der Stand ist veraltet
+            messungen = (haus.messwerte ?? []).filter { ["wetter", "temperatur"].contains($0.art) }
+            raeume = haus.raeume.compactMap { raum in
+                let erlaubt = raum.geraete.filter { $0.art == .licht || $0.art == .szene }
+                return erlaubt.isEmpty ? nil : Raum(name: raum.name, geraete: erlaubt)
+            }
             hausHinweis = HausRegeln.hinweis(haus.hinweis)
             meldung = nil
         } catch {
@@ -666,7 +721,13 @@ final class Nova: ObservableObject {
     /// Ein Tipp auf eine Kachel: Die Kachel springt sofort um, der Wunsch geht an den Dienst, sein Stand gilt danach.
     /// Klappt es nicht, springt die Kachel zurück.
     func schalten(_ kachel: Kachel, _ wunsch: Schaltwunsch) async {
-        guard gekoppelt else { return }
+        guard gekoppelt, basis?.hausFest == true, hausHinweis == nil,
+              raeume?.contains(where: { $0.geraete.contains(kachel) }) == true,
+              HausRegeln.freigegeben(kachel, wunsch, zur: Date()) else {
+            meldung = "Diese Schaltung ist gesperrt. Nachts bleibt alles ruhig."
+            return
+        }
+        let start = anmeldung
         schaltungen += 1
         schaltetGerade += 1
         defer { schaltetGerade -= 1 }
@@ -676,6 +737,8 @@ final class Nova: ObservableObject {
         do {
             let inhalt = HausSchalten(kennung: kachel.kennung, aktion: wunsch.aktion, wert: wunsch.wert)
             let ergebnis: Geschaltet = try await frage(.hausSchalten, inhalt)
+            guard start == anmeldung, ergebnis.geraet.art == kachel.art,
+                  ergebnis.geraet.kennung == kachel.kennung else { return }
             if let alle = raeume {
                 raeume = HausRegeln.ersetzt(alle, durch: ergebnis.geraet)
             }
