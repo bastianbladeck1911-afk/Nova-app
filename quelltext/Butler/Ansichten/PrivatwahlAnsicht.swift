@@ -57,7 +57,7 @@ struct PrivatwahlAnsicht: View {
                     wahl.speichern()
                 })).disabled(!wahl.aktiv && !wahl.anServer)
                 if wahl.anServer {
-                    Button("Jetzt abgleichen") { Task { await nova.tagesblickSenden() } }
+                    Button("Jetzt abgleichen") { Task { await nova.tagesblickSenden(manuell: true) } }
                 }
                 if !nova.abgleich.isEmpty { Text(nova.abgleich).font(.footnote) }
             } footer: {

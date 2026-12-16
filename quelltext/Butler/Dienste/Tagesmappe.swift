@@ -1,0 +1,95 @@
+import SwiftUI
+import CryptoKit
+
+/// Nur nach Anmeldung. Ein eigener, geschützter Ordner je Kopplung.
+@MainActor
+final class Tagesmappe: ObservableObject {
+    @Published private(set) var plan = Tagesplan()
+    @Published private(set) var bereit = false
+    @Published var meldung = ""
+    private var ordner: URL?
+    private var gelesen: Data?
+
+    private func ziel() throws -> URL {
+        guard let geraet = Merker.lesen()?.geraet, !geraet.isEmpty else { throw CocoaError(.fileReadNoPermission) }
+        let teil = SHA256.hash(data: Data(geraet.utf8)).map { String(format: "%02x", $0) }.joined()
+        return try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                           appropriateFor: nil, create: true)
+            .appendingPathComponent("Tagesplan", isDirectory: true).appendingPathComponent(teil, isDirectory: true)
+    }
+
+    func schliessen() {
+        ordner = nil
+        gelesen = nil
+        plan = Tagesplan()
+        bereit = false
+        meldung = ""
+    }
+
+    func laden() {
+        schliessen()
+        do {
+            let ort = try ziel()
+            try FileManager.default.createDirectory(at: ort, withIntermediateDirectories: true,
+                                                    attributes: [.protectionKey: FileProtectionType.complete])
+            let datei = ort.appendingPathComponent("aktuell")
+            if FileManager.default.fileExists(atPath: datei.path) {
+                let daten = try Data(contentsOf: datei)
+                plan = try JSONDecoder().decode(Tagesplan.self, from: daten)
+                gelesen = daten
+            }
+            ordner = ort
+            bereit = true
+        } catch { meldung = "Dein Plan lässt sich gerade nicht öffnen. Ich überschreibe nichts." }
+    }
+
+    @discardableResult
+    func speichern(_ a: Tagesaufgabe) -> Bool {
+        var neu = plan
+        guard bereit, ordner != nil, neu.merken(a) else {
+            meldung = "Bitte öffne die Aufgabe erneut und prüfe deinen Text."
+            return false
+        }
+        return schreiben(neu)
+    }
+
+    @discardableResult
+    func vormerken(_ eintrag: Sortierpause?) -> Bool {
+        var neu = plan
+        neu.pause = eintrag
+        return schreiben(neu)
+    }
+
+    func weiter(_ nova: Nova) async {
+        guard let sitzung = nova.basis?.sitzung, var p = plan.pause, p.starten(Date()),
+              vormerken(p) else { return }
+        let antwort = await nova.ordnen(text: p.text, bisher: "")
+        guard nova.basis?.sitzung == sitzung, plan.pause?.id == p.id else { return }
+        p.ergebnis(antwort, jetzt: Date())
+        vormerken(p)
+    }
+
+    private func schreiben(_ neu: Tagesplan) -> Bool {
+        guard bereit, let ort = ordner else { return false }
+        do {
+            guard try ziel() == ort else { throw CocoaError(.fileWriteNoPermission) }
+            let datei = ort.appendingPathComponent("aktuell")
+            let vorher = FileManager.default.fileExists(atPath: datei.path) ? try Data(contentsOf: datei) : nil
+            guard gelesen == vorher else { laden(); meldung = "Dein Plan hat sich geändert. Bitte prüfe ihn noch einmal."; return false }
+            if let vorher {
+                let kopie = ort.appendingPathComponent("vorher-" + UUID().uuidString)
+                try vorher.write(to: kopie, options: [.atomic, .completeFileProtection])
+                guard try Data(contentsOf: kopie) == vorher else { throw CocoaError(.fileWriteUnknown) }
+            }
+            let daten = try JSONEncoder().encode(neu)
+            try daten.write(to: datei, options: [.atomic, .completeFileProtection])
+            gelesen = daten
+            plan = neu
+            meldung = ""
+            return true
+        } catch {
+            meldung = "Speichern hat nicht geklappt. Dein bisheriger Plan bleibt erhalten."
+            return false
+        }
+    }
+}

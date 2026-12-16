@@ -23,7 +23,7 @@ enum Bereich: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .projekte: return "Was gerade läuft und was auf dich wartet"
         case .dashboard: return "Termine, Erinnerungen und mehr auf einen Blick"
-        case .haus: return "Licht, Heizung und mehr zu Hause"
+        case .haus: return "Licht, Szenen, Temperatur und Wetter"
         case .browser: return "Beim Mini-PC anmelden und tippen"
         case .labor: return "Nur Spielgeld, nur zum Ansehen"
         case .hintergrund: return "Was Nova im Hintergrund prüft"

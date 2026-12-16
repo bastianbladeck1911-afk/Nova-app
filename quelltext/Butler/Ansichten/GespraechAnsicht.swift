@@ -14,6 +14,7 @@ struct GespraechAnsicht: View {
         Binding(get: { nova.chatEntwurf }, set: { nova.chatEntwurf = $0 })
     }
     @State private var vorlesen = false
+    @AppStorage(AppAblauf.morgen.schluessel) private var morgenAn = true
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var schema
     @FocusState private var tippt: Bool
@@ -71,7 +72,10 @@ struct GespraechAnsicht: View {
                             .font(.footnote)
                             .foregroundStyle(farbe.tinte2)
                     }
-                    MorgenKarte()
+                    if !nova.schreibHinweis.isEmpty {
+                        Text(nova.schreibHinweis).font(.footnote).foregroundStyle(farbe.tinte2)
+                    }
+                    if morgenAn { MorgenKarte() }
                     Color.clear
                         .frame(height: 1)
                         .id(GespraechAnsicht.ende)
@@ -97,7 +101,7 @@ struct GespraechAnsicht: View {
             .onChange(of: nova.unterwegs) { _, offen in
                 if offen == nil && vorlesen {
                     vorlesen = false
-                    if phase == .active, nova.meldung == nil, !zuhoerer.hoert,
+                    if phase == .active, Morgenblick.offen(Date()), nova.meldung == nil, !zuhoerer.hoert,
                        let letzte = nova.gespraech.beitraege.last, letzte.vonNova {
                         sprecher.lies(letzte.text, mit: nova)
                     }
@@ -142,7 +146,7 @@ struct GespraechAnsicht: View {
                 Chatzeile(tippt: $tippt, bereit: nova.gekoppelt && nova.unterwegs == nil, text: eingabe) { text, gesprochen in
                     sprecher.stopp()
                     let angenommen = nova.senden(text, gesprochen: gesprochen)
-                    if angenommen { vorlesen = gesprochen }
+                    if angenommen { vorlesen = gesprochen && Morgenblick.offen(Date()) }
                     return false   // Erst die bestätigte Antwort leert den Entwurf.
                 }
             }

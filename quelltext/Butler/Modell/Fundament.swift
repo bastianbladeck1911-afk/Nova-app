@@ -32,6 +32,8 @@ struct MeineBasis: Decodable {
     let verbrauch, grenze, kosten: Int
     let sicherung, still: Bool
     let eingeschraenkt: Bool?
+    var hausFest: Bool? = nil
+    var zeitwahl: [String: Bool]? = nil
     var spaeter: [WartendeKarte]? = nil
 
     var rest: Int { max(0, grenze - verbrauch) }

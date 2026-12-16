@@ -20,6 +20,7 @@ struct Chatzeile: View {
     @Environment(\.scenePhase) private var phase
     @State private var sichtbar = false
     @State private var gesprochen = false
+    @State private var gross = false
     @State private var fehlt: ErlaubnisArt?
 
     private enum Knopf {
@@ -38,6 +39,12 @@ struct Chatzeile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             hinweis
+            if text.count > 160 && !zuhoerer.hoert && !zuhoerer.wartet {
+                Button { gross = true; tippt.wrappedValue = false } label: {
+                    Label("Ganzen Text prüfen · " + String(text.count) + " Zeichen", systemImage: "arrow.up.left.and.arrow.down.right")
+                        .font(.footnote.weight(.semibold))
+                }.frame(minHeight: 40)
+            }
             HStack(alignment: .bottom, spacing: 12) {
                 TextField(platzhalter, text: $text,
                           prompt: Text(zuhoerer.hoert ? "Ich höre zu …" : platzhalter).foregroundStyle(farbe.tinte2),
@@ -72,6 +79,17 @@ struct Chatzeile: View {
                 .ignoresSafeArea()
         )
         .animation(.novaHerein, value: knopf)
+        .sheet(isPresented: $gross) {
+            NavigationStack {
+                VStack(alignment: .leading) {
+                    Text(Gespraech.passt(text) ? "Änderungen bleiben im Entwurf." : "Bitte vor dem Senden auf 12.000 Zeichen kürzen.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    TextEditor(text: $text).font(.body).accessibilityLabel("Vollständiger Entwurf")
+                }.padding().navigationTitle("Dein Text").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { gross = false } } }
+            }
+        }
+        .onChange(of: phase) { _, neu in if neu != .active { gross = false } }
         .onAppear { sichtbar = true }
         .onDisappear {
             sichtbar = false

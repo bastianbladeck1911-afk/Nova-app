@@ -38,19 +38,19 @@ enum Morgenblick {
                     saetze.append("Außerdem \(zeit) „\(kurz(naechster.titel))“.")
                 }
             } else {
-                saetze.append("Heute steht kein weiterer Termin an.")
+                saetze.append("Für heute sehe ich gerade keine weiteren Termine.")
             }
         }
         if let erinnerungen {
             let liste = erinnerungen.filter { ($0.faellig ?? .distantFuture) < morgen }
                 .sorted { ($0.faellig ?? .distantFuture) < ($1.faellig ?? .distantFuture) }
             if let erste = liste.first, let datum = erste.faellig {
-                let wann = datum < heute ? "Schon überfällig" :
+                let wann = datum < heute || (datum > heute && datum < jetzt) ? "Schon überfällig" :
                     (datum == heute ? "Heute fällig" : "Fällig um \(uhr.string(from: datum)) Uhr")
                 let mehr = liste.count > 1 ? " und \(liste.count - 1) weitere" : ""
                 saetze.append("\(wann) ist „\(kurz(erste.titel))“\(mehr).")
             } else {
-                saetze.append("Für heute ist keine Erinnerung mehr fällig.")
+                saetze.append("Ich sehe gerade keine fälligen Erinnerungen.")
             }
         }
         return saetze.joined(separator: " ")

@@ -12,6 +12,9 @@ struct WurzelAnsicht: View {
     @AppStorage("NovaStimme") private var stimmwahl = "mann"
     @StateObject private var daten = Geraetedaten()
     @StateObject private var nova = Nova()
+    @StateObject private var mappe = Tagesmappe()
+    @StateObject private var wache = Verbindungswache()
+    @AppStorage(AppAblauf.abgleich.schluessel) private var abgleichAktiv = true
     @ObservedObject private var mitteilungen = Mitteilungen.gemeinsam
     @AppStorage(Aussehen.merkname) private var aussehen = Aussehen.automatisch.rawValue
     @Environment(\.scenePhase) private var phase
@@ -57,16 +60,22 @@ struct WurzelAnsicht: View {
         .task(id: nova.basis != nil) { await nova.pruefeLaufzeit() }
         .onChange(of: nova.basis != nil) { _, offen in
             if !offen {
+                mappe.schliessen()
                 sprecher.stopp()
                 zuhoerer.abbrechen()
                 weg = NavigationPath()
                 menueOffen = false
             } else {
+                mappe.laden()
                 Task {
                     if let kennung = mitteilungen.kennung { await nova.pushAnmelden(kennung) }
                     if nova.basis != nil { await nova.tagesblickSenden() }
                 }
             }
+        }
+        .onChange(of: abgleichAktiv) { _, an in
+            if !an { UserDefaults.standard.set(true, forKey: "Nova.LeerungOffen") }
+            if phase == .active { Task { await nova.tagesblickSenden() } }
         }
         .onReceive(NotificationCenter.default.publisher(for: .novaPrivatwahl)) { _ in
             if phase == .active { Task { await nova.tagesblickSenden() } }
@@ -90,6 +99,29 @@ struct WurzelAnsicht: View {
         .environmentObject(sprecher)
         .onChange(of: stimmwahl, initial: true) { _, neu in sprecher.wahl = neu }
         .environmentObject(daten)
+        .environmentObject(mappe)
+        .environmentObject(wache)
+        .task(id: nova.schrift) {
+            guard nova.basis != nil else { return }
+            do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            if !Task.isCancelled { nova.entwuerfeSichern() }
+        }
+        .onChange(of: wache.zurueck) { _, _ in
+            guard phase == .active, nova.basis != nil else { return }
+            Task {
+                // Nur lesend oder eine ersetzbare Übersicht. Keine Aktionen erneut senden.
+                await nova.auffrischen()
+                guard phase == .active, nova.basis != nil else { return }
+                await nova.tagesblickSenden()
+            }
+        }
+        .task(id: phase == .active && nova.basis != nil && wache.verbunden == true && mappe.bereit) {
+            guard phase == .active, nova.basis != nil, wache.verbunden == true, mappe.bereit else { return }
+            while !Task.isCancelled {
+                await mappe.weiter(nova)
+                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            }
+        }
         .environmentObject(nova)
         .task {
             await mitteilungen.pruefen()

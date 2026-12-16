@@ -30,15 +30,15 @@ enum KalenderText {
     }
 
     /// Für den Startbildschirm: je höchstens sechs Einträge, Titel höchstens 60 Zeichen. Ohne Auswahl bleibt die jeweilige Liste leer.
-    static func tagesblick(jetzt: Date = Date()) async -> String? {
+    static func tagesblick(jetzt: Date = Date(), leeren: Bool = false) async -> String? {
         let wahl = Privatwahl.aktuell
         var termine: [Termin] = []
         var aufgaben: [Aufgabe] = []
-        if wahl.anServer && wahl.termineFreigegeben {
+        if !leeren && wahl.anServer && wahl.termineFreigegeben {
             let gelesen = await Task.detached { Leser.termine(ab: jetzt) }.value
             termine = Uebersicht.ohneDoppelte(gelesen, kalender: Calendar.current).sorted { $0.beginn < $1.beginn }
         }
-        if wahl.anServer && wahl.listenFreigegeben {
+        if !leeren && wahl.anServer && wahl.listenFreigegeben {
             aufgaben = await Leser.aufgaben().sorted { ($0.faellig ?? .distantFuture) < ($1.faellig ?? .distantFuture) }
         }
         guard wahl == Privatwahl.aktuell else { return nil }

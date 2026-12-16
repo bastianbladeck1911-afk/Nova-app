@@ -23,6 +23,7 @@ struct Gedanke: Codable, Equatable {
 }
 
 struct Gedankenantwort: Decodable {
+    var pause: Bool? = nil
     let punkte: [Gedanke]
     let frage, hinweis: String
 }
@@ -40,7 +41,7 @@ struct GedankenZeile: Identifiable {
 
 enum Kartenwahl: String { case ja = "karte_ja", spaeter = "karte_spaeter", nein = "karte_nein" }
 
-struct Entwurf {
+struct Entwurf: Codable, Equatable {
     var punkte: [Gedanke] = []
     var platz = ""
     var frage = ""

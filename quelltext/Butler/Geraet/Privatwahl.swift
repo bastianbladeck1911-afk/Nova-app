@@ -27,6 +27,10 @@ struct Privatwahl: Codable, Equatable {
 
     func speichern() {
         guard let daten = try? JSONEncoder().encode(self) else { return }
+        let vorher = Self.aktuell
+        if !anServer || !Set(vorher.kalender).isSubset(of: kalender) || !Set(vorher.listen).isSubset(of: listen) {
+            UserDefaults.standard.set(true, forKey: "Nova.LeerungOffen")
+        }
         UserDefaults.standard.set(daten, forKey: Self.platz)
         NotificationCenter.default.post(name: .novaPrivatwahl, object: nil)
     }

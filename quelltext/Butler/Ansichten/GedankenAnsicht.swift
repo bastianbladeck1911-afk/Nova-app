@@ -4,6 +4,7 @@ import SwiftUI
 
 struct GedankenAnsicht: View {
     @EnvironmentObject private var nova: Nova
+    @EnvironmentObject private var mappe: Tagesmappe
     @EnvironmentObject private var sprecher: Sprecher
     @EnvironmentObject private var zuhoerer: Zuhoerer
     @Environment(\.colorScheme) private var schema
@@ -13,7 +14,10 @@ struct GedankenAnsicht: View {
         get { nova.gedankenText }
         nonmutating set { nova.gedankenText = newValue }
     }
-    @State private var entwurf = Entwurf()
+    private var entwurf: Entwurf {
+        get { nova.gedankenKarte }
+        nonmutating set { nova.gedankenKarte = newValue }
+    }
     @State private var bearbeiten = false
     @State private var hinweis = ""
     @State private var arbeit: Task<Void, Never>?
@@ -24,11 +28,44 @@ struct GedankenAnsicht: View {
 
     var body: some View {
         List {
+            if !nova.schreibHinweis.isEmpty {
+                Text(nova.schreibHinweis).font(.footnote)
+            }
             if !hinweis.isEmpty || !sprecher.hinweis.isEmpty {
                 Section {
                     Text(sprecher.hinweis.isEmpty ? hinweis : sprecher.hinweis)
                         .font(.subheadline)
                 }.listRowBackground(farbe.flaeche)
+            }
+            if let pause = mappe.plan.pause {
+                Section("Wieder aufnehmen") {
+                    Text(pause.meldung)
+                    if pause.phase == .ergebnis {
+                        Button("Karte ansehen") {
+                            guard leer, text.isEmpty, !gesperrt else { return }
+                            guard mappe.vormerken(nil) else { hinweis = mappe.meldung; return }
+                            nova.davor = nil
+                            entwurf = Entwurf(punkte: pause.punkte, frage: pause.frage, ursprung: pause.frage.isEmpty ? "" : pause.text)
+                        }.disabled(!leer || !text.isEmpty || gesperrt)
+                    } else {
+                        Button("Als Entwurf zurückholen") {
+                            guard text.isEmpty, !gesperrt else { return }
+                            if mappe.vormerken(nil) { text = pause.text }
+                        }.disabled(!text.isEmpty || gesperrt)
+                    }
+                }
+            }
+            if nova.davor != nil {
+                Button {
+                    if let alt = nova.davor {
+                        sprecher.stopp()
+                        entwurf = alt
+                        nova.davor = nil
+                        bearbeiten = false
+                        hinweis = "Die vorige Karte ist wieder da."
+                    }
+                } label: { Label("Letzte Änderung zurücknehmen", systemImage: "arrow.uturn.backward") }
+                .disabled(gesperrt || zuhoerer.hoert || !text.isEmpty)
             }
             if leer { anfang } else { karte }
         }
@@ -59,6 +96,7 @@ struct GedankenAnsicht: View {
                 ForEach(warten) { karte in
                     Button {
                         guard !gesperrt else { return }
+                        nova.davor = nil
                         entwurf = Entwurf(punkte: karte.punkte, platz: karte.platz)
                         hinweis = ""
                     } label: {
@@ -110,6 +148,7 @@ struct GedankenAnsicht: View {
             if !entwurf.punkte.isEmpty {
                 Button(bearbeiten ? "Änderungen ansehen" : "Ändern") {
                     sprecher.stopp()
+                    if !bearbeiten { nova.davor = entwurf }
                     bearbeiten.toggle()
                     hinweis = ""
                 }
@@ -180,6 +219,7 @@ struct GedankenAnsicht: View {
 
     private func weglassen(_ index: Int) {
         sprecher.stopp()
+        nova.davor = entwurf
         entwurf.entferne(index)
         if entwurf.punkte.isEmpty {
             bearbeiten = false
@@ -193,6 +233,7 @@ struct GedankenAnsicht: View {
             sprecher.stopp()
             hinweis = "Gestoppt. Nichts übernommen."
         case "anders" where !entwurf.punkte.isEmpty:
+            nova.davor = entwurf
             bearbeiten = true
             hinweis = "Was soll anders sein?"
         case "vergiss den letzten punkt" where !entwurf.punkte.isEmpty:
@@ -223,7 +264,18 @@ struct GedankenAnsicht: View {
                 hinweis = "Keine Antwort. Dein Text bleibt hier."
                 return
             }
+            if antwort.pause == true, leer, text == roh, mappe.plan.pause == nil,
+               mappe.vormerken(Sortierpause(text: neu, jetzt: Date())) {
+                text = ""
+                hinweis = "Ich habe die Sortierung für später vorgemerkt."
+                return
+            }
             if !antwort.hinweis.isEmpty { hinweis = antwort.hinweis; return }
+            guard !antwort.punkte.isEmpty || !antwort.frage.isEmpty else {
+                hinweis = "Ich konnte noch keinen klaren Punkt finden. Dein Text bleibt hier."
+                return
+            }
+            if !leer { nova.davor = entwurf }
             if antwort.frage.isEmpty {
                 entwurf.ursprung = ""
             } else {
@@ -233,7 +285,7 @@ struct GedankenAnsicht: View {
             entwurf.frage = antwort.frage
             bearbeiten = false
             if text == roh { text = "" }
-            if vorlesen && phase == .active { sprecher.lies(entwurf.lesetext, mit: nova) }
+            if vorlesen && phase == .active && Morgenblick.offen(Date()) { sprecher.lies(entwurf.lesetext, mit: nova) }
         }
         // Der Text bleibt bei Fehlern und Unterbrechungen in der Eingabe.
         return false
@@ -242,6 +294,7 @@ struct GedankenAnsicht: View {
     private func loslassen() {
         sprecher.stopp()
         entwurf = Entwurf()
+        nova.davor = nil
         hinweis = ""
         bearbeiten = false
     }
@@ -258,7 +311,7 @@ struct GedankenAnsicht: View {
         bestaetigtGerade = true
         Task {
             let ok = await nova.basisLaden(plan)
-            if ok { loslassen() }
+            if ok { loslassen(); nova.entwuerfeSichern() }
             hinweis = nova.basisMeldung
             bestaetigtGerade = false
         }

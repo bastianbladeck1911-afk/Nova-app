@@ -453,7 +453,12 @@ struct StandGesamt: Decodable, Equatable {
     let gesundheit: Gesundheit?
 }
 
+struct HausMessung: Decodable, Equatable {
+    let art, name, raum, wert: String
+}
+
 struct HausStand: Decodable {
+    let messwerte: [HausMessung]?
     let raeume: [Raum]
     let hinweis: String                // "" oder "sperre_unklar"
     let lampen_ohne_nachfrage: Bool

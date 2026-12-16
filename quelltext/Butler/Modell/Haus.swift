@@ -15,7 +15,8 @@ enum HausRegeln {
         guard kachel.erreichbar else { return nil }
         switch kachel.art {
         case .szene: return Schaltwunsch(aktion: .ausloesen, wert: 0)
-        case .licht, .steckdose: return Schaltwunsch(aktion: kachel.an ? .aus : .an, wert: 0)
+        case .steckdose: return nil
+        case .licht: return Schaltwunsch(aktion: kachel.an ? .aus : .an, wert: 0)
         }
     }
 
@@ -52,12 +53,24 @@ enum HausRegeln {
         "\(kachel.name), \(zustand(kachel))"
     }
 
+    static func freigegeben(_ kachel: Kachel, _ wunsch: Schaltwunsch, zur zeit: Date) -> Bool {
+        var ort = Calendar(identifier: .gregorian)
+        guard let zone = TimeZone(identifier: "Europe/Berlin") else { return false }
+        ort.timeZone = zone
+        guard (8..<22).contains(ort.component(.hour, from: zeit)), kachel.erreichbar else { return false }
+        switch (kachel.art, wunsch.aktion) {
+        case (.licht, .an), (.licht, .aus), (.szene, .ausloesen): return wunsch.wert == 0
+        case (.licht, .helligkeit): return (0...100).contains(wunsch.wert)
+        default: return false
+        }
+    }
+
     static func szenen(_ raum: Raum) -> [Kachel] {
         raum.geraete.filter { $0.art == .szene }
     }
 
     static func geraete(_ raum: Raum) -> [Kachel] {
-        raum.geraete.filter { $0.art != .szene }
+        raum.geraete.filter { $0.art == .licht }
     }
 
     /// Wie die Kachel nach dem Wunsch aussehen wird. Die App zeigt das sofort; die Antwort des Dienstes gilt danach.
@@ -91,7 +104,7 @@ enum HausRegeln {
     /// Satz unter der Überschrift, wenn der Dienst die Sperre nicht sicher findet und deshalb weniger zeigt.
     static func hinweis(_ wort: String) -> String? {
         wort == "sperre_unklar"
-            ? "Nova zeigt gerade nur einzelne Lampen. Der Schutz für die Steckdose des Mini-PCs muss erst neu geprüft werden."
+            ? "Die Freigabeliste ist unklar. Alle Schaltungen bleiben gesperrt."
             : nil
     }
 }
