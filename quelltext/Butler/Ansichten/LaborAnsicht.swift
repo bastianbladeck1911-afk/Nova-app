@@ -1,4 +1,4 @@
-// Trading-Lab (Auftrag 041): Spielgeld-Rückblick auf öffentliche Tageskurse. Nur Anzeige: Kurve, Kontostand je Ansatz, letzte Trades.
+// Trading-Lab (Auftrag 041): Spielgeld-Rückblick auf öffentliche Tageskurse. Nur Anzeige: Kurve (als Linie), Kontostand je Ansatz, letzte Trades.
 // Kein echtes Geld, keine Zugänge, kein Schreibweg, keine Rangfolge, keine Farbwertung, keine Prognose.
 import SwiftUI
 
@@ -72,17 +72,13 @@ struct LaborAnsicht: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Die Kurve als Balken, in einer Farbe, jede Kurve auf ihre eigene Höhe bezogen.
+    /// Die Kurve als Linie, in einer Farbe, jede Kurve auf ihre eigene Höhe bezogen.
     private func kurve(_ werte: [Double]) -> some View {
-        HStack(alignment: .bottom, spacing: 2) {
-            ForEach(LaborRechnung.balken(werte)) { balken in
-                Rectangle()
-                    .fill(farbe.tinte2)
-                    .frame(height: 6 + 40 * balken.hoehe)
-            }
-        }
-        .frame(height: 48, alignment: .bottom)
-        .accessibilityHidden(true)
+        KurvenLinie(hoehen: LaborRechnung.balken(werte).map { $0.hoehe })
+            .stroke(farbe.tinte2, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            .frame(height: 48)
+            .padding(.vertical, 2)
+            .accessibilityHidden(true)
     }
 
     private func tradesKarte(_ trades: [StandGesamt.Labor.Handel]) -> some View {
@@ -105,5 +101,22 @@ struct LaborAnsicht: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(Glas(form: form, bedienbar: false))
+    }
+}
+
+/// Eine einfache Linie durch die Stützpunkte (0 = unten, 1 = oben). Zeichnet nur, rechnet nichts.
+struct KurvenLinie: Shape {
+    let hoehen: [Double]
+
+    func path(in rect: CGRect) -> Path {
+        var weg = Path()
+        guard !hoehen.isEmpty else { return weg }
+        let schritt = hoehen.count > 1 ? rect.width / CGFloat(hoehen.count - 1) : 0
+        for (nr, h) in hoehen.enumerated() {
+            let punkt = CGPoint(x: rect.minX + schritt * CGFloat(nr), y: rect.maxY - rect.height * CGFloat(min(max(h, 0), 1)))
+            if nr == 0 { weg.move(to: punkt) } else { weg.addLine(to: punkt) }
+        }
+        if hoehen.count == 1 { weg.addLine(to: CGPoint(x: rect.maxX, y: weg.currentPoint?.y ?? rect.midY)) }
+        return weg
     }
 }
