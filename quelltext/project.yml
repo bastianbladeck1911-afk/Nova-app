@@ -14,8 +14,8 @@ targets:
     platform: iOS
     sources:
       - path: Butler               # seit Auftrag 025 wird alles mitgebaut, auch Dienste/ (Verbindung nach Hause)
-    scheme:                       # ungeprüft: legt das Bau-Schema „Butler“ samt Tests an, damit der Bauablauf es findet
-      testTargets: [ButlerTests]
+    scheme:
+      testTargets: [ButlerTests, ButlerUITests]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: APP-KENNUNG-PLATZHALTER
@@ -56,5 +56,18 @@ targets:
       base:                       # ungeprüft: ohne diese zwei Angaben baut ein Test-Ziel vermutlich nicht
         PRODUCT_BUNDLE_IDENTIFIER: APP-KENNUNG-PLATZHALTER.tests
         GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: Butler
+
+  ButlerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [ButlerUITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PRODUCT_NAME).Tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        TEST_TARGET_NAME: Butler
     dependencies:
       - target: Butler

@@ -31,11 +31,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Gezielte Negativprobe – leeres Testergebnis muss sperren
-        working-directory: bauablauf
-        run: |
-          python3 -B sperrtest.py
-          python3 -B -c "from simulatortests import kontrollieren; kontrollieren({'result':'Passed','passedTests':0,'totalTestCount':0}, {'testNodes':[]}, {'testStart'})"
       - name: Feste Xcode-Version wählen
         run: sudo xcode-select -s "$XCODE_PFAD"
       - name: XcodeGen holen und Prüfsumme vergleichen

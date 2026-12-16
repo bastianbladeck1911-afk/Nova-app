@@ -45,6 +45,19 @@ final class Nova: ObservableObject {
         }
     }
 
+    #if APP_TESTS && targetEnvironment(simulator)
+    // Nur im Simulator-Testlauf. Die In-Memory-Leitung besitzt keinen echten Endpunkt.
+    private var simulation = false
+    init(simuliertMit leitung: Verbindung, verbunden: Bool = true) {
+        verbindung = leitung
+        simulation = true
+        if verbunden {
+            kopplung = Kopplung(adresse: "", fingerabdruck: "", geraet: "", bestaetigt: true, laufnummer: 0)
+            stand = .verbunden
+        }
+    }
+    #endif
+
     var gekoppelt: Bool { kopplung?.bestaetigt == true }
 
     // MARK: Senden
@@ -76,14 +89,25 @@ final class Nova: ObservableObject {
         guard var gemerkt = kopplung else { throw NovaFehler.nichtGekoppelt }
         gemerkt.laufnummer = Laufnummer.naechste(letzte: gemerkt.laufnummer, jetzt: Date())
         kopplung = gemerkt
+        #if APP_TESTS && targetEnvironment(simulator)
+        if gemerkt.bestaetigt && !simulation { Merker.schreiben(gemerkt) }
+        #else
         if gemerkt.bestaetigt { Merker.schreiben(gemerkt) }
+        #endif
 
         let koerper = Koerper(v: Vertrag.version, art: art, geraet: gemerkt.geraet, zaehler: gemerkt.laufnummer,
                               schluessel: schluessel, inhalt: inhalt)
         let text = String(decoding: try JSONEncoder().encode(koerper), as: UTF8.self)
-        let unterschrift = try await Task.detached {
-            try Schluesselbund.unterschreiben(text, mit: schluessel, anzeige: anzeige)
-        }.value
+        func signieren() async throws -> String {
+            try await Task.detached {
+                try Schluesselbund.unterschreiben(text, mit: schluessel, anzeige: anzeige)
+            }.value
+        }
+        #if APP_TESTS && targetEnvironment(simulator)
+        let unterschrift = simulation ? "" : try await signieren()
+        #else
+        let unterschrift = try await signieren()
+        #endif
         freigeben()
 
         let roh: Data

@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 ZIELE = {
-    "Butler": {"ButlerTests": 58, "ButlerUITests": 1},
+    "Butler": {"ButlerTests": 64, "ButlerUITests": 1},
     "Spiel": {"SpielTests": 3},
 }
 
@@ -78,7 +78,7 @@ def pruefen(ziel, nummer, geraet, erwartet):
             "xcodebuild", "test", "-scheme", ziel, "-destination", "platform=iOS Simulator,id=" + geraet,
             "-resultBundlePath", str(ausgabe), "-parallel-testing-enabled", "NO",
             "-test-timeouts-enabled", "YES", "-maximum-test-execution-time-allowance", "180",
-            "CODE_SIGNING_ALLOWED=NO",
+            "CODE_SIGNING_ALLOWED=NO", "SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) APP_TESTS",
         ], stdout=log, stderr=subprocess.STDOUT)
     if lauf.returncode:
         # Keine Rohdaten aus App, Simulator oder Assertions veröffentlichen.
