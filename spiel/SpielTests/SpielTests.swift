@@ -7,36 +7,52 @@ import StoreKitTest
 final class SpielTests: XCTestCase {
     @MainActor
     func testSpielStartUndKarte() async throws {
-        let bruecke = Bruecke()
-        let bild = bruecke.ansichtBauen()
-        bild.frame = UIScreen.main.bounds
-        bild.layoutIfNeeded()
-        defer {
-            bild.configuration.userContentController.removeAllScriptMessageHandlers()
-            bild.stopLoading()
+        // Prüfen, was die gestartete App tatsächlich zeigt. Kein zweiter Browser,
+        // der ohne Fenster noch eine Zeichenfläche der Größe null haben kann.
+        func spielfeld(in view: UIView) -> WKWebView? {
+            guard !view.isHidden, view.alpha > 0 else { return nil }
+            if let web = view as? WKWebView, !web.bounds.isEmpty { return web }
+            for child in view.subviews {
+                if let web = spielfeld(in: child) { return web }
+            }
+            return nil
         }
 
-        // Der echte App-Browser muss die mitgelieferte Seite aus dem Paket laden.
-        for _ in 0..<120 {
-            if !bild.isLoading, bild.url?.isFileURL == true,
-               (try? await bild.evaluateJavaScript("typeof window.appZustand === 'function'") as? Bool) == true {
-                break
+        var gefunden: WKWebView?
+        for _ in 0..<180 {
+            let fenster = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                .flatMap { $0.windows }.filter { !$0.isHidden }
+            if let web = fenster.compactMap({ spielfeld(in: $0) }).first,
+               !web.isLoading, web.url?.isFileURL == true {
+                let bereit = try? await web.evaluateJavaScript("""
+                (() => {
+                  const feld = document.getElementById('bild');
+                  return document.readyState === 'complete' && !document.hidden &&
+                    feld && feld.width > 0 && feld.height > 0 &&
+                    typeof window.appZustand === 'function' && typeof window.ladenAntwort === 'function';
+                })()
+                """)
+                if bereit as? Bool == true { gefunden = web; break }
             }
-            try await Task.sleep(nanoseconds: 100_000_000)
+            try await Task.sleep(nanoseconds: 250_000_000)
         }
+        let bild = try XCTUnwrap(gefunden, "Spiel im App-Fenster nicht bereit")
         XCTAssertEqual(bild.url?.lastPathComponent, "index.html")
-        let sichtbar = try await bild.evaluateJavaScript("""
+        let offen = try await bild.evaluateJavaScript("""
         (() => {
-          const feld = document.getElementById('bild');
-          if (!feld || feld.width <= 0 || feld.height <= 0) return false;
+          document.querySelector('#reiter [data-r="karte"]').click();
           const tafel = document.getElementById('tafel');
-          document.querySelector('[data-r="karte"]').click();
-          if (!tafel.classList.contains('offen') || !tafel.textContent.trim()) return false;
-          document.querySelector('[data-r="dorf"]').click();
-          return !tafel.classList.contains('offen') && typeof window.ladenAntwort === 'function';
+          return tafel.classList.contains('offen') && tafel.textContent.trim().length > 0;
         })()
         """)
-        XCTAssertEqual(sichtbar as? Bool, true)
+        XCTAssertEqual(offen as? Bool, true, "Karte fehlt")
+        let zurueck = try await bild.evaluateJavaScript("""
+        (() => {
+          document.querySelector('#reiter [data-r="dorf"]').click();
+          return !document.getElementById('tafel').classList.contains('offen');
+        })()
+        """)
+        XCTAssertEqual(zurueck as? Bool, true, "Dorf nicht wieder sichtbar")
     }
 
     func testSpeicherUeberNeustart() throws {

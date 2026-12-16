@@ -63,6 +63,7 @@ struct Seitenmenue: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Menü schließen")
+                .accessibilityIdentifier("menue-schliessen")
             }
             .padding(.bottom, 28)
 
@@ -73,6 +74,7 @@ struct Seitenmenue: View {
                     zeile(bereich)
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("menue-" + bereich.rawValue)
             }
         }
         .padding(.leading, 24)

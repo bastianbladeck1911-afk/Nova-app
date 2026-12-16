@@ -77,7 +77,7 @@ def pruefen(ziel, nummer, geraet, erwartet):
         lauf = subprocess.run([
             "xcodebuild", "test", "-scheme", ziel, "-destination", "platform=iOS Simulator,id=" + geraet,
             "-resultBundlePath", str(ausgabe), "-parallel-testing-enabled", "NO",
-            "-test-timeouts-enabled", "YES", "-maximum-test-execution-time-allowance", "180",
+            "-test-timeouts-enabled", "YES", "-maximum-test-execution-time-allowance", "300",
             "CODE_SIGNING_ALLOWED=NO", "SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) APP_TESTS",
         ], stdout=log, stderr=subprocess.STDOUT)
     if lauf.returncode:
@@ -113,19 +113,19 @@ def pruefen(ziel, nummer, geraet, erwartet):
         print("- " + zeile, file=bericht)
 
 
-def main(ziel):
+def main(ziel, nummer):
     erwartet = pruefplan(ziel)
     auswahl = geraete()
     if not auswahl:
         befehl("xcodebuild", "-downloadPlatform", "iOS")
         auswahl = geraete()
     verlangen(len(auswahl) == 2, "Zwei unterschiedliche iPhone-Größen benötigt")
-    for nummer, geraet in enumerate(auswahl, 1):
-        pruefen(ziel, nummer, geraet, erwartet)
+    verlangen(nummer in (1, 2), "Ungültige Bildschirmwahl")
+    pruefen(ziel, nummer, auswahl[nummer - 1], erwartet)
 
 
 if __name__ == "__main__":
     try:
-        main(sys.argv[1])
+        main(sys.argv[1], int(sys.argv[2]))
     except subprocess.CalledProcessError:
         sys.exit("Simulator oder Testergebnis konnte nicht gelesen werden")

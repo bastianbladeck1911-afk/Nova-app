@@ -61,6 +61,11 @@ jobs:
         run: |
           if [[ "$VORHANDEN" = "true" ]]; then echo "schluessel=ja" >> "$GITHUB_OUTPUT"; else echo "schluessel=nein" >> "$GITHUB_OUTPUT"; fi
   pruefen:                    # ohne Unterschrift, ohne Geheimnisse, ohne Apple-Konto; läuft immer
+    strategy:
+      fail-fast: false
+      matrix:
+        bildschirm: [1, 2]
+    name: "Prüfen auf Bildschirm ${{ matrix.bildschirm }}"
     runs-on: macos-15-intel         # ausgewichen am 14.12.: für macos-26 gab GitHub keinen Rechner (R7)
     timeout-minutes: 30       # Höchstdauer, schützt das Freikontingent
     steps:
@@ -80,8 +85,8 @@ jobs:
         run: cd quelltext && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Sperre gegen fehlende und fehlerhafte Tests prüfen
         run: python3 -B bauablauf/sperrtest.py
-      - name: Nova auf zwei iPhone-Größen testen
-        run: cd quelltext && python3 -B ../bauablauf/simulatortests.py Butler
+      - name: Nova im iPhone-Simulator testen
+        run: cd quelltext && python3 -B ../bauablauf/simulatortests.py Butler ${{ matrix.bildschirm }}
 
   unterschrift:               # Bau mit Unterschrift und Hochladen zu TestFlight
     needs: [bereit, pruefen]  # nur nach grünem pruefen

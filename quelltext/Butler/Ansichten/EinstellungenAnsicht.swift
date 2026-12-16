@@ -29,6 +29,7 @@ struct EinstellungenAnsicht: View {
                         Label("Nova zu Hause", systemImage: "house")
                     }
                 }
+                .accessibilityIdentifier("verbindung-anzeigen")
             } header: {
                 Text("Verbindung")
                     .textCase(nil)

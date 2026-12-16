@@ -25,6 +25,11 @@ env:
   XCODEGEN_PRUEFSUMME: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
 jobs:
   pruefen:
+    strategy:
+      fail-fast: false
+      matrix:
+        bildschirm: [1, 2]
+    name: "Prüfen auf Bildschirm ${{ matrix.bildschirm }}"
     runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
@@ -44,8 +49,8 @@ jobs:
         run: python3 -B spiel/Tests/regeln.py
       - name: Projektdatei ohne Apple-Zugang erzeugen
         run: cd spiel && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
-      - name: Lichtreflex auf zwei iPhone-Größen testen
-        run: cd spiel && python3 -B ../bauablauf/simulatortests.py Spiel
+      - name: Lichtreflex im iPhone-Simulator testen
+        run: cd spiel && python3 -B ../bauablauf/simulatortests.py Spiel ${{ matrix.bildschirm }}
 
   testflight:
     needs: pruefen
