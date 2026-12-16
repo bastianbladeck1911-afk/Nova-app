@@ -170,6 +170,7 @@ final class AblaufTests: XCTestCase {
         let leitung = TestLeitung()
         let app = Nova(simuliertMit: leitung)
         leitung.antworten = [#"{"ok":true,"grund":"ok","daten":{"beitrag":{"nr":1,"wer":"nutzer","text":"Probe","zeit":1},"antwort":{"nr":2,"wer":"nova","text":"OK","zeit":2},"ausgefuehrt":false}}"#]
+        app.chatEntwurf = "Probe"
         XCTAssertFalse(app.senden("   ", gesprochen: false))
         XCTAssertTrue(app.senden("Probe", gesprochen: false))
         XCTAssertFalse(app.senden("Probe", gesprochen: false))
@@ -179,8 +180,49 @@ final class AblaufTests: XCTestCase {
         }
         XCTAssertNil(app.unterwegs)
         XCTAssertNil(app.meldung)
+        XCTAssertEqual(app.chatEntwurf, "")
         XCTAssertEqual(app.gespraech.beitraege.map(\.nr), [1, 2])
         XCTAssertEqual(leitung.nachrichten.count, 1)
+    }
+
+    @MainActor
+    func testEntwurfOhneNetzUndBeiSperre() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        let lang = String(repeating: "Wort ", count: 2399) + "Ende!"
+        app.chatEntwurf = lang
+        app.gedankenText = "Eigener Entwurf"
+        app.sperren()
+        XCTAssertEqual(app.chatEntwurf, lang)
+        XCTAssertEqual(app.gedankenText, "Eigener Entwurf")
+        XCTAssertFalse(app.senden(lang + "!", gesprochen: true))
+        XCTAssertTrue(leitung.nachrichten.isEmpty)
+        XCTAssertTrue(app.senden(lang, gesprochen: true))
+        for _ in 0..<100 {
+            if app.unterwegs == nil { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertNil(app.unterwegs)
+        XCTAssertNotNil(app.meldung)
+        XCTAssertEqual(app.chatEntwurf, lang)
+        XCTAssertEqual(app.gedankenText, "Eigener Entwurf")
+    }
+
+    @MainActor
+    func testNeueEingabeBleibtStehen() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        leitung.antworten = [#"{"ok":true,"grund":"ok","daten":{"beitrag":{"nr":1,"wer":"nutzer","text":"Probe","zeit":1},"antwort":{"nr":2,"wer":"nova","text":"OK","zeit":2},"ausgefuehrt":false}}"#]
+        app.chatEntwurf = "Probe"
+        XCTAssertTrue(app.senden("Probe", gesprochen: true))
+        app.chatEntwurf = "Schon weitergeschrieben"
+        for _ in 0..<100 {
+            if app.unterwegs == nil { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertNil(app.unterwegs)
+        XCTAssertNil(app.meldung)
+        XCTAssertEqual(app.chatEntwurf, "Schon weitergeschrieben")
     }
 
     @MainActor

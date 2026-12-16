@@ -10,7 +10,9 @@ struct GespraechAnsicht: View {
     @EnvironmentObject private var nova: Nova
     @EnvironmentObject private var sprecher: Sprecher
     @EnvironmentObject private var zuhoerer: Zuhoerer
-    @State private var eingabe = ""
+    private var eingabe: Binding<String> {
+        Binding(get: { nova.chatEntwurf }, set: { nova.chatEntwurf = $0 })
+    }
     @State private var vorlesen = false
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var schema
@@ -136,11 +138,11 @@ struct GespraechAnsicht: View {
                     .frame(minHeight: Mass.fingerziel)
                     if !sprecher.hinweis.isEmpty { Text(sprecher.hinweis).font(.footnote) }
                 }
-                Chatzeile(tippt: $tippt, bereit: nova.gekoppelt, text: $eingabe) { text, gesprochen in
+                Chatzeile(tippt: $tippt, bereit: nova.gekoppelt && nova.unterwegs == nil, text: eingabe) { text, gesprochen in
                     sprecher.stopp()
                     let angenommen = nova.senden(text, gesprochen: gesprochen)
                     if angenommen { vorlesen = gesprochen }
-                    return angenommen
+                    return false   // Erst die bestätigte Antwort leert den Entwurf.
                 }
             }
         }

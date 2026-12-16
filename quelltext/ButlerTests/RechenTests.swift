@@ -211,14 +211,93 @@ final class GespraechTests: XCTestCase {
         Beitrag(nr: nr, wer: wer, text: "Testsatz \(nr)", zeit: 1_000 + nr)
     }
 
-    func testTextWirdBereinigtUndGekuerzt() {
+    func testTextBleibtVollstaendig() {
         XCTAssertEqual(Gespraech.bereinigt("  Testsatz eins \n"), "Testsatz eins")
         XCTAssertEqual(Gespraech.bereinigt("  \n\t "), "")
-        XCTAssertEqual(Gespraech.bereinigt(String(repeating: "a", count: Gespraech.hoechstlaenge + 50)).count, Gespraech.hoechstlaenge)
-        // Fällt der Schnitt hinter ein Wort, bleibt am Ende kein Leerraum stehen (Nachtrag Zero, 14.12.).
-        let lang = String(repeating: "a", count: Gespraech.hoechstlaenge - 2) + " \n " + String(repeating: "b", count: 50)
-        XCTAssertEqual(Gespraech.bereinigt(lang), String(repeating: "a", count: Gespraech.hoechstlaenge - 2))
+        let lang = String(repeating: "Wort ", count: 2399) + "Ende!"
+        XCTAssertEqual(Gespraech.bereinigt(lang), lang)
+        XCTAssertTrue(Gespraech.passt(lang))
+        XCTAssertFalse(Gespraech.passt(lang + "ä"))
+        XCTAssertEqual(Gespraech.bereinigt(lang + "ä"), lang + "ä")
+        XCTAssertFalse(Gespraech.passt(lang + "\u{301}"))
         XCTAssertEqual(Gespraech.hoechstlaenge, Vertrag.textHoechstens)
+    }
+
+    func testPauseUndZwischenstaende() {
+        var d = DiktatVerlauf()
+        d.uebernehmen("Ein")
+        d.uebernehmen("Ein Test")
+        d.uebernehmen("Ein Test für heute.")
+        d.uebernehmen("Ein Test")
+        d.uebernehmen("")
+        d.uebernehmen("heute.")
+        XCTAssertEqual(d.text, "Ein Test für heute.")
+        d.uebernehmen("Und")
+        d.uebernehmen("Und später ins Tal")
+        d.uebernehmen("Und später ins Bad.")
+        d.uebernehmen("Und später ins Bad.")
+        XCTAssertEqual(d.text, "Ein Test für heute. Und später ins Bad.")
+        XCTAssertEqual(Diktat.zusammen(vorher: "Schon getippt.", gesprochen: d.text),
+                       "Schon getippt. Ein Test für heute. Und später ins Bad.")
+    }
+
+    func testUmgeschriebeneWorte() {
+        for (alt, neu) in [
+            ("Ich möchte das Regal auf bauen", "Ich möchte das Regal aufbauen."),
+            ("Das kostet zwei tausend Euro", "Das kostet 2000 Euro."),
+            ("Mir", "Wir fahren morgen."),
+            ("Ihr könnt", "Wir können heute."),
+            ("Am Montag in Bern treffen wir uns dann wieder am Bahnhof",
+             "Am Montag in Bremen treffen wir uns dann wieder am Bahnhof.")
+        ] {
+            var d = DiktatVerlauf()
+            d.uebernehmen(alt, von: 0.1, bis: 3)
+            d.uebernehmen(neu, von: 0.1, bis: 3.2)
+            XCTAssertEqual(d.text, neu)
+        }
+        var d = DiktatVerlauf()
+        d.uebernehmen("Ich möchte das Regal auf bauen")
+        d.uebernehmen("Ich möchte das Regal aufbauen")
+        XCTAssertEqual(d.text, "Ich möchte das Regal aufbauen")
+        d.uebernehmen("Dann")
+        XCTAssertEqual(d.text, "Ich möchte das Regal aufbauen Dann")
+    }
+
+    func testGleichesWortAmWechsel() {
+        var d = DiktatVerlauf()
+        d.uebernehmen("Zuerst nein nein", von: 0.1, bis: 43.5)
+        d.naechsterAbschnitt(mitUeberlappung: true, wechselBei: 43)
+        d.uebernehmen("Nein nein nein weiter", von: 0.1, bis: 2, wortzeiten: [0.1, 0.6, 0.9, 1.4])
+        XCTAssertEqual(d.text, "Zuerst nein nein nein nein weiter")
+        d.naechsterAbschnitt(mitUeberlappung: true, wechselBei: 43)
+        d.uebernehmen("Weiter geht es", von: 1, bis: 2, wortzeiten: [1, 1.3, 1.8])
+        XCTAssertEqual(d.text, "Zuerst nein nein nein nein weiter Weiter geht es")
+    }
+
+    func testWiederholungMitPause() {
+        var d = DiktatVerlauf()
+        d.uebernehmen("Ja.", von: 0.1, bis: 0.7)
+        d.uebernehmen("Ja.", von: 3.2, bis: 3.8)
+        d.uebernehmen("Ja. Weiter.", von: 3.2, bis: 5.2)
+        XCTAssertEqual(d.text, "Ja. Ja. Weiter.")
+    }
+
+    func testVieleAbschnitteMitUebergang() {
+        var d = DiktatVerlauf()
+        d.uebernehmen("Der Start")
+        var erwartet = "Der Start"
+        for i in 1...40 {
+            d.naechsterAbschnitt(mitUeberlappung: true)
+            let vorher = i == 1 ? "Start" : "Teil \(i - 1)."
+            let satz = String(repeating: "Wir gehen am Fluss entlang. ", count: 8) + "Teil \(i)."
+            d.uebernehmen(vorher)
+            d.uebernehmen(vorher + " " + satz)
+            erwartet += " " + satz
+            XCTAssertEqual(d.text, erwartet)
+        }
+        d.naechsterAbschnitt(mitUeberlappung: false)
+        d.uebernehmen("Letzter Satz.")
+        XCTAssertEqual(d.text, erwartet + " Letzter Satz.")
     }
 
     func testVerlaufWirdGeordnetUndJedeNummerNurEinmal() {

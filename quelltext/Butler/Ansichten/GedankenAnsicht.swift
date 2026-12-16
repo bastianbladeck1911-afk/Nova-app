@@ -9,7 +9,10 @@ struct GedankenAnsicht: View {
     @Environment(\.colorScheme) private var schema
     @Environment(\.scenePhase) private var phase
     @FocusState private var tippt: Bool
-    @State private var text = ""
+    private var text: String {
+        get { nova.gedankenText }
+        nonmutating set { nova.gedankenText = newValue }
+    }
     @State private var entwurf = Entwurf()
     @State private var bearbeiten = false
     @State private var hinweis = ""
@@ -42,12 +45,6 @@ struct GedankenAnsicht: View {
             arbeit = nil
             sprecher.stopp()
             zuhoerer.abbrechen()
-        }
-        .onChange(of: zuhoerer.hoert) { _, an in
-            if !an && !gesperrt && kommando(text) {
-                zuhoerer.abbrechen()
-                text = ""
-            }
         }
     }
 
@@ -165,7 +162,7 @@ struct GedankenAnsicht: View {
                 }
             } else if bestaetigtGerade {
                 ProgressView()
-            } else if !text.isEmpty && !zuhoerer.hoert {
+            } else if !text.isEmpty && !zuhoerer.hoert && !zuhoerer.wartet {
                 Button("Eingabe verwerfen") {
                     zuhoerer.abbrechen()
                     text = ""
@@ -175,7 +172,7 @@ struct GedankenAnsicht: View {
                 Text("Du kannst unten auch sagen, was anders sein soll.")
                     .font(.footnote).foregroundStyle(farbe.tinte2)
             }
-            Chatzeile(tippt: $tippt, bereit: !gesperrt, text: $text, gedanken: true) { roh, gesprochen in
+            Chatzeile(tippt: $tippt, bereit: !gesperrt, text: Binding(get: { text }, set: { text = $0 }), gedanken: true) { roh, gesprochen in
                 sortieren(roh, vorlesen: gesprochen)
             }.disabled(gesperrt)
         }
@@ -211,7 +208,7 @@ struct GedankenAnsicht: View {
         let neu = roh.trimmingCharacters(in: .whitespacesAndNewlines)
         if kommando(neu) { return true }
         let bisher = entwurf.kontext
-        guard !neu.isEmpty, neu.unicodeScalars.count <= 2000, bisher.unicodeScalars.count <= 2800 else {
+        guard !neu.isEmpty, Gespraech.passt(neu), bisher.unicodeScalars.count <= 15_000 else {
             hinweis = "Bitte kürze die Eingabe oder ändere die Karte direkt."
             return false
         }
@@ -223,7 +220,7 @@ struct GedankenAnsicht: View {
             guard !Task.isCancelled else { return }
             arbeit = nil
             guard let antwort else {
-                hinweis = "Keine Antwort. Dein Text bleibt hier, solange die Seite offen ist."
+                hinweis = "Keine Antwort. Dein Text bleibt hier."
                 return
             }
             if !antwort.hinweis.isEmpty { hinweis = antwort.hinweis; return }
@@ -235,7 +232,7 @@ struct GedankenAnsicht: View {
             entwurf.punkte = antwort.punkte
             entwurf.frage = antwort.frage
             bearbeiten = false
-            text = ""
+            if text == roh { text = "" }
             if vorlesen && phase == .active { sprecher.lies(entwurf.lesetext) }
         }
         // Der Text bleibt bei Fehlern und Unterbrechungen in der Eingabe.

@@ -10,7 +10,7 @@ struct Chatzeile: View {
     let bereit: Bool
     @Binding var text: String
     var gedanken = false
-    /// Schickt den Text an Nova (zweiter Wert: wurde er gesprochen?). Antwort: Wurde er angenommen?
+    /// Schickt den Text an Nova (zweiter Wert: wurde er gesprochen?). Nur sofort verarbeitete Befehle dürfen die Zeile gleich leeren.
     let senden: (String, Bool) -> Bool
 
     @EnvironmentObject private var erlaubnisse: Erlaubnisse
@@ -19,8 +19,6 @@ struct Chatzeile: View {
     @EnvironmentObject private var sprecher: Sprecher
     @Environment(\.scenePhase) private var phase
     @State private var sichtbar = false
-    @State private var meineAufnahme = false
-    @State private var vorDemSprechen = ""
     @State private var gesprochen = false
     @State private var fehlt: ErlaubnisArt?
 
@@ -52,8 +50,8 @@ struct Chatzeile: View {
                     .padding(.vertical, 15)
                     .frame(minHeight: Mass.knopf)
                     .glas(ecke: Mass.knopf / 2)
-                    .disabled(zuhoerer.hoert)
-                if knopf == .senden && bereit && !leer {
+                    .disabled(zuhoerer.hoert || zuhoerer.wartet)
+                if knopf == .senden && bereit && !leer && !zuhoerer.wartet {
                     Button {
                         tippt.wrappedValue = false
                         Task { await sprechen() }
@@ -77,30 +75,16 @@ struct Chatzeile: View {
         .onAppear { sichtbar = true }
         .onDisappear {
             sichtbar = false
-            meineAufnahme = false
             zuhoerer.abbrechen()
-        }
-        .onChange(of: zuhoerer.gehoert) { _, neu in
-            guard meineAufnahme, !neu.isEmpty else { return }
-            text = Diktat.zusammen(vorher: vorDemSprechen, gesprochen: neu)
-            if !neu.isEmpty {
-                gesprochen = true
-            }
         }
         .onChange(of: text) { _, neu in
             if neu.isEmpty { gesprochen = false }
-        }
-        .onChange(of: tippt.wrappedValue) { _, tipptJetzt in
-            if tipptJetzt, !zuhoerer.hoert {
-                meineAufnahme = false
-                zuhoerer.abbrechen()       // ein verspätetes Schlusswort soll nichts Getipptes überschreiben
-            }
         }
     }
 
     private var rundknopf: some View {
         let gefuellt = knopf != .sprechen
-        let gesperrt = knopf == .senden && (leer || !bereit)
+        let gesperrt = zuhoerer.wartet || (knopf == .senden && (leer || !bereit || !Gespraech.passt(text)))
         return Button(action: tippen) {
             Image(systemName: symbol)
                 .font(.system(size: 20, weight: .semibold))
@@ -135,7 +119,11 @@ struct Chatzeile: View {
     /// Ein Satz über der Zeile, nur wenn es etwas zu sagen gibt.
     @ViewBuilder
     private var hinweis: some View {
-        if zuhoerer.hoert {
+        if !Gespraech.passt(text) {
+            hinweisText("Dein Text ist noch ganz da. Sende höchstens 12.000 Zeichen auf einmal.")
+        } else if zuhoerer.wartet {
+            hinweisText("Ich ergänze die letzten Wörter …")
+        } else if zuhoerer.hoert {
             hinweisText(sprecher.wahl == "aus" ? "Ich höre zu. Noch nichts gesendet." :
                         "Ich höre zu. Erst der Pfeil sendet. Danach lese ich die Antwort vor.")
         } else if let meldung = zuhoerer.meldung {
@@ -166,7 +154,7 @@ struct Chatzeile: View {
         case .stopp:
             zuhoerer.beenden()
         case .senden:
-            meineAufnahme = false
+            guard bereit, !zuhoerer.wartet, Gespraech.passt(text) else { return }
             zuhoerer.abbrechen()
             if senden(text, gesprochen) {
                 text = ""
@@ -186,9 +174,12 @@ struct Chatzeile: View {
             await erlaubnisse.fragen(art)
         }
         fehlt = noetig.first { erlaubnisse.stand($0) != .erlaubt }
-        guard fehlt == nil, sichtbar, phase == .active, !zuhoerer.hoert else { return }
-        meineAufnahme = true
-        vorDemSprechen = text
-        zuhoerer.starten()
+        guard fehlt == nil, sichtbar, phase == .active, !zuhoerer.hoert, !zuhoerer.wartet else { return }
+        let davor = text
+        zuhoerer.starten { neu in
+            guard !neu.isEmpty else { return }
+            text = Diktat.zusammen(vorher: davor, gesprochen: neu)
+            gesprochen = true
+        }
     }
 }

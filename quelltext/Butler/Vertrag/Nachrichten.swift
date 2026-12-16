@@ -6,8 +6,8 @@ import Foundation
 
 enum Vertrag {
     static let version = 2
-    static let hoechstlaenge = 16_000
-    static let textHoechstens = 2_000
+    static let hoechstlaenge = 60_000
+    static let textHoechstens = 12_000
 }
 
 enum NachrichtArt: String, Codable {

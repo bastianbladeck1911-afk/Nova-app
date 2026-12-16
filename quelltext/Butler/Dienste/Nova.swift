@@ -19,6 +19,16 @@ final class Nova: ObservableObject {
     @Published private(set) var gespraech = Gespraech()
     /// Der eigene Text, solange Nova noch nachdenkt. Danach steht er im Gespräch.
     @Published private(set) var unterwegs: String?
+
+    // Nur im Arbeitsspeicher. Ein Seitenwechsel oder die Face-ID-Sperre
+    // verdeckt Entwürfe. Eine neue Kopplung darf sie nie übernehmen.
+    @Published var chatEntwurf = ""
+    @Published var gedankenText = ""
+
+    private func entwuerfeVerwerfen() {
+        chatEntwurf = ""
+        gedankenText = ""
+    }
     @Published private(set) var vorschlag: Vorschlag?
     @Published private(set) var auftragskarte: AuftragKarte?
     @Published private(set) var raeume: [Raum]?
@@ -268,6 +278,7 @@ final class Nova: ObservableObject {
         let kopf = try JSONDecoder().decode(AntwortKopf.self, from: roh)
         guard kopf.ok else {
             if kopf.grund == .unbekanntesGeraet || kopf.grund == .geraetGesperrt {
+                entwuerfeVerwerfen()
                 stand = .abgelehnt(kopf.grund)
                 if basis != nil { sperren("Dieses Gerät hat keinen Zugang mehr.") }
             }
@@ -365,6 +376,7 @@ final class Nova: ObservableObject {
     }
 
     private func koppelnVerwerfen() {
+        entwuerfeVerwerfen()
         versuch = nil
         kopplung = nil
         Merker.entfernen()
@@ -394,6 +406,7 @@ final class Nova: ObservableObject {
     /// Trennt die App von Nova: Schlüssel und Kopplung verschwinden vom iPhone. Am Mini-PC bleibt das Gerät in der
     /// Liste, kann aber nichts mehr unterschreiben.
     func entkoppeln() {
+        entwuerfeVerwerfen()
         sperren()
         Schluesselbund.entfernen(.geraet)
         Schluesselbund.entfernen(.freigabe)
@@ -440,10 +453,10 @@ final class Nova: ObservableObject {
 
     private var kalenderBis = Date.distantPast
 
-    /// Schickt einen Text an Nova und wartet auf die Antwort. Antwort: Wurde er angenommen (dann leert sich die Zeile)?
+    /// Schickt einen Text an Nova und wartet auf die Antwort. Rückgabe bedeutet nur, dass das Senden begonnen hat.
     func senden(_ roh: String, gesprochen: Bool) -> Bool {
         let text = Gespraech.bereinigt(roh)
-        guard gekoppelt, unterwegs == nil, !text.isEmpty else { return false }
+        guard gekoppelt, unterwegs == nil, !text.isEmpty, Gespraech.passt(text) else { return false }
         let start = anmeldung
         unterwegs = text
         vorschlag = nil
@@ -458,6 +471,8 @@ final class Nova: ObservableObject {
                 let daten = mit ? await KalenderText.holen() : nil
                 guard start == anmeldung else { return }
                 let antwort: ChatAntwort = try await frage(.chatSenden, ChatSenden(text: text, eingabe: gesprochen ? "sprache" : "text", daten: daten))
+                guard start == anmeldung else { return }
+                if chatEntwurf == roh { chatEntwurf = "" }
                 gespraech.aufnehmen([antwort.beitrag, antwort.antwort])
                 vorschlag = antwort.vorschlag
                 auftragskarte = antwort.auftrag
