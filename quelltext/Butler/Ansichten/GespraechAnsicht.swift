@@ -8,6 +8,10 @@ struct GespraechAnsicht: View {
     let menueOeffnen: () -> Void
 
     @EnvironmentObject private var nova: Nova
+    @EnvironmentObject private var sprecher: Sprecher
+    @EnvironmentObject private var zuhoerer: Zuhoerer
+    @State private var eingabe = ""
+    @State private var vorlesen = false
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var schema
     @FocusState private var tippt: Bool
@@ -87,7 +91,14 @@ struct GespraechAnsicht: View {
             .onChange(of: nova.gespraech.beitraege.last?.nr) { _, _ in
                 nachUnten(rolle)
             }
-            .onChange(of: nova.unterwegs) { _, _ in
+            .onChange(of: nova.unterwegs) { _, offen in
+                if offen == nil && vorlesen {
+                    vorlesen = false
+                    if phase == .active, nova.meldung == nil, !zuhoerer.hoert,
+                       let letzte = nova.gespraech.beitraege.last, letzte.vonNova {
+                        sprecher.lies(letzte.text)
+                    }
+                }
                 nachUnten(rolle)
             }
             .onChange(of: nova.vorschlag) { _, _ in
@@ -109,8 +120,28 @@ struct GespraechAnsicht: View {
         }
         .background(TiefblauGrund())
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Chatzeile(tippt: $tippt, bereit: nova.gekoppelt) { text, gesprochen in
-                nova.senden(text, gesprochen: gesprochen)
+            VStack(spacing: 0) {
+                if nova.basis?.eingeschraenkt != true && nova.basis != nil && !zuhoerer.hoert {
+                    HStack(spacing: 20) {
+                        NavigationLink(value: GedankenZiel.ordnen) {
+                            Label("Gedanken ordnen", systemImage: "list.bullet.indent")
+                        }
+                        if sprecher.spricht {
+                            Button("Stopp") { sprecher.stopp() }
+                        } else if let letzte = nova.gespraech.beitraege.last, letzte.vonNova, sprecher.wahl != "aus" {
+                            Button("Vorlesen") { sprecher.lies(letzte.text) }
+                        }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .frame(minHeight: Mass.fingerziel)
+                    if !sprecher.hinweis.isEmpty { Text(sprecher.hinweis).font(.footnote) }
+                }
+                Chatzeile(tippt: $tippt, bereit: nova.gekoppelt, text: $eingabe) { text, gesprochen in
+                    sprecher.stopp()
+                    let angenommen = nova.senden(text, gesprochen: gesprochen)
+                    if angenommen { vorlesen = gesprochen }
+                    return angenommen
+                }
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -133,6 +164,10 @@ struct GespraechAnsicht: View {
                     .foregroundStyle(farbe.tinte2)
                     .accessibilityLabel("Nova")
             }
+        }
+        .onDisappear {
+            vorlesen = false
+            sprecher.stopp()
         }
         .task {
             await nova.auffrischen()

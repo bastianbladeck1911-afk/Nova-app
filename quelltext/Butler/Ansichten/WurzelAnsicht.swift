@@ -6,6 +6,8 @@ import SwiftUI
 struct WurzelAnsicht: View {
     @StateObject private var erlaubnisse = Erlaubnisse()
     @StateObject private var zuhoerer = Zuhoerer()
+    @StateObject private var sprecher = Sprecher()
+    @AppStorage("NovaStimme") private var stimmwahl = "mann"
     @StateObject private var daten = Geraetedaten()
     @StateObject private var nova = Nova()
     @ObservedObject private var mitteilungen = Mitteilungen.gemeinsam
@@ -30,6 +32,9 @@ struct WurzelAnsicht: View {
                         .navigationDestination(for: Ziel.self) { _ in
                             KoppelAnsicht()
                         }
+                        .navigationDestination(for: GedankenZiel.self) { _ in
+                            GedankenAnsicht()
+                        }
                         .navigationDestination(for: MeineSeite.self) { seite in
                             FundamentAnsicht(seite: seite)
                         }
@@ -50,6 +55,8 @@ struct WurzelAnsicht: View {
         .task(id: nova.basis != nil) { await nova.pruefeLaufzeit() }
         .onChange(of: nova.basis != nil) { _, offen in
             if !offen {
+                sprecher.stopp()
+                zuhoerer.abbrechen()
                 weg = NavigationPath()
                 menueOffen = false
             } else {
@@ -62,6 +69,8 @@ struct WurzelAnsicht: View {
         .modifier(NovaTinte())
         .environmentObject(erlaubnisse)
         .environmentObject(zuhoerer)
+        .environmentObject(sprecher)
+        .onChange(of: stimmwahl, initial: true) { _, neu in sprecher.wahl = neu }
         .environmentObject(daten)
         .environmentObject(nova)
         .task {
@@ -86,6 +95,7 @@ struct WurzelAnsicht: View {
                     weg = NavigationPath()
                     menueOffen = false
                 }
+                sprecher.stopp()
                 zuhoerer.abbrechen()           // im Hintergrund wird nie zugehört
             }
         }

@@ -1,12 +1,14 @@
 // Einstellungen (Auftrag 023, 025): schlicht wie am iPhone, eine Liste mit Unterseiten.
 // Echt sind: die Verbindung zu Nova zu Hause, die Wahl „Aussehen“ und je Erlaubnis eine Seite mit Stand,
-// Zweck, Grenze und dem Weg, sie zurückzunehmen. Was noch nicht geht (Stimme, Ruhezeiten), steht hier nicht.
+// Zweck, Grenze und dem Weg, sie zurückzunehmen. Die Stimme lässt sich umstellen und direkt anhören.
 import SwiftUI
 import UIKit
 
 struct EinstellungenAnsicht: View {
     @EnvironmentObject private var erlaubnisse: Erlaubnisse
     @EnvironmentObject private var nova: Nova
+    @EnvironmentObject private var sprecher: Sprecher
+    @AppStorage("NovaStimme") private var stimmwahl = "mann"
     @AppStorage(Aussehen.merkname) private var aussehen = Aussehen.automatisch.rawValue
     @Environment(\.colorScheme) private var schema
 
@@ -62,6 +64,31 @@ struct EinstellungenAnsicht: View {
                 }
                 .listRowBackground(farbe.flaeche)
             }
+
+            Section {
+                Picker("Stimme", selection: $stimmwahl) {
+                    Text("Männlich").tag("mann")
+                    Text("Weiblich").tag("frau")
+                    Text("iPhone-Stimme").tag("system")
+                    Text("Aus").tag("aus")
+                }
+                if stimmwahl != "aus" {
+                    Button(sprecher.spricht ? "Stopp" : "Stimme anhören") {
+                        if sprecher.spricht { sprecher.stopp() }
+                        else {
+                            sprecher.wahl = stimmwahl
+                            sprecher.lies("Hallo, hier ist Nova. Lass uns mit einer Sache anfangen.")
+                        }
+                    }
+                    if !sprecher.hinweis.isEmpty { Text(sprecher.hinweis) }
+                }
+            } header: {
+                Text("Vorlesen").textCase(nil)
+            } footer: {
+                Text("Bei gesprochenen Fragen liest Nova die Antwort vor. Im Lautlosmodus bleibt es still. Mit „Aus“ schaltest du das Vorlesen ab.")
+            }
+            .listRowBackground(farbe.flaeche)
+            .onDisappear { sprecher.stopp() }
 
             Section {
                 Picker("Aussehen", selection: $aussehen) {

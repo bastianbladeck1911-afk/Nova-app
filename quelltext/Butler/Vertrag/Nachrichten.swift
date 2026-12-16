@@ -28,6 +28,7 @@ enum NachrichtArt: String, Codable {
     case browserEingabe = "browser_eingabe"
     case browserAnmelden = "browser_anmelden"
     case browserEnde = "browser_ende"
+    case basisSortieren = "basis_sortieren"
     case basisAnfrage = "basis_anfrage"
     case basisStart = "basis_start"
     case basisLesen = "basis_lesen"
@@ -100,8 +101,10 @@ struct Leer: Codable {}
 
 struct BasisAnfang: Codable { let anfang: String }
 struct BasisSitzung: Codable { let sitzung: String }
+struct SortierWunsch: Codable { let sitzung, text, bisher: String }
 struct BasisWunsch: Codable {
     let sitzung, beleg, aktion, wahl, titel: String
+    var paket: String? = nil
 }
 
 

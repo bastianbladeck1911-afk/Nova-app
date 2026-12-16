@@ -6,6 +6,69 @@ import Foundation
 import XCTest
 @testable import Butler
 
+final class GedankenTests: XCTestCase {
+    let aufgabe = Gedanke(art: "Aufgabe", titel: "Regal aufbauen", wann: "Freitag", schritt: "Werkzeug bereitlegen.")
+    let idee = Gedanke(art: "Idee", titel: "Malen", wann: "", schritt: "Stifte suchen.")
+
+    private var basis: MeineBasis {
+        MeineBasis(sitzung: "probe", beleg: "eins", konten: [], andere: [], aufgaben: [],
+                   anbieter: "aus", ruhe: "normal", hinweis: "", verbrauch: 0,
+                   grenze: 0, kosten: 0, sicherung: false, still: true, eingeschraenkt: false)
+    }
+
+    func testPersoenlicheAuswahl() {
+        var karte = Entwurf(punkte: [aufgabe, idee])
+        XCTAssertTrue(karte.gueltig)
+        XCTAssertEqual(karte.zeilen.count, 2)
+        XCTAssertTrue(karte.lesetext.contains("Werkzeug"))
+        XCTAssertTrue(karte.kontext.contains("Malen"))
+        karte.entferne(1)
+        XCTAssertFalse(karte.kontext.contains("Malen"))
+        karte.punkte[0].wann = "Samstag"
+        let w = karte.plan(basis, .ja)?.wunsch
+        XCTAssertEqual(w?.aktion, "karte_ja")
+        XCTAssertEqual(w?.beleg, basis.beleg)
+        XCTAssertTrue(w?.paket?.contains("Samstag") == true)
+        XCTAssertFalse(w?.paket?.contains("Freitag") == true)
+        XCTAssertFalse(w?.paket?.contains("Malen") == true)
+    }
+
+    func testRueckfrageBleibtOffen() {
+        var karte = Entwurf(punkte: [idee], frage: "Was fehlt?", ursprung: "Bild und noch etwas")
+        XCTAssertTrue(karte.kontext.contains("Bild und noch etwas"))
+        XCTAssertTrue(karte.plan(basis, .ja) == nil)
+        karte.frage = ""
+        XCTAssertFalse(karte.kontext.contains("Bild und noch etwas"))
+        XCTAssertEqual(karte.plan(basis, .spaeter)?.wunsch.aktion, "karte_spaeter")
+        karte.platz = "probe"
+        XCTAssertEqual(karte.plan(basis, .nein)?.wunsch.wahl, "probe")
+        XCTAssertTrue(karte.plan(basis, .nein)?.wunsch.paket == nil)
+    }
+
+    func testZweiGleicheUndUngueltigePunkte() {
+        var karte = Entwurf(punkte: [idee, idee])
+        XCTAssertFalse(karte.gueltig)
+        karte.entferne(1)
+        karte.punkte[0].art = "Ausführen"
+        XCTAssertFalse(karte.gueltig)
+        karte.punkte = [aufgabe]
+        karte.punkte[0].schritt = ""
+        XCTAssertFalse(karte.gueltig)
+        XCTAssertTrue(karte.plan(basis, .ja) == nil)
+        karte.punkte = [aufgabe]
+        karte.punkte[0].titel = "Zwei\nZeilen"
+        XCTAssertFalse(karte.gueltig)
+        XCTAssertEqual(Gedanke.vergleich("Straße"), Gedanke.vergleich("STRASSE"))
+    }
+
+    func testSprachpausenUndBefehle() {
+        XCTAssertEqual(Entwurf.befehl("Stopp!"), "stopp")
+        XCTAssertEqual(Entwurf.befehl(" Anders. "), "anders")
+        XCTAssertEqual(Entwurf.befehl("Vergiss den letzten Punkt."), "vergiss den letzten punkt")
+        XCTAssertEqual(Diktat.zusammen(vorher: "Regal", gesprochen: "am Freitag"), "Regal am Freitag")
+    }
+}
+
 final class FundamentTests: XCTestCase {
     private func stand(_ anbieter: String, _ benutzt: Int, _ kosten: Int = 0) -> MeineBasis {
         MeineBasis(sitzung: "probe", beleg: "eins", konten: [], andere: [], aufgaben: [],

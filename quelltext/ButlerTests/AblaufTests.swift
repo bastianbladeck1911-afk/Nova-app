@@ -24,6 +24,47 @@ final class AblaufTests: XCTestCase {
     private let basis = #"{"ok":true,"grund":"ok","daten":{"sitzung":"probe","beleg":"eins","konten":[],"andere":[],"aufgaben":[],"anbieter":"kurz","ruhe":"normal","hinweis":"","verbrauch":0,"grenze":5,"kosten":0,"sicherung":false,"still":true}}"#
 
     @MainActor
+    func testSortierenOhneWeitergabe() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        let gesperrt = await app.ordnen(text: "Probe", bisher: "")
+        XCTAssertNil(gesperrt)
+        XCTAssertTrue(leitung.nachrichten.isEmpty)
+        let antwort = #"{"ok":true,"grund":"ok","daten":{"punkte":[{"art":"Idee","titel":"Malen","wann":"","schritt":"Stifte suchen."}],"frage":"","hinweis":""}}"#
+        leitung.antworten = [anfang, basis, verlauf, fragen, antwort]
+        await app.anmelden()
+        let ergebnis = await app.ordnen(text: "Mal wieder malen", bisher: "")
+        XCTAssertEqual(ergebnis?.punkte.first?.titel, "Malen")
+        XCTAssertEqual(leitung.nachrichten.count, 5)
+        let letzte = try XCTUnwrap(leitung.nachrichten.last)
+        let an = try JSONDecoder().decode(Koerper<SortierWunsch>.self, from: Data(letzte.koerper.utf8))
+        XCTAssertEqual(an.art, .basisSortieren)
+        XCTAssertEqual(an.inhalt.bisher, "")
+        XCTAssertEqual(app.basis?.aufgaben.count, 0)
+        XCTAssertNil(app.auftragskarte)
+        XCTAssertNil(app.vorschlag)
+    }
+
+    @MainActor
+    func testKartenJaMitFreigabe() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        leitung.antworten = [anfang, basis, verlauf, fragen, basis]
+        await app.anmelden()
+        let stand = try XCTUnwrap(app.basis)
+        let karte = Entwurf(punkte: [Gedanke(art: "Wunsch", titel: "Malen", wann: "", schritt: "Farbe aussuchen.")])
+        let plan = try XCTUnwrap(karte.plan(stand, .ja))
+        let ok = await app.basisLaden(plan)
+        XCTAssertTrue(ok)
+        let letzte = try XCTUnwrap(leitung.nachrichten.last)
+        let an = try JSONDecoder().decode(Koerper<BasisWunsch>.self, from: Data(letzte.koerper.utf8))
+        XCTAssertEqual(an.art, .basisAendern)
+        XCTAssertEqual(an.schluessel, .freigabe)
+        XCTAssertEqual(an.inhalt.aktion, "karte_ja")
+        XCTAssertTrue(an.inhalt.paket?.contains("Malen") == true)
+    }
+
+    @MainActor
     func testPersoenlicheAnmeldung() async throws {
         let leitung = TestLeitung()
         let app = Nova(simuliertMit: leitung)

@@ -32,6 +32,7 @@ struct MeineBasis: Decodable {
     let verbrauch, grenze, kosten: Int
     let sicherung, still: Bool
     let eingeschraenkt: Bool?
+    var spaeter: [WartendeKarte]? = nil
 
     var rest: Int { max(0, grenze - verbrauch) }
     var kannZaehlen: Bool { ["kurz", "satz"].contains(anbieter) && rest > 0 && kosten == 0 }
@@ -70,6 +71,7 @@ struct AnderesGeraet: Decodable, Identifiable {
 
 struct Merkaufgabe: Decodable, Identifiable {
     let platz, titel, status, ergebnis, quelle, anbieter: String
+    var gedanke: Gedanke? = nil
     var id: String { platz }
     var offen: Bool { status == "offen" || status == "wartet" }
     var stand: String {
@@ -85,7 +87,7 @@ struct Merkaufgabe: Decodable, Identifiable {
 
 struct BasisPlan {
     let frage: String
-    let wunsch: BasisWunsch
+    var wunsch: BasisWunsch
     init(_ basis: MeineBasis, _ frage: String, _ aktion: String, _ wahl: String = "", titel: String = "") {
         self.frage = frage
         self.wunsch = BasisWunsch(sitzung: basis.sitzung, beleg: basis.beleg, aktion: aktion, wahl: wahl, titel: titel)

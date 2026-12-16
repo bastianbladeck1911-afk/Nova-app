@@ -67,6 +67,20 @@ final class Nova: ObservableObject {
     @Published private(set) var laeuftAb = false
     private var anmeldung = 0
 
+    // Kein Verlauf, keine Kontakte und kein Kalender. Nur die aktive Karte.
+    func ordnen(text: String, bisher: String) async -> Gedankenantwort? {
+        guard let stand = basis, stand.eingeschraenkt != true else { return nil }
+        let start = anmeldung
+        do {
+            let eingabe = SortierWunsch(sitzung: stand.sitzung, text: text, bisher: bisher)
+            let antwort: Gedankenantwort = try await frage(.basisSortieren, eingabe)
+            guard !Task.isCancelled, start == anmeldung, stand.sitzung == basis?.sitzung else { return nil }
+            return antwort
+        } catch {
+            return nil
+        }
+    }
+
     func anmelden() async {
         guard gekoppelt, !basisLaedt, basis == nil else { return }
         let start = anmeldung
@@ -176,6 +190,8 @@ final class Nova: ObservableObject {
                 sperren("Bitte melde dich erneut an.")
             case NovaFehler.abgelehnt(.geraetGesperrt), NovaFehler.abgelehnt(.unbekanntesGeraet):
                 sperren("Dieses Gerät hat keinen Zugang mehr.")
+            case NovaFehler.abgelehnt(.nichtErlaubt):
+                basisMeldung = "Nichts übernommen. Prüfe doppelte Titel oder lange Zahlen und aktualisiere die Karte."
             case is SchluesselFehler:
                 basisMeldung = "Nicht bestätigt. Du kannst es erneut versuchen."
             default:

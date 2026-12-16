@@ -8,13 +8,18 @@ struct Chatzeile: View {
     var tippt: FocusState<Bool>.Binding
     /// Ist die App mit Nova verbunden? Sonst bleibt der Senden-Knopf gesperrt, und der Text bleibt stehen.
     let bereit: Bool
+    @Binding var text: String
+    var gedanken = false
     /// Schickt den Text an Nova (zweiter Wert: wurde er gesprochen?). Antwort: Wurde er angenommen?
     let senden: (String, Bool) -> Bool
 
     @EnvironmentObject private var erlaubnisse: Erlaubnisse
     @EnvironmentObject private var zuhoerer: Zuhoerer
     @Environment(\.colorScheme) private var schema
-    @State private var text = ""
+    @EnvironmentObject private var sprecher: Sprecher
+    @Environment(\.scenePhase) private var phase
+    @State private var sichtbar = false
+    @State private var meineAufnahme = false
     @State private var vorDemSprechen = ""
     @State private var gesprochen = false
     @State private var fehlt: ErlaubnisArt?
@@ -24,6 +29,7 @@ struct Chatzeile: View {
     }
 
     private var farbe: Tiefblau { .fuer(schema) }
+    private var platzhalter: String { gedanken ? "Was geht dir durch den Kopf?" : "Schreib an Nova" }
     private var leer: Bool { Gespraech.bereinigt(text).isEmpty }
 
     private var knopf: Knopf {
@@ -35,8 +41,8 @@ struct Chatzeile: View {
         VStack(alignment: .leading, spacing: 10) {
             hinweis
             HStack(alignment: .bottom, spacing: 12) {
-                TextField("Schreib an Nova", text: $text,
-                          prompt: Text(zuhoerer.hoert ? "Ich höre zu …" : "Schreib an Nova").foregroundStyle(farbe.tinte2),
+                TextField(platzhalter, text: $text,
+                          prompt: Text(zuhoerer.hoert ? "Ich höre zu …" : platzhalter).foregroundStyle(farbe.tinte2),
                           axis: .vertical)
                     .lineLimit(1...5)
                     .focused(tippt)
@@ -47,6 +53,14 @@ struct Chatzeile: View {
                     .frame(minHeight: Mass.knopf)
                     .glas(ecke: Mass.knopf / 2)
                     .disabled(zuhoerer.hoert)
+                if knopf == .senden && bereit && !leer {
+                    Button {
+                        tippt.wrappedValue = false
+                        Task { await sprechen() }
+                    } label: {
+                        Image(systemName: "mic").frame(width: Mass.fingerziel, height: Mass.knopf)
+                    }.accessibilityLabel("Weitersprechen")
+                }
                 rundknopf
             }
         }
@@ -60,14 +74,25 @@ struct Chatzeile: View {
                 .ignoresSafeArea()
         )
         .animation(.novaHerein, value: knopf)
+        .onAppear { sichtbar = true }
+        .onDisappear {
+            sichtbar = false
+            meineAufnahme = false
+            zuhoerer.abbrechen()
+        }
         .onChange(of: zuhoerer.gehoert) { _, neu in
+            guard meineAufnahme, !neu.isEmpty else { return }
             text = Diktat.zusammen(vorher: vorDemSprechen, gesprochen: neu)
             if !neu.isEmpty {
                 gesprochen = true
             }
         }
+        .onChange(of: text) { _, neu in
+            if neu.isEmpty { gesprochen = false }
+        }
         .onChange(of: tippt.wrappedValue) { _, tipptJetzt in
             if tipptJetzt, !zuhoerer.hoert {
+                meineAufnahme = false
                 zuhoerer.abbrechen()       // ein verspätetes Schlusswort soll nichts Getipptes überschreiben
             }
         }
@@ -102,7 +127,7 @@ struct Chatzeile: View {
     private var name: String {
         switch knopf {
         case .sprechen: return "Sprechen"
-        case .senden: return "Senden"
+        case .senden: return gedanken ? "Gedanken sortieren" : "Senden"
         case .stopp: return "Fertig gesprochen"
         }
     }
@@ -111,7 +136,8 @@ struct Chatzeile: View {
     @ViewBuilder
     private var hinweis: some View {
         if zuhoerer.hoert {
-            hinweisText("Ich höre zu. Noch nichts gesendet.")
+            hinweisText(sprecher.wahl == "aus" ? "Ich höre zu. Noch nichts gesendet." :
+                        "Ich höre zu. Erst der Pfeil sendet. Danach lese ich die Antwort vor.")
         } else if let meldung = zuhoerer.meldung {
             hinweisText(meldung)
         } else if let fehlt {
@@ -140,6 +166,7 @@ struct Chatzeile: View {
         case .stopp:
             zuhoerer.beenden()
         case .senden:
+            meineAufnahme = false
             zuhoerer.abbrechen()
             if senden(text, gesprochen) {
                 text = ""
@@ -153,12 +180,14 @@ struct Chatzeile: View {
     }
 
     private func sprechen() async {
+        sprecher.stopp()
         let noetig: [ErlaubnisArt] = [.mikrofon, .sprache]
         for art in noetig where erlaubnisse.stand(art) == .offen {
             await erlaubnisse.fragen(art)
         }
         fehlt = noetig.first { erlaubnisse.stand($0) != .erlaubt }
-        guard fehlt == nil else { return }
+        guard fehlt == nil, sichtbar, phase == .active, !zuhoerer.hoert else { return }
+        meineAufnahme = true
         vorDemSprechen = text
         zuhoerer.starten()
     }

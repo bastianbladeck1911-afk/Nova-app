@@ -184,6 +184,10 @@ struct FundamentAnsicht: View {
         ForEach(liste) { a in
             Section {
                 Text(a.titel).font(.body.weight(.semibold))
+                if let p = a.gedanke {
+                    Text(p.kurz).font(.footnote).foregroundStyle(farbe.tinte2)
+                    if a.offen { Text("Erster Schritt · " + p.schritt) }
+                }
                 Text(a.stand).foregroundStyle(farbe.tinte2)
                 if archiv {
                     Button("Zurückholen") { plan = BasisPlan(s, "„\(a.titel)“ zurückholen?", "zurueck", a.platz) }
