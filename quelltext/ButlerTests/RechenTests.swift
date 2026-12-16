@@ -6,6 +6,44 @@ import Foundation
 import XCTest
 @testable import Butler
 
+final class FundamentTests: XCTestCase {
+    private func stand(_ anbieter: String, _ benutzt: Int, _ kosten: Int = 0) -> MeineBasis {
+        MeineBasis(sitzung: "probe", beleg: "eins", konten: [], andere: [], aufgaben: [],
+                   anbieter: anbieter, ruhe: "normal", hinweis: "", verbrauch: benutzt,
+                   grenze: 5, kosten: kosten, sicherung: false, still: true, eingeschraenkt: false)
+    }
+
+    func testKostenUndPausen() {
+        XCTAssertTrue(stand("kurz", 4).kannZaehlen)
+        XCTAssertTrue(stand("satz", 0).kannZaehlen)
+        XCTAssertFalse(stand("aus", 0).kannZaehlen)
+        XCTAssertFalse(stand("unbekannt", 0).kannZaehlen)
+        XCTAssertFalse(stand("kurz", 5).kannZaehlen)
+        XCTAssertFalse(stand("kurz", 0, 1).kannZaehlen)
+        XCTAssertEqual(stand("satz", 7).rest, 0)
+    }
+
+    func testFolgtDerAuswahl() {
+        let basis = stand("satz", 3)
+        let plan = BasisPlan(basis, "Testkalender trennen?", "trennen", "kalender")
+        XCTAssertEqual(plan.wunsch.sitzung, basis.sitzung)
+        XCTAssertEqual(plan.wunsch.beleg, basis.beleg)
+        XCTAssertEqual(plan.wunsch.aktion, "trennen")
+        XCTAssertEqual(plan.wunsch.wahl, "kalender")
+        XCTAssertEqual(plan.wunsch.titel, "")
+        XCTAssertEqual(basis.aufSeite(.ki), "Ganzer Satz")
+    }
+
+    func testLeserecht() {
+        let konto = ProbeKonto(name: "post", titel: "Testpost", verbunden: true, lesen: false)
+        XCTAssertEqual(konto.stand, "Lesen pausiert")
+        let aufgabe = Merkaufgabe(platz: "eins", titel: "Probe", status: "wartet",
+                                 ergebnis: "", quelle: "", anbieter: "")
+        XCTAssertTrue(aufgabe.offen)
+        XCTAssertEqual(MeineSeite.allCases.count, 4)
+    }
+}
+
 final class HintergrundTests: XCTestCase {
     private func eintrag(_ takt: String, _ minuten: Int?, _ ergebnis: String = "gruen") -> StandGesamt.Hintergrund.Eintrag {
         StandGesamt.Hintergrund.Eintrag(kennung: "x", name: "Test", takt: takt, ki: "nein", ergebnis: ergebnis, vor_minuten: minuten)

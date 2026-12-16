@@ -28,6 +28,11 @@ enum NachrichtArt: String, Codable {
     case browserEingabe = "browser_eingabe"
     case browserAnmelden = "browser_anmelden"
     case browserEnde = "browser_ende"
+    case basisAnfrage = "basis_anfrage"
+    case basisStart = "basis_start"
+    case basisLesen = "basis_lesen"
+    case basisEnde = "basis_ende"
+    case basisAendern = "basis_aendern"
     case kontenHolen = "konten_holen"
     case kontenPruefen = "konten_pruefen"
     case fragenHolen = "fragen_holen"
@@ -92,6 +97,13 @@ enum Stufe: String, Codable {
 // MARK: Inhalte der Nachrichten. Die Feldnamen sind die des Vertrags.
 
 struct Leer: Codable {}
+
+struct BasisAnfang: Codable { let anfang: String }
+struct BasisSitzung: Codable { let sitzung: String }
+struct BasisWunsch: Codable {
+    let sitzung, beleg, aktion, wahl, titel: String
+}
+
 
 struct GeraetAnmelden: Codable {
     let code: String

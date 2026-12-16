@@ -20,6 +20,58 @@ final class AblaufTests: XCTestCase {
     let fragen = #"{"ok":true,"grund":"ok","daten":{"fragen":[]}}"#
     let alt = #"{"ok":false,"grund":"zaehler_alt"}"#
 
+    private let anfang = #"{"ok":true,"grund":"ok","daten":{"anfang":"probe"}}"#
+    private let basis = #"{"ok":true,"grund":"ok","daten":{"sitzung":"probe","beleg":"eins","konten":[],"andere":[],"aufgaben":[],"anbieter":"kurz","ruhe":"normal","hinweis":"","verbrauch":0,"grenze":5,"kosten":0,"sicherung":false,"still":true}}"#
+
+    @MainActor
+    func testPersoenlicheAnmeldung() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        leitung.antworten = [anfang, basis, verlauf, fragen]
+        await app.anmelden()
+        XCTAssertNotNil(app.basis)
+        XCTAssertEqual(leitung.nachrichten.count, 4)
+        let zweite = try XCTUnwrap(leitung.nachrichten.dropFirst().first)
+        let an = try JSONDecoder().decode(Koerper<BasisAnfang>.self, from: Data(zweite.koerper.utf8))
+        XCTAssertEqual(an.art, .basisStart)
+        XCTAssertEqual(an.schluessel, .freigabe)
+        app.sperren()
+        XCTAssertNil(app.basis)
+        let nochOffen = await app.basisLaden()
+        XCTAssertFalse(nochOffen)
+    }
+
+    @MainActor
+    func testNurLesenWennJaVeraltet() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        leitung.antworten = [anfang, basis, verlauf, fragen, #"{"ok":false,"grund":"abgelaufen"}"#,
+                             basis.replacingOccurrences(of: "eins", with: "zwei")]
+        await app.anmelden()
+        let alt = try XCTUnwrap(app.basis)
+        let plan = BasisPlan(alt, "Probeläufe anhalten?", "ki", "aus")
+        let erfolg = await app.basisLaden(plan)
+        XCTAssertFalse(erfolg)
+        XCTAssertEqual(app.basis?.beleg, "zwei")
+        let letzte = try XCTUnwrap(leitung.nachrichten.last)
+        let neu = try JSONDecoder().decode(Koerper<BasisSitzung>.self, from: Data(letzte.koerper.utf8))
+        XCTAssertEqual(neu.art, .basisLesen)
+        let wiederholung = await app.basisLaden(plan)
+        XCTAssertFalse(wiederholung)
+        XCTAssertEqual(leitung.nachrichten.count, 6)
+    }
+
+    @MainActor
+    func testAnmeldungBeiSperre() async {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        leitung.antworten = [#"{"ok":false,"grund":"geraet_gesperrt"}"#]
+        await app.anmelden()
+        XCTAssertNil(app.basis)
+        XCTAssertFalse(app.basisMeldung.isEmpty)
+        XCTAssertEqual(leitung.nachrichten.count, 1)
+    }
+
     @MainActor
     func testAusfallUndWiederverbindung() async {
         let leitung = TestLeitung()

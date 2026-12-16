@@ -36,6 +36,33 @@ struct EinstellungenAnsicht: View {
             }
             .listRowBackground(farbe.flaeche)
 
+            if let stand = nova.basis, stand.eingeschraenkt == true {
+                Section {
+                    Text(stand.hinweis)
+                    Button("Abmelden und erneut versuchen") { nova.sperren() }
+                } header: {
+                    Text("Mein Nova").textCase(nil)
+                }.listRowBackground(farbe.flaeche)
+            } else if let stand = nova.basis {
+                Section {
+                    ForEach(MeineSeite.allCases) { seite in
+                        NavigationLink(value: seite) {
+                            LabeledContent {
+                                Text(stand.aufSeite(seite))
+                            } label: {
+                                Label(seite.titel, systemImage: seite.bild)
+                            }
+                        }
+                    }
+                    Button("Abmelden") { nova.sperren() }
+                } header: {
+                    Text("Mein Nova").textCase(nil)
+                } footer: {
+                    Text("Teste Konten und KI mit erfundenen Daten. Es entstehen keine Zusatzkosten.")
+                }
+                .listRowBackground(farbe.flaeche)
+            }
+
             Section {
                 Picker("Aussehen", selection: $aussehen) {
                     ForEach(Aussehen.allCases) { wahl in
