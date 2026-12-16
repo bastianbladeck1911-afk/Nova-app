@@ -16,6 +16,7 @@ targets:
     sources:
       - path: Quellen
     scheme:
+      testTargets: [SpielTests]
       # Käufe im Simulator/Xcode ohne App Store Connect testen (StoreKit-Testdatei, kein echtes Geld)
       storeKitConfiguration: StoreKit/Lichterdorf.storekit
     settings:
@@ -35,3 +36,18 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.puzzle-games
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+
+  SpielTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: SpielTests
+      - path: StoreKit/Lichterdorf.storekit
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PRODUCT_NAME).Tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+    dependencies:
+      - target: Spiel

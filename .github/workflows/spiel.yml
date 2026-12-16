@@ -2,26 +2,56 @@
 name: Spiel
 on:
   push:
-    branches: [main]
-    paths: ["spiel/**", ".github/workflows/spiel.yml"]
+    branches: [main, "pruefung/app-tests"]
+    paths: ["spiel/**", "bauablauf/simulatortests.py", "bauablauf/sperrtest.py", ".github/workflows/spiel.yml"]
   workflow_dispatch:
+    inputs:
+      ziel:
+        description: Nur testen oder nach erfolgreicher Prüfung zu TestFlight
+        type: choice
+        options: [pruefen, testflight]
+        default: pruefen
 permissions:
   contents: read
 defaults:
   run:
     shell: bash
 concurrency:
-  group: spiel
+  group: spiel-${{ github.ref }}
   cancel-in-progress: true
 env:
   XCODE_PFAD: /Applications/Xcode_26.3.app
   XCODEGEN_ADRESSE: "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip"
   XCODEGEN_PRUEFSUMME: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
 jobs:
+  pruefen:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Feste Xcode-Version wählen
+        run: sudo xcode-select -s "$XCODE_PFAD"
+      - name: XcodeGen holen und Prüfsumme vergleichen
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_ADRESSE"
+          echo "$XCODEGEN_PRUEFSUMME  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+      - name: Sperre gegen fehlende und fehlerhafte Tests prüfen
+        run: python3 -B bauablauf/sperrtest.py
+      - name: Spielregeln und Speicherstände testen
+        run: python3 -B spiel/Tests/regeln.py
+      - name: Projektdatei ohne Apple-Zugang erzeugen
+        run: cd spiel && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+      - name: Lichtreflex auf zwei iPhone-Größen testen
+        run: cd spiel && python3 -B ../bauablauf/simulatortests.py Spiel
+
   testflight:
+    needs: pruefen
     runs-on: macos-15-intel   # eigener Vorrat an Rechnern, kostenlos (öffentliches Projekt)
     timeout-minutes: 30
-    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    if: needs.pruefen.result == 'success' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && (github.event_name == 'push' && !contains(github.event.head_commit.message, '[nur testen]') || github.event_name == 'workflow_dispatch' && inputs.ziel == 'testflight')
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
