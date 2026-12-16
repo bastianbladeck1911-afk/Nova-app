@@ -16,8 +16,8 @@
 # Bastis Konto ist im Gratis-Tarif: Geheimfächer einer Umgebung gibt es dort nicht, darum kommt hier keine Umgebung vor.
 name: Bauen
 on:
-  push:                       # automatisch bei jeder Änderung an der App (Mac-Minuten des Gratis-Kontos sind begrenzt)
-    branches: [main]
+  push:
+    branches: [main, "pruefung/app-tests"]
     paths: ["quelltext/**", "bauablauf/**", ".github/workflows/bauen.yml"]
   workflow_dispatch:          # zusätzlich von Hand
     inputs:
@@ -40,7 +40,7 @@ defaults:
   run:
     shell: bash               # überall dieselbe Befehlssprache; ein Fehler in einer Zeile beendet den Schritt (Auflage M1)
 concurrency:
-  group: bauen
+  group: bauen-${{ github.ref }}
   cancel-in-progress: false   # ein zweiter Start wartet, statt ein laufendes Hochladen abzubrechen
 env:                          # feste Fassungen statt „das Neueste“ (Recherche R7, R8)
   XCODE_PFAD: /Applications/Xcode_26.3.app
@@ -49,6 +49,7 @@ env:                          # feste Fassungen statt „das Neueste“ (Recherc
   XCODEGEN_PRUEFSUMME: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53    # SHA-256 von XcodeGen 2.49.0, von der Sicherheit selbst gerechnet (Auflage N5); 2.49.1 war zu neu
 jobs:
   bereit:                     # sieht nur nach, ob der Schlüssel als Geheimfach da ist (Ja oder Nein, nie der Inhalt)
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && (github.event_name == 'push' && !contains(github.event.head_commit.message, '[nur testen]') || github.event_name == 'workflow_dispatch' && inputs.ziel == 'testflight')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -68,6 +69,11 @@ jobs:
           persist-credentials: false
       - name: Prüfnummer dieses Stands zeigen (Basti liest sie ab, sie ist nicht geheim)
         run: sh bauablauf/pruefnummer.sh .
+      - name: Gezielte Negativprobe – leeres Testergebnis muss sperren
+        working-directory: bauablauf
+        run: |
+          python3 -B sperrtest.py
+          python3 -B -c "from simulatortests import kontrollieren; kontrollieren({'result':'Passed','passedTests':0,'totalTestCount':0}, {'testNodes':[]}, {'testStart'})"
       - name: Feste Xcode-Version wählen
         run: sudo xcode-select -s "$XCODE_PFAD"
       - name: XcodeGen in fester Version holen und Prüfsumme vergleichen
@@ -77,19 +83,14 @@ jobs:
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
       - name: Projektdatei erzeugen
         run: cd quelltext && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
-      - name: Bauen und testen im Simulator, ohne Unterschrift
-        # GitHubs Rechner haben nicht immer dieselben Test-iPhones: das erste vorhandene nehmen, sonst eines anlegen
-        # oder die Simulator-Grundlage nachladen.
-        run: |
-          finde() { xcrun simctl list devices available | sed -nE 's/^ +iPhone [^(]*(\([^0-9A-F][^)]*\) )?\(([0-9A-F-]{36})\).*/\2/p' | head -1; }
-          ID=$(finde)
-          if [ -z "$ID" ]; then ID=$(xcrun simctl create pruefung "iPhone 17" 2>/dev/null || true); fi
-          if [ -z "$ID" ]; then xcodebuild -downloadPlatform iOS; ID=$(finde); [ -n "$ID" ] || ID=$(xcrun simctl create pruefung "iPhone 17"); fi
-          cd quelltext && xcodebuild test -scheme Butler -destination "platform=iOS Simulator,id=$ID" CODE_SIGNING_ALLOWED=NO
+      - name: Sperre gegen fehlende und fehlerhafte Tests prüfen
+        run: python3 -B bauablauf/sperrtest.py
+      - name: Nova auf zwei iPhone-Größen testen
+        run: cd quelltext && python3 -B ../bauablauf/simulatortests.py Butler
 
   unterschrift:               # Bau mit Unterschrift und Hochladen zu TestFlight
     needs: [bereit, pruefen]  # nur nach grünem pruefen
-    if: needs.bereit.outputs.schluessel == 'ja' && (github.event_name == 'push' || inputs.ziel == 'testflight')
+    if: needs.pruefen.result == 'success' && needs.bereit.outputs.schluessel == 'ja' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && (github.event_name == 'push' && !contains(github.event.head_commit.message, '[nur testen]') || github.event_name == 'workflow_dispatch' && inputs.ziel == 'testflight')
     runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
