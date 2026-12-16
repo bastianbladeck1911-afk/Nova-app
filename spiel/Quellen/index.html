@@ -8,21 +8,21 @@
 <meta name="theme-color" content="#0a1026">
 <title>Lichtreflex</title>
 <style>
-:root{--gold:#ffc861;--gold2:#ff9f43;--nacht:#0a1026;--glas:rgba(16,18,46,.9);--rand:rgba(255,214,140,.2);--text:#f6ecd9;--leise:#a9b0cf}
+:root{--gold:#ffc861;--gold2:#ff9f43;--nacht:#0a1026;--glas:rgba(16,18,46,.9);--rand:rgba(255,214,140,.2);--text:#f6ecd9;--leise:#c4cae6}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 html,body{margin:0;height:100%;background:var(--nacht);color:var(--text);font-family:ui-rounded,"SF Pro Rounded","Nunito","Segoe UI",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;touch-action:none}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #bild{position:fixed;inset:0;width:100%;height:100%;display:block}
-#oben{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 16px 8px;pointer-events:none;z-index:2}
+#oben{position:fixed;left:0;right:0;top:0;background:linear-gradient(rgba(10,16,38,.85),rgba(10,16,38,0));padding:calc(env(safe-area-inset-top) + 10px) 16px 8px;pointer-events:none;z-index:2}
 .zeile{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
 #funken{font-size:31px;font-weight:800;color:var(--gold);text-shadow:0 0 18px rgba(255,170,70,.55);line-height:1;font-variant-numeric:tabular-nums}
-#funken small{font-size:15px;opacity:.75;margin-left:3px}
-#rate{font-size:14px;color:var(--leise);margin-top:4px;font-variant-numeric:tabular-nums}
-#dorfname{text-align:right;font-size:12px;color:var(--leise)}
+#funken small{font-size:15px;opacity:.9;margin-left:3px}
+#rate{font-size:15px;color:var(--leise);text-shadow:0 1px 3px rgba(0,0,0,.8);margin-top:4px;font-variant-numeric:tabular-nums}
+#dorfname{text-align:right;font-size:13px;color:var(--leise);text-shadow:0 1px 3px rgba(0,0,0,.8)}
 #dorfname b{display:block;color:var(--text);font-size:16px}
 #glanz{margin-top:9px;height:11px;border-radius:7px;background:rgba(255,255,255,.07);overflow:hidden;box-shadow:inset 0 0 0 1px var(--rand)}
 #glanzFuell{height:100%;width:0;background:linear-gradient(90deg,#ff8f3a,#ffcf6e,#fff3c9);box-shadow:0 0 14px #ffc861;border-radius:7px;transition:width .35s}
-#glanzText{font-size:11px;color:var(--leise);margin-top:4px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+#glanzText{font-size:12px;color:var(--leise);text-shadow:0 1px 3px rgba(0,0,0,.8);margin-top:4px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
 #reiter{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;padding:6px 10px calc(env(safe-area-inset-bottom) + 8px);z-index:4;background:linear-gradient(rgba(8,10,30,0),rgba(8,10,30,.94) 30%)}
 #reiter button{flex:1;min-height:52px;border-radius:14px;font-size:13px;font-weight:700;color:var(--leise);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
 #reiter button i{display:block;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 2px currentColor;position:relative}
@@ -34,7 +34,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #leiste>*{pointer-events:auto}
 #hinweis{flex:0 1 auto;display:none;align-items:center;gap:8px;padding:8px 14px;border-radius:18px;background:var(--glas);box-shadow:0 0 0 1px var(--rand),0 8px 30px rgba(0,0,0,.5);font-size:15px;font-weight:700;line-height:1.25;min-height:46px}
 #hinweis.zeigen{display:flex;animation:auf .35s ease-out}
-#hinweis button{font-size:12px;color:var(--leise);padding:8px 6px;min-height:36px}
+#hinweis button{font-size:12px;color:var(--leise);padding:8px 6px;min-height:44px}
 @keyframes auf{from{opacity:0;transform:translateY(10px)}}
 #umsp{flex:none;display:none;min-height:48px;padding:0 14px;border-radius:24px;background:var(--glas);box-shadow:0 0 0 1px var(--rand);font-size:13px;font-weight:700;color:var(--gold)}
 #umsp.zeigen{display:block}
@@ -1083,13 +1083,14 @@ function ruckeln(st) {
 
 // ---------- Zeichenfläche ----------
 var cv = $('bild'), ctx = cv.getContext('2d');
-var W = 0, H = 0, DPR = 1, S = 40, OX = 0, OY = 0, bg = null, licht = null, lctx = null, karte = L.karte(z.dorf);
+var obenUnten = 0, W = 0, H = 0, DPR = 1, S = 40, OX = 0, OY = 0, bg = null, licht = null, lctx = null, karte = L.karte(z.dorf);
 var sterne = [];
 for (var si = 0; si < 170; si++) sterne.push({ x: Math.random(), y: Math.random(), r: Math.random() * 1.2 + 0.3, ph: Math.random() * 6.28, sw: 0.5 + Math.random() * 2 });
 function layout() {
   W = innerWidth; H = innerHeight; DPR = Math.min(3, window.devicePixelRatio || 1);
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
-  var top = $('oben').getBoundingClientRect().bottom + 4;
+  obenUnten = $('oben').getBoundingClientRect().bottom;
+  var top = obenUnten + 22;                                   // Platz für die Lichtkugeln über der obersten Häuserreihe
   var unten = H - $('reiter').getBoundingClientRect().height - 66;
   S = Math.floor(Math.min((W - 14) / 7, (unten - top) / 11));
   OX = Math.round((W - S * 7) / 2); OY = Math.round(top + Math.max(0, ((unten - top) - S * 11) / 2));
@@ -1425,11 +1426,11 @@ function zeichnen(t, dt) {
   for (j = texte.length - 1; j >= 0; j--) { var tx = texte[j]; tx.l += dt; if (tx.l > 1.3) { texte.splice(j, 1); continue; } ctx.globalAlpha = 1 - tx.l / 1.3; ctx.fillStyle = tx.f; ctx.fillText(tx.s, tx.x, tx.y - tx.l * S * 0.8); }
   ctx.globalAlpha = 1;
   // Stufen-Plaketten
-  ctx.font = '700 ' + Math.round(S * 0.19) + 'px ui-rounded,system-ui,sans-serif';
+  ctx.font = '700 ' + Math.round(S * 0.22) + 'px ui-rounded,system-ui,sans-serif';
   for (i = 0; i < 10; i++) if (z.haeuser[i].L > 0) {
-    var hm = mitte(karte.haus[i][0], karte.haus[i][1]), lab = String(z.haeuser[i].L), bw = ctx.measureText(lab).width + S * 0.18;
-    ctx.fillStyle = n.hausW[i] != null ? 'rgba(20,14,40,.8)' : 'rgba(30,40,70,.8)'; rundRect(ctx, hm.x - bw / 2, hm.y + S * 0.33, bw, S * 0.24, S * 0.12); ctx.fill();
-    ctx.fillStyle = n.hausW[i] != null ? '#ffd27a' : '#9fb6ff'; ctx.fillText(lab, hm.x, hm.y + S * 0.51);
+    var hm = mitte(karte.haus[i][0], karte.haus[i][1]), lab = String(z.haeuser[i].L), bw = ctx.measureText(lab).width + S * 0.2;
+    ctx.fillStyle = n.hausW[i] != null ? 'rgba(20,14,40,.9)' : 'rgba(30,40,70,.9)'; rundRect(ctx, hm.x - bw / 2, hm.y + S * 0.33, bw, S * 0.28, S * 0.14); ctx.fill();
+    ctx.fillStyle = n.hausW[i] != null ? '#ffd27a' : '#9fb6ff'; ctx.fillText(lab, hm.x, hm.y + S * 0.535);
   }
   // Zugspitze mit Kosten (B5)
   if (zug && zug.art === 'kabel' && zug.bewegt) {
@@ -2004,6 +2005,11 @@ window.appZustand = function (s) { if (s === 'hintergrund') ruhen(); else if (s 
 window.addEventListener('pagehide', sichern);
 setInterval(function () { if (!document.hidden) sichern(); }, 10000);
 window.addEventListener('resize', layout);
+// Die Anzeige oben wird auf dem iPhone erst nach dem Start richtig hoch (Sicherheitsrand der Kamera, Schrift): ändert sich ihre
+// Unterkante, wird das Dorf neu daruntergesetzt (sonst liegen die Häuser über Punktestand und Dorfname).
+window.addEventListener('orientationchange', function () { setTimeout(layout, 300); });
+window.addEventListener('pageshow', layout);
+setInterval(function () { if (!document.hidden && Math.abs($('oben').getBoundingClientRect().bottom - obenUnten) > 0.5) layout(); }, 400);
 layout();
 einstellungenAnwenden();
 if (APP_KAUF) ladenFragen('stand');
@@ -2011,6 +2017,7 @@ if (offlineInfo) zeigeOffline(offlineInfo);
 weiter();
 // Prüfzugang nur mit ?test=1 (T6/T7): liest den Zustand, ändert das Spiel nicht von selbst
 if (TEST) window.__ld = {
+  anordnung: function () { return { OY: OY, S: S, obenUnten: obenUnten }; },
   z: function () { return z; }, L: L, mitte: mitte, karte: function () { return karte; }, S: function () { return S; }, blasePos: blasePos,
   bildZeiten: bildZeiten, fehler: function () { return fehlerZahl; }, funken: funkenRegen, tafel: reiterWahl, kosmetik: kosmetik, laden: function () { return ladenStand; }, pausiert: function () { return pausiert; },
   ton: function () { return Ton.ctx ? Ton.ctx.state : 'keiner'; },
