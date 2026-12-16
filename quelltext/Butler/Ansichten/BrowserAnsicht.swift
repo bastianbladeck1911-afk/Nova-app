@@ -282,6 +282,7 @@ struct BrowserAnsicht: View {
             HStack(spacing: 8) {
                 schnell("GitHub")
                 schnell("Apple")
+                schnell("Home Assistant")
                 schnell("App Store Connect")
                 schnell("iCloud")
                 schnell("Google")
