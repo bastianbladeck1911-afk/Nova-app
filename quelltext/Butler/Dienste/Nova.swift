@@ -419,6 +419,8 @@ final class Nova: ObservableObject {
     /// Trennt die App von Nova: Schlüssel und Kopplung verschwinden vom iPhone. Am Mini-PC bleibt das Gerät in der
     /// Liste, kann aber nichts mehr unterschreiben.
     func entkoppeln() {
+        Privatwahl().speichern()
+        UserDefaults.standard.set(false, forKey: abgleichMerker)
         entwuerfeVerwerfen()
         sperren()
         Schluesselbund.entfernen(.geraet)
@@ -534,11 +536,42 @@ final class Nova: ObservableObject {
     }
 
     /// Schickt die nächsten Termine und Erinnerungen für den Startbildschirm (033). Ein Fehlschlag bleibt still.
+    @Published private(set) var abgleich = ""
+    private var sendetTag = false
+    private var erneutSenden = false
+    private let abgleichMerker = "Nova.Tagesblick.aufServer"
+
     func tagesblickSenden() async {
-        let start = anmeldung
-        guard gekoppelt, basis != nil, let daten = await KalenderText.tagesblick(),
-              start == anmeldung else { return }
-        let _: TagesblickAblage? = try? await frage(.tagesblickSenden, TagesblickSenden(daten: daten))
+        if sendetTag { erneutSenden = true; return }
+        sendetTag = true
+        defer { sendetTag = false }
+        repeat {
+            erneutSenden = false
+            let start = anmeldung
+            let wahl = Privatwahl.aktuell
+            let merker = UserDefaults.standard
+            guard gekoppelt, basis != nil else { return }
+            if !wahl.anServer && !merker.bool(forKey: abgleichMerker) {
+                abgleich = ""
+                return
+            }
+            abgleich = "Ich gleiche ab …"
+            let daten = await KalenderText.tagesblick()
+            guard start == anmeldung, basis != nil else { return }
+            guard wahl == Privatwahl.aktuell else { erneutSenden = true; continue }
+            guard let daten else { abgleich = "Abgleich wartet auf einen neuen Versuch."; return }
+            if wahl.anServer { merker.set(true, forKey: abgleichMerker) }
+            let ergebnis: TagesblickAblage? = try? await frage(.tagesblickSenden, TagesblickSenden(daten: daten))
+            guard start == anmeldung else { return }
+            if ergebnis?.gespeichert == true {
+                merker.set(wahl.anServer, forKey: abgleichMerker)
+                abgleich = wahl.anServer
+                    ? "Abgeglichen um " + Date.now.formatted(date: .omitted, time: .shortened)
+                    : "Die Übersicht auf dem Server ist leer."
+            } else {
+                abgleich = "Abgleich ausstehend. Ich versuche es erneut."
+            }
+        } while erneutSenden && !Task.isCancelled
     }
 
     // MARK: Fernbedienung des Butler-Browsers (037)

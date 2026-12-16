@@ -71,6 +71,7 @@ struct GespraechAnsicht: View {
                             .font(.footnote)
                             .foregroundStyle(farbe.tinte2)
                     }
+                    MorgenKarte()
                     Color.clear
                         .frame(height: 1)
                         .id(GespraechAnsicht.ende)

@@ -14,6 +14,12 @@ struct DashboardAnsicht: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Mass.abstand) {
+                NavigationLink {
+                    PrivatwahlAnsicht()
+                } label: {
+                    Label("Meine iCloud-Auswahl", systemImage: "calendar.badge.checkmark")
+                        .frame(maxWidth: .infinity, alignment: .leading).padding().glas(bedienbar: true)
+                }
                 ErlaubnisKachel(art: .kalender, frage: "Termine zeigen", erklaert: true) {
                     kalender
                 }
@@ -50,6 +56,9 @@ struct DashboardAnsicht: View {
                 await daten.laden(erlaubnisse)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .novaPrivatwahl)) { _ in
+            Task { await daten.laden(erlaubnisse) }
+        }
         .refreshable {
             await neuLesen()
         }
@@ -65,7 +74,7 @@ struct DashboardAnsicht: View {
     private var kalender: some View {
         if let termine = daten.termine {
             if termine.isEmpty {
-                leer("Nichts in den nächsten sieben Tagen.")
+                leer(Privatwahl.aktuell.kalender.isEmpty ? "Wähle zuerst deinen privaten Kalender." : "Nichts in den nächsten sieben Tagen.")
             } else {
                 let jetzt = Date()
                 let gleich = Uebersicht.gleichDran(termine, jetzt: jetzt)
@@ -100,7 +109,7 @@ struct DashboardAnsicht: View {
     private var erinnerungen: some View {
         if let aufgaben = daten.aufgaben {
             if aufgaben.isEmpty {
-                leer("Keine offenen Erinnerungen.")
+                leer(Privatwahl.aktuell.listen.isEmpty ? "Wähle zuerst deine private Liste." : "Keine offenen Erinnerungen.")
             } else {
                 let jetzt = Date()
                 ForEach(aufgaben) { aufgabe in

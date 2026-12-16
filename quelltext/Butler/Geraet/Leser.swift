@@ -64,6 +64,11 @@ final class Geraetedaten: ObservableObject {
 
 /// Die eigentlichen Lesezugriffe. Sie laufen neben der Oberfläche, damit nichts ruckelt.
 enum Leser {
+    static func einzeilig(_ titel: String?) -> String {
+        let text = Uebersicht.titel(titel)
+        return text.components(separatedBy: .controlCharacters.union(.newlines))
+            .joined(separator: " ").split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
     /// Termine von jetzt bis in sieben Tagen, auch laufende.
     static func termine(ab jetzt: Date) -> [Termin] {
         let speicher = EKEventStore()
@@ -71,11 +76,18 @@ enum Leser {
         guard let ende = kalender.date(byAdding: .day, value: Uebersicht.tage, to: kalender.startOfDay(for: jetzt)) else {
             return []
         }
-        let auswahl = speicher.predicateForEvents(withStart: jetzt, end: ende, calendars: nil)
-        return speicher.events(matching: auswahl).map { eintrag in
+        let wahl = Privatwahl.aktuell
+        let freigabe = wahl.erlaubt(.event, in: speicher)
+        guard !freigabe.isEmpty else { return [] }
+        let auswahl = speicher.predicateForEvents(withStart: jetzt, end: ende, calendars: freigabe)
+        let treffer = speicher.events(matching: auswahl)
+        guard wahl == Privatwahl.aktuell else { return [] }
+        return treffer.compactMap { eintrag in
+            guard eintrag.status != .canceled, let k = eintrag.calendar,
+                  wahl.kalender.contains(k.calendarIdentifier), Privatwahl.zulaessig(k, art: .event) else { return nil }
             let beginn: Date = eintrag.startDate ?? jetzt
             let kennung: String = eintrag.eventIdentifier ?? "ohne"
-            return Termin(id: "\(kennung)-\(beginn.timeIntervalSince1970)", titel: Uebersicht.titel(eintrag.title),
+            return Termin(id: "\(kennung)-\(beginn.timeIntervalSince1970)", titel: einzeilig(eintrag.title),
                           beginn: beginn, ganztags: eintrag.isAllDay)
         }
     }
@@ -83,11 +95,17 @@ enum Leser {
     /// Alle offenen Erinnerungen.
     static func aufgaben() async -> [Aufgabe] {
         let speicher = EKEventStore()
-        let auswahl = speicher.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
+        let wahl = Privatwahl.aktuell
+        let freigabe = wahl.erlaubt(.reminder, in: speicher)
+        guard !freigabe.isEmpty else { return [] }
+        let auswahl = speicher.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: freigabe)
         return await withCheckedContinuation { (weiter: CheckedContinuation<[Aufgabe], Never>) in
             _ = speicher.fetchReminders(matching: auswahl) { gefunden in
-                let liste = (gefunden ?? []).map { eintrag in
-                    Aufgabe(id: eintrag.calendarItemIdentifier, titel: Uebersicht.titel(eintrag.title),
+                guard wahl == Privatwahl.aktuell else { weiter.resume(returning: []); return }
+                let liste = (gefunden ?? []).compactMap { eintrag -> Aufgabe? in
+                    guard let k = eintrag.calendar, wahl.listen.contains(k.calendarIdentifier),
+                          Privatwahl.zulaessig(k, art: .reminder) else { return nil }
+                    return Aufgabe(id: eintrag.calendarItemIdentifier, titel: einzeilig(eintrag.title),
                             faellig: eintrag.dueDateComponents.flatMap { Calendar.current.date(from: $0) })
                 }
                 withExtendedLifetime(speicher) {}     // der Speicher muss leben, bis die Antwort da ist

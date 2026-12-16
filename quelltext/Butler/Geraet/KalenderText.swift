@@ -29,13 +29,19 @@ enum KalenderText {
         let erinnerungen: [Eintrag]
     }
 
-    /// Für den Startbildschirm: je höchstens sechs Einträge, Titel höchstens 60 Zeichen. „nil“: keine volle Erlaubnis für beides.
+    /// Für den Startbildschirm: je höchstens sechs Einträge, Titel höchstens 60 Zeichen. Ohne Auswahl bleibt die jeweilige Liste leer.
     static func tagesblick(jetzt: Date = Date()) async -> String? {
-        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess,
-              EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { return nil }
-        let gelesen = await Task.detached { Leser.termine(ab: jetzt) }.value
-        let termine = Uebersicht.ohneDoppelte(gelesen, kalender: Calendar.current).sorted { $0.beginn < $1.beginn }
-        let aufgaben = await Leser.aufgaben().sorted { ($0.faellig ?? .distantFuture) < ($1.faellig ?? .distantFuture) }
+        let wahl = Privatwahl.aktuell
+        var termine: [Termin] = []
+        var aufgaben: [Aufgabe] = []
+        if wahl.anServer && wahl.termineFreigegeben {
+            let gelesen = await Task.detached { Leser.termine(ab: jetzt) }.value
+            termine = Uebersicht.ohneDoppelte(gelesen, kalender: Calendar.current).sorted { $0.beginn < $1.beginn }
+        }
+        if wahl.anServer && wahl.listenFreigegeben {
+            aufgaben = await Leser.aufgaben().sorted { ($0.faellig ?? .distantFuture) < ($1.faellig ?? .distantFuture) }
+        }
+        guard wahl == Privatwahl.aktuell else { return nil }
         let kurz = { (titel: String) -> String in
             let glatt = String(String.UnicodeScalarView(titel.unicodeScalars.prefix(60)))
             return glatt.isEmpty ? "Ohne Titel" : glatt
@@ -50,8 +56,10 @@ enum KalenderText {
 
     /// „nil“: keine Erlaubnis, dann geht nichts mit.
     static func holen(jetzt: Date = Date()) async -> String? {
-        let termineErlaubt = EKEventStore.authorizationStatus(for: .event) == .fullAccess
-        let aufgabenErlaubt = EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
+        let wahl = Privatwahl.aktuell
+        guard wahl.anServer else { return nil }
+        let termineErlaubt = wahl.termineFreigegeben
+        let aufgabenErlaubt = wahl.listenFreigegeben
         guard termineErlaubt || aufgabenErlaubt else { return nil }
         let form = DateFormatter()
         form.locale = Locale(identifier: "de_DE")
@@ -72,6 +80,7 @@ enum KalenderText {
                 return "Erinnerung: \(eintrag.titel)\(wann)"
             }
         }
+        guard wahl == Privatwahl.aktuell else { return nil }
         // Zeichen, die beim Verpacken wachsen, ersetzen.
         let text = zeilen.joined(separator: "\n").replacingOccurrences(of: "\"", with: "'").replacingOccurrences(of: "\\", with: " ")
         let kurz = String(String.UnicodeScalarView(text.unicodeScalars.prefix(hoechstens)))

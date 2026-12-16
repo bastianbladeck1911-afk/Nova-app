@@ -2,6 +2,8 @@
 // Hier leben die vier gemeinsamen Helfer: Erlaubnisse, Zuhörer, Gerätedaten und die Verbindung zu Nova.
 // Gemerkt wird die Wahl „Aussehen“ und (im Schlüsselbund des iPhones) die Kopplung.
 import SwiftUI
+import EventKit
+import Combine
 
 struct WurzelAnsicht: View {
     @StateObject private var erlaubnisse = Erlaubnisse()
@@ -64,6 +66,22 @@ struct WurzelAnsicht: View {
                     if let kennung = mitteilungen.kennung { await nova.pushAnmelden(kennung) }
                     if nova.basis != nil { await nova.tagesblickSenden() }
                 }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .novaPrivatwahl)) { _ in
+            if phase == .active { Task { await nova.tagesblickSenden() } }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)
+            .debounce(for: .seconds(2), scheduler: RunLoop.main)) { _ in
+            if phase == .active && nova.basis != nil {
+                Task { await nova.tagesblickSenden() }
+            }
+        }
+        .task(id: phase == .active && nova.basis != nil) {
+            guard phase == .active && nova.basis != nil else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(600)) } catch { return }
+                await nova.tagesblickSenden()
             }
         }
         .modifier(NovaTinte())
