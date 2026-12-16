@@ -365,8 +365,34 @@ struct StandGesamt: Decodable, Equatable {
         let platte_prozent: Int?
         let auffaellig: [String]
     }
+    /// Trading-Lab (Auftrag 041): nur Spielgeld, rückblickend, nur Anzeige. Der Dienst hat Namen und Zahlen streng geprüft;
+    /// fehlt das Feld, ist die Berechnung zu alt oder unstimmig, und die App zeigt nichts.
+    struct Labor: Decodable, Equatable {
+        struct Ansatz: Decodable, Equatable, Identifiable {
+            var id: String { name }
+            let name: String           // nur Trend, Momentum, Halten, Nichtstun
+            let kurve: [Double]        // Stützpunkte des Spielgeld-Kontostands in Euro, gleiche Zahl wie punkte
+            let ende: Double
+            let rendite: Double        // Prozent, kann negativ sein
+            let rueckgang: Double      // größter Rückgang in Prozent
+        }
+        struct Handel: Decodable, Equatable {
+            let datum: String
+            let ansatz: String
+            let art: String            // "Kauf" oder "Verkauf"
+            let waehrung: String
+            let betrag: Double
+        }
+        let berechnet: String
+        let von: String
+        let bis: String
+        let punkte: [String]
+        let ansaetze: [Ansatz]
+        let trades: [Handel]
+    }
     let aktualisiert: String
     let veraltet: Bool
+    let labor: Labor?
     let karten: Karten?
     let fragen: Fragen?
     let wartet: Int?

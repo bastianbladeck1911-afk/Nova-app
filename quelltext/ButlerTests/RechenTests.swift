@@ -6,9 +6,39 @@ import Foundation
 import XCTest
 @testable import Butler
 
+final class LaborTests: XCTestCase {
+    func testBalkenSkalierenAufDieKurveSelbst() {
+        let b = LaborRechnung.balken([200, 100, 300])
+        XCTAssertEqual(b.count, 3)
+        XCTAssertEqual(b[0].hoehe, 0.5)
+        XCTAssertEqual(b[1].hoehe, 0.0)
+        XCTAssertEqual(b[2].hoehe, 1.0)
+    }
+
+    func testGleichbleibendeKurveIstFlach() {
+        XCTAssertEqual(LaborRechnung.balken([200, 200]).map { $0.hoehe }, [0.5, 0.5])
+        XCTAssertTrue(LaborRechnung.balken([]).isEmpty)
+    }
+
+    func testEuroUndProzentMitKomma() {
+        XCTAssertEqual(LaborRechnung.euro(262.9), "262,90 €")
+        XCTAssertEqual(LaborRechnung.prozent(-27.66), "-27,66 %")
+        XCTAssertEqual(LaborRechnung.prozent(31.45), "31,45 %")
+    }
+
+    func testHinweisStehtFestImCode() {
+        XCTAssertEqual(LaborRechnung.hinweis, "Nur Spielgeld, rückblickend, kein Rat, kein Beweis")
+    }
+
+    func testReihenfolgeBleibtDerDienstReihenfolge() {
+        let a = (["Nichtstun", "Trend"]).map { StandGesamt.Labor.Ansatz(name: $0, kurve: [200, 210], ende: 210, rendite: 5, rueckgang: 0) }
+        XCTAssertEqual(LaborRechnung.reihenfolge(a).map { $0.name }, ["Nichtstun", "Trend"])      // nie nach Ergebnis sortieren
+    }
+}
+
 final class MenueTests: XCTestCase {
-    func testMenueHatFuenfBereicheInReihenfolge() {
-        XCTAssertEqual(Bereich.allCases.map { $0.titel }, ["Stand", "Dashboard", "Haussteuerung", "Browser", "Einstellungen"])
+    func testMenueHatSechsBereicheInReihenfolge() {
+        XCTAssertEqual(Bereich.allCases.map { $0.titel }, ["Stand", "Dashboard", "Haussteuerung", "Browser", "Trading-Lab", "Einstellungen"])
     }
 
     func testNurProjekteHabenNochKeinenInhalt() {
