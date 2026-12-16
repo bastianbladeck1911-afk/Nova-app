@@ -13,20 +13,26 @@ struct Postprofil: Decodable {
     let basis: URL
     let lesen: String
 
+    static func gueltigesZiel(_ url: URL) -> Bool {
+        guard let teile = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
+        guard teile.scheme == "https", let host = teile.host, !host.isEmpty else { return false }
+        guard teile.user == nil, teile.password == nil, teile.port == nil else { return false }
+        return teile.query == nil && teile.fragment == nil
+    }
+
     static func ausPaket(_ quelle: PostQuelle) -> Self? {
         guard let ort = Bundle.main.url(forResource: quelle.rawValue + "Anmeldung", withExtension: "plist"),
               let inhalt = try? Data(contentsOf: ort),
-              let p = try? PropertyListDecoder().decode(Self.self, from: inhalt),
-              !p.anwendung.isEmpty, let callback = URL(string: p.rueckkehr),
+              let p = try? PropertyListDecoder().decode(Self.self, from: inhalt) else { return nil }
+        guard !p.anwendung.isEmpty, let callback = URLComponents(string: p.rueckkehr),
               let scheme = callback.scheme, !["http", "https", "file"].contains(scheme.lowercased()),
-              callback.query == nil, callback.fragment == nil,
-              [p.anmelden, p.tauschen, p.basis].allSatisfy({ url in
-                  url.scheme == "https" && url.host != nil && url.port == nil && url.user == nil &&
-                  url.password == nil && url.query == nil && url.fragment == nil
-              }),
-              !p.lesen.contains(where: \.isWhitespace), !p.lesen.contains(","),
-              quelle == .gmail ? p.lesen.hasSuffix("/auth/gmail.readonly") : p.lesen == "Mail.Read"
-        else { return nil }
+              callback.query == nil, callback.fragment == nil else { return nil }
+        guard gueltigesZiel(p.anmelden), gueltigesZiel(p.tauschen), gueltigesZiel(p.basis) else { return nil }
+        guard !p.lesen.contains(where: { $0.isWhitespace }), !p.lesen.contains(",") else { return nil }
+        switch quelle {
+        case .gmail: guard p.lesen.hasSuffix("/auth/gmail.readonly") else { return nil }
+        case .outlook: guard p.lesen == "Mail.Read" else { return nil }
+        }
         return p
     }
 }

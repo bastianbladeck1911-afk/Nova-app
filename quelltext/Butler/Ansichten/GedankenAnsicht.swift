@@ -20,7 +20,11 @@ struct GedankenAnsicht: View {
     }
     @State private var bearbeiten = false
     @State private var hinweis = ""
-    @State private var arbeit: Task<Void, Never>?
+    @State private var sichtbar = false
+    private var arbeit: Task<Void, Never>? {
+        get { nova.gedankenArbeit }
+        nonmutating set { nova.gedankenArbeit = newValue }
+    }
     @State private var bestaetigtGerade = false
     private var farbe: Tiefblau { .fuer(schema) }
     private var leer: Bool { entwurf.punkte.isEmpty && entwurf.frage.isEmpty && entwurf.platz.isEmpty }
@@ -77,9 +81,9 @@ struct GedankenAnsicht: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .bottom, spacing: 0) { eingabe }
         .task { await nova.basisLaden() }
+        .onAppear { sichtbar = true }
         .onDisappear {
-            arbeit?.cancel()
-            arbeit = nil
+            sichtbar = false
             sprecher.stopp()
             zuhoerer.abbrechen()
         }
@@ -196,7 +200,7 @@ struct GedankenAnsicht: View {
                     Button("Stopp") {
                         arbeit?.cancel()
                         arbeit = nil
-                        hinweis = "Gestoppt. Nichts übernommen."
+                        hinweis = "Abgebrochen. Prüfe deinen Text vor dem erneuten Senden."
                     }
                 }
             } else if bestaetigtGerade {
@@ -285,7 +289,8 @@ struct GedankenAnsicht: View {
             entwurf.frage = antwort.frage
             bearbeiten = false
             if text == roh { text = "" }
-            if vorlesen && phase == .active && Morgenblick.offen(Date()) { sprecher.lies(entwurf.lesetext, mit: nova) }
+            nova.entwuerfeSichern()
+            if vorlesen && sichtbar && phase == .active && Morgenblick.offen(Date()) { sprecher.lies(entwurf.lesetext, mit: nova) }
         }
         // Der Text bleibt bei Fehlern und Unterbrechungen in der Eingabe.
         return false

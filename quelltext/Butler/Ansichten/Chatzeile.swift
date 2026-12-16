@@ -57,7 +57,7 @@ struct Chatzeile: View {
                     .padding(.vertical, 15)
                     .frame(minHeight: Mass.knopf)
                     .glas(ecke: Mass.knopf / 2)
-                    .disabled(zuhoerer.hoert || zuhoerer.wartet)
+                    .disabled(!bereit || zuhoerer.hoert || zuhoerer.wartet)
                 if knopf == .senden && bereit && !leer && !zuhoerer.wartet {
                     Button {
                         tippt.wrappedValue = false
