@@ -6,6 +6,48 @@ import Foundation
 import XCTest
 @testable import Butler
 
+final class HintergrundTests: XCTestCase {
+    private func eintrag(_ takt: String, _ minuten: Int?, _ ergebnis: String = "gruen") -> StandGesamt.Hintergrund.Eintrag {
+        StandGesamt.Hintergrund.Eintrag(kennung: "x", name: "Test", takt: takt, ki: "nein", ergebnis: ergebnis, vor_minuten: minuten)
+    }
+
+    func testLetzterLaufInAlltagsworten() {
+        XCTAssertEqual(HintergrundRechnung.letzterLauf(eintrag("jede Minute", 0)), "gerade eben")
+        XCTAssertEqual(HintergrundRechnung.letzterLauf(eintrag("jede Minute", 7)), "vor 7 Min.")
+        XCTAssertEqual(HintergrundRechnung.letzterLauf(eintrag("alle 3 Stunden", 130)), "vor 2 Std.")
+        XCTAssertEqual(HintergrundRechnung.letzterLauf(eintrag("alle 3 Stunden", 60 * 24)), "vor 1 Tag")
+        XCTAssertEqual(HintergrundRechnung.letzterLauf(eintrag("alle 3 Stunden", 60 * 24 * 3)), "vor 3 Tagen")
+        XCTAssertEqual(HintergrundRechnung.letzterLauf(eintrag("läuft dauernd", nil)), "läuft")
+        XCTAssertEqual(HintergrundRechnung.letzterLauf(eintrag("jede Minute", nil)), "noch kein Lauf bekannt")
+    }
+
+    func testErgebnisWorteUndSymbole() {
+        XCTAssertEqual(HintergrundRechnung.ergebnis("gruen"), "In Ordnung")
+        XCTAssertEqual(HintergrundRechnung.ergebnis("gelb"), "Achtung")
+        XCTAssertEqual(HintergrundRechnung.ergebnis("rot"), "Fehler")
+        XCTAssertEqual(HintergrundRechnung.ergebnis("lila"), "Unbekannt")
+        XCTAssertEqual(HintergrundRechnung.symbol("rot"), "xmark.octagon.fill")
+        XCTAssertEqual(HintergrundRechnung.symbol("lila"), "questionmark.circle")
+    }
+
+    func testKontingentUndZusammenfassung() {
+        XCTAssertEqual(HintergrundRechnung.kontingent("ja"), "Braucht Kontingent: ja")
+        XCTAssertEqual(HintergrundRechnung.kontingent("nein"), "Braucht kein Kontingent")
+        XCTAssertEqual(HintergrundRechnung.kontingent("unklar"), "Kontingent: noch nicht geklärt")
+        let liste = [eintrag("jede Minute", 1), eintrag("jede Minute", 1, "gelb"), eintrag("jede Minute", 1, "rot")]
+        XCTAssertEqual(HintergrundRechnung.zusammenfassung(liste), "1 von 3 in Ordnung")
+    }
+
+    func testStandOhneHintergrundWirdGelesen() {
+        let json = #"{"aktualisiert":"16.12.2026 10:00","veraltet":false,"hintergrund":{"liste":[{"kennung":"takt","name":"Takt","takt":"alle 10 Minuten","ki":"ja","ergebnis":"gruen","vor_minuten":3}]}}"#
+        let stand = try? JSONDecoder().decode(StandGesamt.self, from: Data(json.utf8))
+        XCTAssertEqual(stand?.hintergrund?.liste.first?.vor_minuten, 3)
+        let ohne = try? JSONDecoder().decode(StandGesamt.self, from: Data(#"{"aktualisiert":"x","veraltet":false}"#.utf8))
+        XCTAssertNotNil(ohne)
+        XCTAssertNil(ohne?.hintergrund)
+    }
+}
+
 final class LaborTests: XCTestCase {
     func testBalkenSkalierenAufDieKurveSelbst() {
         let b = LaborRechnung.balken([200, 100, 300])
@@ -37,8 +79,8 @@ final class LaborTests: XCTestCase {
 }
 
 final class MenueTests: XCTestCase {
-    func testMenueHatSechsBereicheInReihenfolge() {
-        XCTAssertEqual(Bereich.allCases.map { $0.titel }, ["Stand", "Dashboard", "Haussteuerung", "Browser", "Trading-Lab", "Einstellungen"])
+    func testMenueHatSiebenBereicheInReihenfolge() {
+        XCTAssertEqual(Bereich.allCases.map { $0.titel }, ["Stand", "Dashboard", "Haussteuerung", "Browser", "Trading-Lab", "Hintergrundaufgaben", "Einstellungen"])
     }
 
     func testNurProjekteHabenNochKeinenInhalt() {

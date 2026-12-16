@@ -74,6 +74,8 @@ struct WurzelAnsicht: View {
             BrowserAnsicht()
         case .labor:
             LaborAnsicht()
+        case .hintergrund:
+            HintergrundAnsicht()
         }
     }
 

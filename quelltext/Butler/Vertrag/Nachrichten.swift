@@ -390,9 +390,23 @@ struct StandGesamt: Decodable, Equatable {
         let ansaetze: [Ansatz]
         let trades: [Handel]
     }
+    /// Hintergrundaufgaben (Auftrag 045): Name, Takt und „ki“ stehen fest im Dienst; aus der Datei kommen nur Ergebnis und Alter.
+    struct Hintergrund: Decodable, Equatable {
+        struct Eintrag: Decodable, Equatable, Identifiable {
+            var id: String { kennung }
+            let kennung: String
+            let name: String
+            let takt: String
+            let ki: String             // "ja", "nein" oder "unklar"
+            let ergebnis: String       // "gruen", "gelb" oder "rot"
+            let vor_minuten: Int?
+        }
+        let liste: [Eintrag]
+    }
     let aktualisiert: String
     let veraltet: Bool
     let labor: Labor?
+    let hintergrund: Hintergrund?
     let karten: Karten?
     let fragen: Fragen?
     let wartet: Int?
