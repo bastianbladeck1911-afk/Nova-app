@@ -140,6 +140,7 @@ struct WurzelAnsicht: View {
                     await nova.tagesblickSenden()
                 }
             } else {
+                if nova.basis != nil { nova.entwuerfeSichern() }
                 if neu == .background && nova.gekoppelt {
                     nova.sperren()
                     weg = NavigationPath()

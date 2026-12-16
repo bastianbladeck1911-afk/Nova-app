@@ -20,11 +20,11 @@ final class Nova: ObservableObject {
     /// Der eigene Text, solange Nova noch nachdenkt. Danach steht er im Gespräch.
     @Published private(set) var unterwegs: String?
 
-    // Nur im Arbeitsspeicher. Ein Seitenwechsel oder die Face-ID-Sperre
-    // verdeckt Entwürfe. Eine neue Kopplung darf sie nie übernehmen.
+    // Ein geschütztes Entwurfsfach pro Kopplung. Ohne Anmeldung bleiben die Texte verdeckt.
     @Published var chatEntwurf = ""
     @Published var gedankenText = ""
     @Published var gedankenKarte = Entwurf()
+    @Published var gedankenArbeit: Task<Void, Never>?
     @Published var davor: Entwurf?
 
     @Published private(set) var schreibHinweis = ""
@@ -170,6 +170,8 @@ final class Nova: ObservableObject {
 
     func sperren(_ hinweis: String = "") {
         let alt = basis?.sitzung
+        gedankenArbeit?.cancel()
+        gedankenArbeit = nil
         entwuerfeSichern()
         anmeldung += 1
         laeuftAb = false
@@ -364,6 +366,11 @@ final class Nova: ObservableObject {
     /// App danach selbst, mit dem Fingerabdruck, den sie sich aus Bild oder Text gemerkt hat. Vom Dienst nimmt sie
     /// weder Ziffern noch Wort an. Verbunden ist sie danach noch nicht: Das entscheidet allein fertigwortPruefen.
     func koppeln(_ bild: Koppelbild) async {
+        guard !gekoppelt, fachGeraet == nil else {
+            meldung = "Bitte trenne zuerst die bisherige Verbindung."
+            return
+        }
+        entwuerfeVerwerfen()
         meldung = nil
         versuch = nil
         do {
@@ -543,6 +550,7 @@ final class Nova: ObservableObject {
     func vorschlagBeantworten(ja: Bool) async {
         guard gekoppelt, let offen = vorschlag else { return }
         if ja {
+            vorschlag = nil
             meldung = "Nutze zum Schalten die geprüfte Haussteuerung."
             return
         }
