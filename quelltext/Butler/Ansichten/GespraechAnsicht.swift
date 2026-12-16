@@ -124,6 +124,7 @@ struct GespraechAnsicht: View {
                     Image(systemName: "line.3.horizontal")
                 }
                 .accessibilityLabel("Menü öffnen")
+                .accessibilityIdentifier("menue-oeffnen")
             }
             ToolbarItem(placement: .principal) {
                 Text("N.O.V.A.")

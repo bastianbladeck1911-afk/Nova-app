@@ -10,26 +10,34 @@ final class NavigationTests: XCTestCase {
         defer { app.terminate() }
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 45))
 
-        func tippen(_ feld: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-            XCTAssertTrue(feld.waitForExistence(timeout: 45), file: file, line: line)
-            XCTAssertTrue(feld.wait(for: \.isHittable, toEqual: true, timeout: 30), file: file, line: line)
-            feld.tap()
+        // Die Beschriftungen sind für Menschen. Stabile Bedienelemente unabhängig
+        // von der Zusammenfassung durch VoiceOver und den Zeilenumbrüchen suchen.
+        func element(_ name: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(identifier: name).firstMatch
         }
 
-        let menue = app.buttons["Menü öffnen"]
-        let schliessen = app.buttons["Menü schließen"]
-        tippen(menue)
-        tippen(schliessen)
-        XCTAssertTrue(schliessen.waitForNonExistence(timeout: 30))
-        tippen(menue)
+        let oeffnen = element("menue-oeffnen")
+        let schliessen = element("menue-schliessen")
+        XCTAssertTrue(oeffnen.waitForExistence(timeout: 45))
+        XCTAssertTrue(oeffnen.wait(for: \.isHittable, toEqual: true, timeout: 30))
+        oeffnen.tap()
         XCTAssertTrue(schliessen.waitForExistence(timeout: 30))
-        let einstellungen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Einstellungen")).firstMatch
+        XCTAssertTrue(schliessen.wait(for: \.isHittable, toEqual: true, timeout: 30))
+        schliessen.tap()
+        XCTAssertTrue(schliessen.waitForNonExistence(timeout: 30))
+        XCTAssertTrue(oeffnen.wait(for: \.isHittable, toEqual: true, timeout: 30))
+        oeffnen.tap()
+        XCTAssertTrue(schliessen.waitForExistence(timeout: 30))
+
+        let einstellungen = element("menue-einstellungen")
         XCTAssertTrue(einstellungen.waitForExistence(timeout: 30))
-        if !einstellungen.isHittable { app.swipeUp() }
-        tippen(einstellungen)
+        XCTAssertTrue(einstellungen.wait(for: \.isHittable, toEqual: true, timeout: 30))
+        einstellungen.tap()
         XCTAssertTrue(app.navigationBars["Einstellungen"].waitForExistence(timeout: 30))
-        let verbindung = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Nova zu Hause")).firstMatch
-        tippen(verbindung)
+        let verbindung = element("verbindung-anzeigen")
+        XCTAssertTrue(verbindung.waitForExistence(timeout: 30))
+        XCTAssertTrue(verbindung.wait(for: \.isHittable, toEqual: true, timeout: 30))
+        verbindung.tap()
         XCTAssertTrue(app.navigationBars["Verbindung"].waitForExistence(timeout: 30))
         XCTAssertTrue(app.buttons["Bild scannen"].waitForExistence(timeout: 30))
         // Keine Kamera öffnen und keine Erlaubnis anfordern.
