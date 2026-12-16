@@ -23,6 +23,32 @@ final class Nova: ObservableObject {
     // Ein geschütztes Entwurfsfach pro Kopplung. Ohne Anmeldung bleiben die Texte verdeckt.
     @Published var chatEntwurf = ""
     @Published var gedankenText = ""
+    // Ältere Dienste lesen bei jeder freien Chatfrage auch das Haus.
+    // Auf ihnen nur die getrennte, werkzeuglose Sortierfunktion verwenden.
+    var nurSortieren: Bool { basis?.hausFest != true }
+    private var direkterStart: Bool?
+
+    func zumSortieren(_ roh: String, gesprochen: Bool) -> Bool {
+        guard gekoppelt, let stand = basis, stand.eingeschraenkt != true, nurSortieren,
+              !basisLaedt, unterwegs == nil, !Gespraech.bereinigt(roh).isEmpty,
+              Gespraech.passt(roh), chatEntwurf == roh else { return false }
+        guard gedankenArbeit == nil, gedankenText.isEmpty, gedankenKarte.punkte.isEmpty,
+              gedankenKarte.frage.isEmpty, gedankenKarte.platz.isEmpty else {
+            meldung = "Unter „Gedanken ordnen“ liegt schon etwas. Dein neuer Text bleibt hier."
+            return false
+        }
+        gedankenText = roh
+        chatEntwurf = ""
+        meldung = nil
+        direkterStart = gesprochen
+        entwuerfeSichern()
+        return true
+    }
+
+    func startAbholen() -> Bool? {
+        defer { direkterStart = nil }
+        return direkterStart
+    }
     @Published var gedankenKarte = Entwurf()
     @Published var gedankenArbeit: Task<Void, Never>?
     @Published var davor: Entwurf?
@@ -170,6 +196,7 @@ final class Nova: ObservableObject {
 
     func sperren(_ hinweis: String = "") {
         let alt = basis?.sitzung
+        direkterStart = nil
         gedankenArbeit?.cancel()
         gedankenArbeit = nil
         entwuerfeSichern()
@@ -496,7 +523,8 @@ final class Nova: ObservableObject {
             gespraech.uebernehmen(verlauf)
             let liste: Fragen = try await frage(.fragenHolen, Leer())
             guard start == anmeldung else { return }
-            fragen = liste.fragen
+            // Der frühere Dienst stellt selbst eine Frage zur automatischen Haussteuerung.
+            fragen = liste.fragen.filter { !$0.kennung.hasPrefix("nova-") }
             meldung = nil
         } catch {
             melden(error)
@@ -518,7 +546,7 @@ final class Nova: ObservableObject {
     /// Schickt einen Text an Nova und wartet auf die Antwort. Rückgabe bedeutet nur, dass das Senden begonnen hat.
     func senden(_ roh: String, gesprochen: Bool) -> Bool {
         let text = Gespraech.bereinigt(roh)
-        guard gekoppelt, unterwegs == nil, !text.isEmpty, Gespraech.passt(text) else { return false }
+        guard gekoppelt, !nurSortieren, unterwegs == nil, !text.isEmpty, Gespraech.passt(text) else { return false }
         let start = anmeldung
         unterwegs = text
         vorschlag = nil
@@ -744,7 +772,8 @@ final class Nova: ObservableObject {
         }
         do {
             let inhalt = HausSchalten(kennung: kachel.kennung, aktion: wunsch.aktion, wert: wunsch.wert)
-            let ergebnis: Geschaltet = try await frage(.hausSchalten, inhalt)
+            let ergebnis: Geschaltet = try await frage(.hausSchalten, inhalt, mit: .freigabe,
+                                                         anzeige: "Lichtänderung bestätigen")
             guard start == anmeldung, ergebnis.geraet.art == kachel.art,
                   ergebnis.geraet.kennung == kachel.kennung else { return }
             if let alle = raeume {
@@ -764,6 +793,7 @@ final class Nova: ObservableObject {
     /// Ja oder Nein zu einer Frage. Ein Ja der Stufe „Face ID“ unterschreibt der Freigabe-Schlüssel; dabei fragt das
     /// iPhone selbst nach Face ID und zeigt den Text der Frage.
     func beantworten(_ frage: Frage, ja: Bool) async {
+        guard !frage.kennung.hasPrefix("nova-") else { return }
         guard gekoppelt else { return }
         do {
             let inhalt = FrageAntwort(kennung: frage.kennung, pruefwert: frage.pruefwert, entscheidung: ja ? "ja" : "nein")

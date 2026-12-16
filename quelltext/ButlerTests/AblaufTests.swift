@@ -208,9 +208,44 @@ final class AblaufTests: XCTestCase {
     }
 
     @MainActor
+    private func mitHausSchutz(_ app: Nova, _ leitung: TestLeitung) async {
+        let geschuetzt = basis.replacingOccurrences(of: #""kosten":0"#, with: #""kosten":0,"hausFest":true"#)
+        leitung.antworten = [anfang, geschuetzt, verlauf, fragen]
+        await app.anmelden()
+        XCTAssertFalse(app.nurSortieren)
+        XCTAssertEqual(leitung.nachrichten.count, 4)
+    }
+
+    @MainActor
+    func testAlteVersionSchicktNichtsAnHausOderChat() async {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        leitung.antworten = [anfang, basis, verlauf, fragen]
+        await app.anmelden()
+        XCTAssertTrue(app.nurSortieren)
+        app.chatEntwurf = "Beispiel"
+        XCTAssertFalse(app.senden("Beispiel", gesprochen: false))
+        await app.hausLaden()
+        let frage = Frage(kennung: "nova-probe", text: "Probe", empfehlung: "", stufe: .faceId,
+                          pruefwert: "", laeuft_ab_in: 60)
+        await app.beantworten(frage, ja: true)
+        XCTAssertTrue(app.zumSortieren("Beispiel", gesprochen: true))
+        XCTAssertTrue(app.chatEntwurf.isEmpty)
+        XCTAssertEqual(app.gedankenText, "Beispiel")
+        XCTAssertEqual(app.startAbholen(), true)
+        XCTAssertNil(app.startAbholen())
+        app.chatEntwurf = "Zweiter Text"
+        XCTAssertFalse(app.zumSortieren("Zweiter Text", gesprochen: false))
+        XCTAssertEqual(app.gedankenText, "Beispiel")
+        XCTAssertEqual(app.chatEntwurf, "Zweiter Text")
+        XCTAssertEqual(leitung.nachrichten.count, 4)
+    }
+
+    @MainActor
     func testNachrichtUndAntwortOhneDoppelsenden() async throws {
         let leitung = TestLeitung()
         let app = Nova(simuliertMit: leitung)
+        await mitHausSchutz(app, leitung)
         leitung.antworten = [#"{"ok":true,"grund":"ok","daten":{"beitrag":{"nr":1,"wer":"nutzer","text":"Probe","zeit":1},"antwort":{"nr":2,"wer":"nova","text":"OK","zeit":2},"ausgefuehrt":false}}"#]
         app.chatEntwurf = "Probe"
         XCTAssertFalse(app.senden("   ", gesprochen: false))
@@ -224,7 +259,7 @@ final class AblaufTests: XCTestCase {
         XCTAssertNil(app.meldung)
         XCTAssertEqual(app.chatEntwurf, "")
         XCTAssertEqual(app.gespraech.beitraege.map(\.nr), [1, 2])
-        XCTAssertEqual(leitung.nachrichten.count, 1)
+        XCTAssertEqual(leitung.nachrichten.count, 5)
     }
 
     @MainActor
@@ -239,6 +274,10 @@ final class AblaufTests: XCTestCase {
         XCTAssertEqual(app.gedankenText, "Eigener Entwurf")
         XCTAssertFalse(app.senden(lang + "!", gesprochen: true))
         XCTAssertTrue(leitung.nachrichten.isEmpty)
+        XCTAssertFalse(app.senden(lang, gesprochen: true))
+        await mitHausSchutz(app, leitung)
+        XCTAssertFalse(app.senden(lang + "!", gesprochen: true))
+        XCTAssertEqual(leitung.nachrichten.count, 4)
         XCTAssertTrue(app.senden(lang, gesprochen: true))
         for _ in 0..<100 {
             if app.unterwegs == nil { break }
@@ -254,6 +293,7 @@ final class AblaufTests: XCTestCase {
     func testNeueEingabeBleibtStehen() async throws {
         let leitung = TestLeitung()
         let app = Nova(simuliertMit: leitung)
+        await mitHausSchutz(app, leitung)
         leitung.antworten = [#"{"ok":true,"grund":"ok","daten":{"beitrag":{"nr":1,"wer":"nutzer","text":"Probe","zeit":1},"antwort":{"nr":2,"wer":"nova","text":"OK","zeit":2},"ausgefuehrt":false}}"#]
         app.chatEntwurf = "Probe"
         XCTAssertTrue(app.senden("Probe", gesprochen: true))

@@ -14,6 +14,7 @@ struct GespraechAnsicht: View {
         Binding(get: { nova.chatEntwurf }, set: { nova.chatEntwurf = $0 })
     }
     @State private var vorlesen = false
+    @State private var zumOrdnen = false
     @AppStorage(AppAblauf.morgen.schluessel) private var morgenAn = true
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var schema
@@ -143,13 +144,26 @@ struct GespraechAnsicht: View {
                     .frame(minHeight: Mass.fingerziel)
                     if !sprecher.hinweis.isEmpty { Text(sprecher.hinweis).font(.footnote) }
                 }
-                Chatzeile(tippt: $tippt, bereit: nova.gekoppelt && nova.unterwegs == nil, text: eingabe) { text, gesprochen in
+                if nova.nurSortieren && nova.basis != nil {
+                    Text("Bis zum Server-Update sortiere ich deine Gedanken. Freier Chat würde auch das Haus abfragen.")
+                        .font(.footnote).foregroundStyle(farbe.tinte2).padding(.horizontal, 18)
+                }
+                Chatzeile(tippt: $tippt, bereit: nova.gekoppelt && nova.unterwegs == nil && !nova.basisLaedt,
+                          text: eingabe, gedanken: nova.nurSortieren) { text, gesprochen in
                     sprecher.stopp()
+                    if nova.nurSortieren {
+                        tippt = false
+                        zumOrdnen = nova.zumSortieren(text, gesprochen: gesprochen)
+                        return false
+                    }
                     let angenommen = nova.senden(text, gesprochen: gesprochen)
                     if angenommen { vorlesen = gesprochen && Morgenblick.offen(Date()) }
                     return false   // Erst die bestätigte Antwort leert den Entwurf.
                 }
             }
+        }
+        .navigationDestination(isPresented: $zumOrdnen) {
+            GedankenAnsicht(ausChat: true)
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
