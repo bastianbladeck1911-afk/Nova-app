@@ -1,0 +1,79 @@
+{
+  "identifier" : "7C4E1A20",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "4.99",
+      "familyShareable" : true,
+      "internalID" : "7C4E1A21",
+      "localizations" : [
+        {
+          "description" : "Dörfer 4 bis 12, Rätsel-Archiv und spätere Dörfer per Update.",
+          "displayName" : "Vollversion",
+          "locale" : "de"
+        }
+      ],
+      "productID" : "lichterdorf.vollversion",
+      "referenceName" : "Vollversion",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : true,
+      "internalID" : "7C4E1A22",
+      "localizations" : [
+        {
+          "description" : "Kühles, silbernes Licht um die Häuser. Nur Optik.",
+          "displayName" : "Lichtfarbe Mondschein",
+          "locale" : "de"
+        }
+      ],
+      "productID" : "lichterdorf.kosmetik.lichtfarbe",
+      "referenceName" : "Kosmetik Lichtfarbe",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : true,
+      "internalID" : "7C4E1A23",
+      "localizations" : [
+        {
+          "description" : "Bunte Lichtpunkte laufen durch die Kabel. Nur Optik.",
+          "displayName" : "Kabelstil Lichterkette",
+          "locale" : "de"
+        }
+      ],
+      "productID" : "lichterdorf.kosmetik.kabelstil",
+      "referenceName" : "Kosmetik Kabelstil",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : true,
+      "internalID" : "7C4E1A24",
+      "localizations" : [
+        {
+          "description" : "Kleine Lichtergirlanden an hellen Häusern. Nur Optik.",
+          "displayName" : "Hausschmuck Girlande",
+          "locale" : "de"
+        }
+      ],
+      "productID" : "lichterdorf.kosmetik.hausschmuck",
+      "referenceName" : "Kosmetik Hausschmuck",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_locale" : "de_DE",
+    "_storefront" : "DEU"
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

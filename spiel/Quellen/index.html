@@ -3,440 +3,2096 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>Meisterbude</title>
-<meta name="description" content="Meisterbude ist ein Firmen-Aufbauspiel fürs Handy. Du fängst allein als Elektriker an, erledigst Baustellen, stellst Leute mit eigenem Charakter ein, triffst Entscheidungen und überholst die Konkurrenz. Mit lebendiger Stadtszene, Turbo und Effekten.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src 'none'; media-src 'none'">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a1026">
+<title>Lichterdorf</title>
 <style>
-:root{--bg:#0d1020;--karte:#181d33;--karte2:#222947;--tinte:#f4f6ff;--leise:#98a0c4;--akzent:#ffc21f;--akzent2:#3fd2ff;--gut:#4ee08a;--schlecht:#ff6b6b}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
-body{margin:0;background:var(--bg);color:var(--tinte);font:15px/1.35 system-ui,-apple-system,sans-serif;touch-action:manipulation}
-.app{max-width:520px;margin:0 auto;min-height:100vh;padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
-#kopf{position:sticky;top:0;z-index:3;background:var(--bg);padding-top:env(safe-area-inset-top)}
-.oben{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px 6px}
-#geld{font-size:clamp(24px,7.6vw,34px);font-weight:900;white-space:nowrap;color:var(--akzent);font-variant-numeric:tabular-nums}
-.chip{background:var(--karte2);border-radius:99px;padding:5px 10px;font-weight:700;font-size:13px;white-space:nowrap}
-canvas{display:block;width:100%;height:210px;touch-action:manipulation}
-#ziel{margin:6px 12px;background:var(--karte);border-radius:12px;padding:7px 12px;font-size:13px;display:flex;justify-content:space-between;gap:8px}
-nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:4px 12px 8px}
-nav button{background:var(--karte);color:var(--leise);font-size:13px;min-height:40px;padding:0;position:relative}
-nav button.an{background:var(--akzent2);color:#04222e}
-nav button em{position:absolute;top:3px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--schlecht)}
-main{padding:0 12px}
-button{font:inherit;font-weight:800;border:0;border-radius:12px;min-height:44px;padding:0 14px;background:var(--akzent);color:#211500;cursor:pointer}
-button:disabled{background:var(--karte2);color:var(--leise)}
-.k{background:var(--karte);border-radius:16px;padding:11px 12px;margin-bottom:8px;display:flex;gap:11px;align-items:center;border:2px solid transparent}
-.k.eil{border-color:var(--schlecht)}.k.gold{border-color:var(--akzent)}.k.ich{border-color:var(--akzent2)}
-.i{font-size:30px;width:40px;text-align:center;flex:none}
-.m{flex:1;min-width:0}.m b{display:block}.s{font-size:12.5px;color:var(--leise)}
-.l{height:8px;background:var(--karte2);border-radius:4px;overflow:hidden;margin-top:6px}.l i{display:block;height:100%;background:linear-gradient(90deg,var(--akzent),var(--gut))}
-#fuss{position:fixed;left:0;right:0;bottom:0;z-index:4;padding:10px 12px calc(env(safe-area-inset-bottom) + 12px);background:linear-gradient(transparent,var(--bg) 28%)}
-#volt{max-width:496px;margin:0 auto 8px;height:14px;background:var(--karte2);border-radius:7px;overflow:hidden;position:relative}
-#volt i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--akzent2),#b06bff)}
-#volt span{position:absolute;inset:0;text-align:center;font-size:10px;line-height:14px;font-weight:800;letter-spacing:.08em}
-#hau{display:block;width:100%;max-width:496px;margin:0 auto;min-height:76px;font-size:24px;border-radius:22px;box-shadow:0 6px 0 #9c7300,0 10px 30px rgba(255,194,31,.35)}
-#hau:active{transform:translateY(5px);box-shadow:0 1px 0 #9c7300}
-body.turbo #hau{background:linear-gradient(90deg,#b06bff,var(--akzent2));color:#fff;animation:p .25s infinite alternate}
-@keyframes p{to{filter:brightness(1.35)}}
-.flug{position:fixed;z-index:9;font-weight:900;font-size:20px;pointer-events:none;animation:f .9s ease-out forwards;text-shadow:0 2px 6px #000}
-@keyframes f{to{transform:translateY(-70px) scale(1.25);opacity:0}}
-#meld{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 58px);transform:translateX(-50%);z-index:8;background:#fff;color:#10142a;font-weight:800;padding:9px 16px;border-radius:14px;max-width:92%;width:max-content;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s}
-#meld.da{opacity:1}
-#wahl{position:fixed;inset:0;background:rgba(5,7,16,.8);z-index:10;display:none;align-items:flex-end;justify-content:center;padding:14px 14px calc(env(safe-area-inset-bottom) + 14px)}
-#wahl.da{display:flex}
-#wahl div{background:var(--karte);border-radius:22px;padding:20px;width:100%;max-width:480px}
-#wahl h3{margin:0 0 6px;font-size:21px}#wahl p{margin:0 0 14px;color:var(--leise)}
-#wahl button{display:block;width:100%;margin-top:8px;min-height:52px}
-#wahl button+button{background:var(--karte2);color:var(--tinte)}
-@media (prefers-reduced-motion:reduce){.flug,body.turbo #hau{animation:none}}
-.oben{gap:4px;flex-wrap:wrap}
-.chip{padding:5px 7px}
-#ton{background:var(--karte2);padding:0;width:42px;font-size:19px}
-#ziel b{white-space:nowrap}
-nav{grid-template-columns:repeat(5,1fr);gap:4px}
-nav button{white-space:pre-line;font-size:12px;line-height:1.35;min-height:46px}
-nav button:first-line{font-size:17px}
-#wahl div{max-height:85vh;overflow:auto}
-#wp{white-space:pre-line}
-#bild{height:clamp(120px,24vh,240px)}
-@media(max-height:650px){#bild{height:105px}#hau{min-height:54px}}
-@media(max-height:480px){#kopf{position:static}}
+:root{--gold:#ffc861;--gold2:#ff9f43;--nacht:#0a1026;--glas:rgba(16,18,46,.9);--rand:rgba(255,214,140,.2);--text:#f6ecd9;--leise:#a9b0cf}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;background:var(--nacht);color:var(--text);font-family:ui-rounded,"SF Pro Rounded","Nunito","Segoe UI",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;touch-action:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+#bild{position:fixed;inset:0;width:100%;height:100%;display:block}
+#oben{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 16px 8px;pointer-events:none;z-index:2}
+.zeile{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+#funken{font-size:31px;font-weight:800;color:var(--gold);text-shadow:0 0 18px rgba(255,170,70,.55);line-height:1;font-variant-numeric:tabular-nums}
+#funken small{font-size:15px;opacity:.75;margin-left:3px}
+#rate{font-size:14px;color:var(--leise);margin-top:4px;font-variant-numeric:tabular-nums}
+#dorfname{text-align:right;font-size:12px;color:var(--leise)}
+#dorfname b{display:block;color:var(--text);font-size:16px}
+#glanz{margin-top:9px;height:11px;border-radius:7px;background:rgba(255,255,255,.07);overflow:hidden;box-shadow:inset 0 0 0 1px var(--rand)}
+#glanzFuell{height:100%;width:0;background:linear-gradient(90deg,#ff8f3a,#ffcf6e,#fff3c9);box-shadow:0 0 14px #ffc861;border-radius:7px;transition:width .35s}
+#glanzText{font-size:11px;color:var(--leise);margin-top:4px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+#reiter{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;padding:6px 10px calc(env(safe-area-inset-bottom) + 8px);z-index:4;background:linear-gradient(rgba(8,10,30,0),rgba(8,10,30,.94) 30%)}
+#reiter button{flex:1;min-height:52px;border-radius:14px;font-size:13px;font-weight:700;color:var(--leise);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+#reiter button i{display:block;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 2px currentColor;position:relative}
+#reiter button[data-r=stern] i{border-radius:3px;transform:rotate(45deg) scale(.8)}
+#reiter button[data-r=karte] i{border-radius:4px 10px}
+#reiter button[data-r=mehr] i{box-shadow:inset 0 0 0 6px currentColor;transform:scale(.6)}
+#reiter button.aktiv{color:var(--gold);background:rgba(255,200,97,.08)}
+#leiste{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 72px);z-index:3;display:flex;gap:8px;align-items:center;justify-content:center;pointer-events:none;min-height:52px}
+#leiste>*{pointer-events:auto}
+#hinweis{flex:0 1 auto;display:none;align-items:center;gap:8px;padding:8px 14px;border-radius:18px;background:var(--glas);box-shadow:0 0 0 1px var(--rand),0 8px 30px rgba(0,0,0,.5);font-size:15px;font-weight:700;line-height:1.25;min-height:46px}
+#hinweis.zeigen{display:flex;animation:auf .35s ease-out}
+#hinweis button{font-size:12px;color:var(--leise);padding:8px 6px;min-height:36px}
+@keyframes auf{from{opacity:0;transform:translateY(10px)}}
+#umsp{flex:none;display:none;min-height:48px;padding:0 14px;border-radius:24px;background:var(--glas);box-shadow:0 0 0 1px var(--rand);font-size:13px;font-weight:700;color:var(--gold)}
+#umsp.zeigen{display:block}
+#umsp.aktiv{background:var(--gold);color:#2a1806}
+.blatt{position:fixed;left:0;right:0;bottom:0;z-index:6;transform:translateY(110%);transition:transform .3s cubic-bezier(.2,.9,.3,1.08);background:linear-gradient(#1d1a3c,#120f29);border-radius:24px 24px 0 0;padding:8px 16px calc(env(safe-area-inset-bottom) + 16px);box-shadow:0 -12px 40px rgba(0,0,0,.55),0 -1px 0 var(--rand)}
+.blatt.offen{transform:none}
+.griff{width:42px;height:5px;border-radius:3px;background:rgba(255,255,255,.2);margin:0 auto 8px}
+.kopf{display:flex;align-items:center;gap:12px}
+.kopf h2{margin:0;font-size:21px}
+.leise{color:var(--leise);font-size:13px}
+.rund{margin-left:auto;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.07);font-size:22px}
+#bBild{width:72px;height:72px;border-radius:16px;background:radial-gradient(circle at 50% 70%,#2a2550,#15122c)}
+.werte{display:flex;gap:10px;margin:12px 0 8px}
+.werte div{flex:1;background:rgba(255,255,255,.05);border-radius:12px;padding:8px 10px}
+.werte b{display:block;font-size:17px;margin-top:2px;font-variant-numeric:tabular-nums}
+.ms{margin:6px 0 12px}
+.msBalken{height:8px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden;margin-bottom:5px}
+#bMsFuell{height:100%;width:0;background:linear-gradient(90deg,#8f7bff,#ffd27a);border-radius:5px}
+.knoepfe{display:flex;gap:8px}
+.knopf{flex:1;min-height:58px;border-radius:16px;background:linear-gradient(#3b315e,#2a2347);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 3px 0 rgba(0,0,0,.45);display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:17px;transition:transform .06s}
+.knopf small{font-size:12px;font-weight:600;opacity:.85;font-variant-numeric:tabular-nums}
+.knopf.gold{background:linear-gradient(#ffd98a,#f2a443);color:#2b1906}
+.knopf:disabled{opacity:.35;filter:saturate(.4)}
+.knopf:active:not(:disabled){transform:translateY(2px)}
+#tafel{position:fixed;left:0;right:0;top:0;bottom:0;z-index:3;display:none;background:rgba(6,8,24,.86);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);overflow-y:auto;touch-action:pan-y;padding:calc(env(safe-area-inset-top) + 18px) calc(env(safe-area-inset-right) + 18px) calc(env(safe-area-inset-bottom) + 110px) calc(env(safe-area-inset-left) + 18px)}
+#tafel.offen{display:block}
+#tafel h2{margin:4px 0 6px;font-size:24px;color:var(--gold)}
+.eintrag{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;background:rgba(255,255,255,.05);margin:8px 0;min-height:52px}
+.eintrag .punkt{width:26px;height:26px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;background:#2a2850;color:var(--leise)}
+.eintrag.frei .punkt{background:#ffd27a;color:#2a1806;box-shadow:0 0 14px #ffc861}
+.eintrag.jetzt{box-shadow:0 0 0 2px var(--gold)}
+.eintrag .rechts{margin-left:auto;font-size:12px;color:var(--leise);text-align:right}
+.schalter{width:100%;justify-content:space-between}
+.schalter span:last-child{font-weight:800;color:var(--gold)}
+textarea{width:100%;min-height:70px;border-radius:12px;background:rgba(0,0,0,.35);color:var(--text);border:1px solid var(--rand);padding:8px;font-size:12px;user-select:text;-webkit-user-select:text}
+#schicht{position:fixed;inset:0;z-index:8;display:none;align-items:center;justify-content:center;background:rgba(4,5,18,.6);padding:calc(env(safe-area-inset-top) + 24px) 24px calc(env(safe-area-inset-bottom) + 24px)}
+#schicht.offen{display:flex}
+.karte{width:100%;max-width:360px;border-radius:26px;padding:26px 22px 20px;text-align:center;background:radial-gradient(circle at 50% 0,#3a2f62,#17142f 70%);box-shadow:0 0 0 1px var(--rand),0 20px 60px rgba(0,0,0,.6);animation:pop .4s cubic-bezier(.2,1.4,.4,1)}
+.karte h2{margin:0 0 8px;font-size:25px;color:var(--gold)}
+.karte .gross{font-size:36px;font-weight:800;color:var(--gold);margin:12px 0;text-shadow:0 0 20px rgba(255,180,80,.6)}
+.karte p{color:var(--leise);margin:6px 0 16px;line-height:1.4}
+@keyframes pop{from{transform:scale(.8);opacity:0}}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 104px);transform:translateX(-50%);z-index:9;padding:9px 16px;border-radius:14px;background:var(--glas);box-shadow:0 0 0 1px var(--rand);font-size:14px;font-weight:700;opacity:0;transition:opacity .25s;pointer-events:none;max-width:92vw;text-align:center}
+#toast.zeigen{opacity:1}
+.tutBlatt{display:none;margin:2px 0 10px;padding:9px 12px;border-radius:12px;background:rgba(255,200,97,.13);color:var(--gold);font-weight:800;font-size:15px}
+.tutBlatt.zeigen{display:block}
+.tutBlatt.platz{display:block;visibility:hidden}
+.sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.knopf.puls{animation:puls 1.1s ease-in-out infinite}
+@keyframes puls{50%{box-shadow:0 0 0 4px rgba(255,214,120,.6),0 0 22px #ffc861}}
+#glanzFuell{position:relative}
+#glanzFuell::after{content:"";position:absolute;inset:0;border-radius:7px;background:linear-gradient(100deg,transparent 35%,rgba(255,255,255,.6) 50%,transparent 65%);background-size:250% 100%;animation:glanzlauf 6s linear infinite}
+@keyframes glanzlauf{0%{background-position:170% 0}35%,100%{background-position:-70% 0}}
+@media (prefers-reduced-motion:reduce){#glanzFuell::after,.knopf.puls,.karte{animation:none}}
+#tafel h3{margin:18px 0 4px;font-size:17px}
+.eintrag small{font-size:12px}
+.trFeld{display:block;margin:10px auto;border-radius:14px;touch-action:none;box-shadow:0 0 0 1px var(--rand)}
+.trZaehler{text-align:center;font-weight:800;margin:6px 0;color:var(--gold)}
+.reihe{display:flex;gap:8px}
+.reihe .knopf{min-height:48px;font-size:15px}
+.kalender{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:8px 0}
+.kalender span{font-size:11px;text-align:center;color:var(--leise);padding:4px 0}
+.kalender .tag{min-height:44px;border-radius:10px;background:rgba(255,255,255,.06);font-size:14px;font-weight:700}
+.kalender .tag:disabled{color:#7d84a6}
+.kalender .stempel{background:#ffd27a;color:#2a1806;box-shadow:0 0 10px #ffc861}
+.kalender .heute{box-shadow:inset 0 0 0 2px var(--gold)}
+.kalender .gewaehlt{outline:2px solid #fff}
+html.gross #hinweis{font-size:18px}
+html.gross .leise,html.gross .eintrag small{font-size:15px}
+html.gross #reiter button{font-size:15px}
+html.gross .knopf{font-size:19px}
+html.gross .knopf small{font-size:14px}
+html.gross #toast{font-size:17px}
+html.gross #rate,html.gross #dorfname{font-size:16px}
+html.gross #glanzText{font-size:14px}
+html.gross .eintrag,html.gross .karte p,html.gross #tafel p{font-size:18px}
 </style>
 </head>
 <body>
-<div id="meld" role="status"></div>
-<div id="wahl" role="dialog" aria-modal="true" aria-labelledby="wt"><div><h3 id="wt"></h3><p id="wp"></p><span id="wk"></span></div></div>
-<div class="app">
- <div id="kopf">
-  <div class="oben"><div id="geld"></div><div class="chip" id="ruf"></div><div class="chip" id="tag"></div><button id="ton" data-t="ton" aria-label="Spieltöne"></button></div>
-  <canvas id="bild" aria-label="Deine Firma und die Stadt"></canvas>
-  <div id="ziel"></div>
-  <nav id="nav"></nav>
- </div>
- <main id="seite"></main>
-</div>
-<div id="fuss"><div id="volt"><i></i><span></span></div><button id="hau">⚡ ANPACKEN</button></div>
-<script>
-const STUFEN=[
- {n:"Kofferraum-Firma",p:0,k:0},{n:"Garagenbetrieb",p:2,k:3000},{n:"Eigene Werkstatt",p:5,k:150000},
- {n:"Elektrofirma",p:12,k:4000000},{n:"Firmengruppe",p:30,k:75000000},{n:"Energie-Imperium",p:60,k:2500000000}];
-const BAU=[
- [["🔌","Steckdose tauschen",10,60],["💡","Lampe anschließen",14,90],["🔔","Klingel retten",18,125],["🛋️","Leselicht montieren",11,68],["🪞","Spiegellampe wechseln",15,98],["📺","Antennendose prüfen",16,109]],
- [["🍳","Herd anschließen",45,330],["🚗","Wallbox setzen",90,760],["🏠","Garage verkabeln",70,550],["🌳","Gartenlicht verlegen",50,380],["🚪","Türsprechanlage einbauen",65,510],["🧺","Waschküche ausstatten",88,735]],
- [["🛁","Bad neu verkabeln",200,1900],["🗄️","Zählerschrank",300,3000],["☀️","Solardach",420,4400],["🥐","Backstube anschließen",215,2060],["🎭","Bühnenlicht einrichten",290,2870],["🏫","Schulflur sanieren",410,4260]],
- [["🏢","Bürohaus",900,10000],["🛒","Supermarkt",1400,16500],["⚡","Ladepark",2000,24500],["📚","Stadtbücherei",950,10600],["🏊","Hallenbad",1350,15800],["🎬","Kinocenter",1950,23800]],
- [["🏥","Klinik-Neubau",4500,60000],["🏭","Werkshalle",7000,96000],["🏟️","Stadion-Flutlicht",11000,160000],["🚉","Bahnhofshalle",4700,62800],["🎡","Freizeitpark",7200,99200],["🖥️","Rechenzentrum",10600,153000]],
- [["🌬️","Windpark",30000,520000],["🚄","Bahnstrecke",55000,1000000],["🚀","Raketen-Startplatz",90000,1800000],["🌉","Brückenbeleuchtung",32000,558000],["⚓","Containerhafen",54000,980000],["🏙️","Stromnetz fürs neue Viertel",88000,1750000]]];
-const TYPEN={azubi:{n:"Azubi",i:"🧑‍🔧",preis:200,lohn:30,k:.8},geselle:{n:"Geselle",i:"👷",preis:900,lohn:95,k:2.5},meister:{n:"Meister",i:"🧙",preis:4000,lohn:260,k:8},profi:{n:"Bauleiter",i:"🦸",preis:30000,lohn:1400,k:45}};
-const NAMEN=["Kevin","Mandy","Ali","Resi","Bruno","Jule","Toni","Gerda","Pauli","Nadja","Xaver","Lotte","Mo","Schorsch","Ida","Knut","Vroni","Emil"];
-const EIGEN=[["Schnellschrauber","arbeitet 40 % schneller",1.4,1,1],["Sparfuchs","will 30 % weniger Lohn",1,.7,1],["Kundenliebling","bringt 5 % mehr Lohn je Auftrag",1,1,1.05],["Morgenmuffel","günstig, aber etwas langsam",.85,.75,1],["Naturtalent","25 % schneller, 2 % mehr Lohn",1.25,1.1,1.02]];
-const ZEUG={werkzeug:{n:"Profi-Werkzeug",i:"🔧",t:"Jeder Tipp schafft mehr",p:150,mal:2.1,max:15},wagen:{n:"Transporter",i:"🚐",t:"Eine Baustelle mehr gleichzeitig",p:600,mal:3.2,max:6},mess:{n:"Messgerät",i:"📟",t:"+10 % Lohn je Auftrag",p:450,mal:2.5,max:10},kaffee:{n:"Kaffeemaschine",i:"☕",t:"Mannschaft 8 % schneller",p:700,mal:2.4,max:10},funk:{n:"Werbung",i:"📣",t:"Öfter Gold- und Eilaufträge",p:1200,mal:3,max:5},buero:{n:"Bürokraft",i:"🗂️",t:"Nimmt Aufträge selbst an",p:3000,mal:1,max:1}};
-const RIVALEN=[["Strippen-Sepp",30],["Kabel Krause",90],["Blitz & Söhne",220],["Volt-Meier AG",500],["MegaWatt Global",1100],["Drehstrom-Duo",2500]];
-const ALTE_ZIELE=[["Erledige 3 Aufträge",s=>s.fertig,3,100],["Kauf dir besseres Werkzeug",s=>s.zeug.werkzeug,1,150],["Zieh in die Garage",s=>s.stufe,1,500],["Stell 2 Leute ein",s=>s.team.length,2,600],["Löse einmal den Turbo aus",s=>s.turbos,1,500],["Erledige 40 Aufträge",s=>s.fertig,40,3000],["Eröffne die Werkstatt",s=>s.stufe,2,4000],["Überhole Kabel Krause",s=>s.ruf,91,8000],["Werde Elektrofirma",s=>s.stufe,3,40000],["10 Leute im Team",s=>s.team.length,10,60000],["Gründe die Firmengruppe",s=>s.stufe,4,400000],["Baue das Energie-Imperium",s=>s.stufe,5,5000000]];
-// Zusätzliche Ziele jeweils nach dem entsprechenden bisherigen Ziel.
-const EXTRA=[
- [],[["Schaff 12 Aufträge",s=>s.fertig,12,175]],[],
- [["Sammle 30 Ruf",s=>s.ruf,30,650]],[],
- [["Bring dein Werkzeug auf Stufe 4",s=>s.zeug.werkzeug,4,1200]],
- [["Hol dir eine Bürokraft",s=>s.zeug.buero,1,3000]],
- [["Schaff 150 Aufträge",s=>s.fertig,150,9500],["Überhole Blitz & Söhne",s=>s.ruf,221,12000]],
- [["Bring dein Messgerät auf Stufe 5",s=>s.zeug.mess,5,28000]],
- [["Sammle 1.100 Ruf",s=>s.ruf,1100,85000],["Schaff 1.500 Aufträge",s=>s.fertig,1500,125000]],
- [["Hab 20 Leute im Team",s=>s.team.length,20,300000],["Schaff 5.000 Aufträge",s=>s.fertig,5000,900000]],
- [["Hol dir 6 Transporter",s=>s.zeug.wagen,6,1500000],["Schaff 10.000 Aufträge",s=>s.fertig,10000,8000000]]
+<canvas id="bild" role="img"></canvas>
+<header id="oben">
+  <div class="zeile">
+    <div><div id="funken">10</div><div id="rate"></div></div>
+    <div id="dorfname"></div>
+  </div>
+  <div id="glanz"><div id="glanzFuell"></div></div>
+  <div id="glanzText"><span id="glanzP"></span><span id="glanzZiel"></span></div>
+</header>
+<div id="leiste"><div id="hinweis" role="status" aria-live="polite"><span id="hinweisText"></span><button id="tutWeg" data-t="tut.weg"></button></div><button id="umsp"></button></div>
+<section id="blatt" class="blatt" aria-live="polite">
+  <div class="griff"></div>
+  <div class="kopf"><canvas id="bBild" width="144" height="144"></canvas><div><h2 id="bName"></h2><div id="bStufe" class="leise"></div></div><button id="bZu" class="rund" data-ta="a11y.zu">×</button></div>
+  <div class="werte"><div><span class="leise" data-t="karte.ertragTitel"></span><b id="bErtrag"></b></div><div><span class="leise" data-t="karte.leitungTitel"></span><b id="bEta"></b></div></div>
+  <div class="ms"><div class="msBalken"><div id="bMsFuell"></div></div><span id="bMsText" class="leise"></span></div>
+  <p id="bTut" class="tutBlatt" role="status"></p>
+  <div class="knoepfe" id="bKnoepfe">
+    <button id="kx1" class="knopf gold"><span data-t="knopf.x1"></span><small id="kx1p"></small></button>
+    <button id="kx10" class="knopf"><span data-t="knopf.x10"></span><small id="kx10p"></small></button>
+    <button id="kms" class="knopf"><span id="kmsT"></span><small id="kmsp"></small></button>
+    <button id="kmax" class="knopf" style="display:none"><span data-t="knopf.max"></span><small id="kmaxp"></small></button>
+  </div>
+  <p id="bInfo" class="leise"></p>
+</section>
+<section id="tafel"></section>
+<div id="schicht"></div>
+<nav id="reiter" data-ta="a11y.reiter">
+  <button data-r="dorf" class="aktiv"><i></i><span data-t="reiter.dorf"></span></button>
+  <button data-r="stern"><i></i><span data-t="reiter.stern"></span></button>
+  <button data-r="karte"><i></i><span data-t="reiter.karte"></span></button>
+  <button data-r="mehr"><i></i><span data-t="reiter.mehr"></span></button>
+</nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<nav id="vorlese" class="sr" data-ta="a11y.vorlese"></nav>
+
+<script type="application/json" id="texte-de">
+{
+ "einheit":"F",
+ "rate":"+{n} F pro Sekunde",
+ "dorf.name":"Dorf {n}",
+ "dorf.1":"Am Bach","dorf.2":"Mühlenhang","dorf.3":"Flussdorf","dorf.4":"Bergdorf","dorf.5":"Hafen","dorf.6":"Walddorf","dorf.7":"Marktplatz","dorf.8":"Schneedorf","dorf.9":"Bahnhof","dorf.10":"Weinberg","dorf.11":"Burg","dorf.12":"Sternwarte",
+ "regel.1":"Kurze Kabel verlieren weniger Licht.",
+ "regel.2":"Das Windrad lässt den Ertrag schwanken.",
+ "regel.3":"Über den Fluss geht es nur mit Brücke.",
+ "glanz":"Dorfglanz {p} %",
+ "ziel":"Ziel {n} F/Sek.",
+ "wind":"Wind {p} %",
+ "haus.0":"Hütte","haus.1":"Kate","haus.2":"Bäckerei","haus.3":"Werkstatt","haus.4":"Schule","haus.5":"Gasthaus","haus.6":"Mühle","haus.7":"Rathaus","haus.8":"Kapelle","haus.9":"Glockenturm",
+ "karte.stufe":"Stufe {n}",
+ "karte.ertragTitel":"Ertrag",
+ "karte.leitungTitel":"Licht kommt an",
+ "karte.ertrag":"{n} F/s",
+ "karte.wirkung":"{p} %",
+ "karte.meilenstein":"Bis Stufe {n}: Ertrag ×2",
+ "karte.meilensteinAlle":"Alle Meilensteine erreicht",
+ "karte.dunkel":"Noch dunkel. Zieh ein Kabel hierher.",
+ "karte.anschluss":"Anschluss {n} F, dazu das Kabel",
+ "karte.getrennt":"Ohne Strom. Zieh wieder ein Kabel hierher.",
+ "karte.weg":"Kabel {w} Felder lang. Kürzer bringt mehr Licht.",
+ "knopf.x1":"×1","knopf.x10":"×10","knopf.ms":"bis {n}","knopf.max":"Max",
+ "reiter.dorf":"Dorf","reiter.stern":"Sternbild","reiter.karte":"Landkarte","reiter.mehr":"Mehr",
+ "tut.0":"Zieh ein Kabel vom Kraftwerk zum Haus.",
+ "tut.1":"Tippe auf das helle Haus.",
+ "tut.1b":"Tippe dreimal auf ×1. Mehr Licht!",
+ "tut.2":"Zieh ein Kabel zum zweiten Haus.",
+ "tut.2warten":"Kurz warten: Funken sammeln sich oben.",
+ "tut.3":"Wisch mit dem Finger über die Blase.",
+ "tut.4":"Mach das ganze Dorf hell: Balken oben.",
+ "tut.weg":"Überspringen",
+ "hint.umspanner":"Umspanner aufs Kabel: volles Licht im Haus.",
+ "hint.fluss":"Über Wasser entsteht eine Brücke.",
+ "hint.wind":"Das Windrad schwankt, im Mittel +10 %.",
+ "hint.berg":"Am Hang (▲) kostet jedes Kabelfeld doppelt.",
+ "hint.hafen":"Führe ein Kabel neben den Leuchtturm: Häuser bis 2 Felder um ihn leuchten 25 % stärker.",
+ "hint.wald":"Bäume darfst du fällen: ein Kabel durch den Wald kostet 4 Felder.",
+ "hint.markt":"Nachbarn helfen sich: +10 % je leuchtendem Haus bis 2 Felder entfernt.",
+ "hint.schnee":"Kälte: jedes Kabelfeld kostet 4 % statt 3 % Wirkungsgrad.",
+ "hint.bahn":"Das Gleis ist nur an zwei Übergängen zu queren.",
+ "hint.wein":"Auf den Terrassen laufen Kabel nur quer, bergauf nur über die Treppen.",
+ "hint.burg":"Alles muss durch die Tore der Burg.",
+ "hint.stern":"Die Sternwarte mischt alles: Hang, Fluss, Leuchtturm, Terrassen und Gleis.",
+ "hint.abreissen":"Kabel lange drücken: abbauen, volle Erstattung.",
+ "fehler.geld":"Zu wenig Funken",
+ "fehler.weg":"Da kann kein Kabel liegen",
+ "fehler.abhaengig":"Erst die abzweigenden Kabel abbauen",
+ "fehler.umspannerMax":"Höchstens {n} Umspanner je Dorf",
+ "fehler.umspannerOrt":"Umspanner nur auf ein Kabel",
+ "fehler.start":"Starte am Kraftwerk oder an einem Kabel",
+ "kabel.weg":"Kabel abgebaut: +{n} F",
+ "umspanner.knopf":"Umspanner kaufen · {n} F",
+ "umspanner.modus":"Tippe auf ein Kabel",
+ "umspanner.gesetzt":"Umspanner gesetzt",
+ "kraftwerk":"Zieh vom Kraftwerk ein Kabel.",
+ "meilenstein":"Meilenstein! Ertrag ×2",
+ "zurueck.titel":"Willkommen zurück!",
+ "zurueck.text":"Während du weg warst ({z}), haben die Häuser gesammelt:",
+ "zurueck.knopf":"Einsammeln",
+ "voll.titel":"{name} leuchtet!",
+ "voll.text":"Das Dorf ist hell. Du bekommst {n} Sternsplitter: alle Häuser leuchten künftig {p} % heller.",
+ "voll.weiter":"Weiter ins nächste Dorf",
+ "voll.ende":"Dörfer 4 bis 12 kommen mit der Vollversion. Du kannst hier weiterbauen.",
+ "voll.bleiben":"Weiterbauen",
+ "voll.sterne":"Rätsel-Sterne {s} (Wirkungsgrad {e} %, Kabel {f}/{n}).",
+ "voll.abspann":"Alle zwölf Dörfer leuchten. Danke fürs Spielen!",
+ "raetsel":"{s}",
+ "himmel":"Ein neuer Stern geht auf ({p} % Glanz)",
+ "stern.titel":"Sternbild",
+ "stern.text":"{s} Sternsplitter · alle Häuser +{p} % Licht",
+ "stern.hinweis":"Die Sterne öffnen sich mit der Zahl der Splitter und wirken sofort. Nichts wird ausgegeben.",
+ "stern.k10":"Offline-Grenze 6 h","stern.k30":"Startfunken ×100","stern.k60":"Blasen sammeln sich selbst","stern.k100":"Offline 35 %","stern.k150":"Kaufknopf „Max“","stern.k210":"Offline-Grenze 8 h","stern.k280":"4. Umspanner","stern.k360":"Blasenwert +50 %","stern.k450":"Offline-Grenze 12 h","stern.k550":"Startdorf mit 3 Häusern","stern.k660":"Goldene Laterne",
+ "stern.ab":"ab {n}",
+ "lk.titel":"Landkarte",
+ "lk.hell":"hell ✓",
+ "lk.jetzt":"hier bist du",
+ "lk.frei":"frei",
+ "lk.voll":"Vollversion",
+ "laden.titel":"Laden",
+ "laden.text":"Dörfer 1 bis 3 und das heutige Tagesrätsel sind gratis, ohne Zeitlimit und ohne Werbung. Wenn dir Lichterdorf gefällt, kannst du einmalig die Vollversion kaufen. Kein Abo.",
+ "laden.nurApp":"Käufe gibt es nur in der iPhone-App. Hier im Browser spielst du die Dörfer 1 bis 3.",
+ "laden.laedt":"Preise werden beim App Store abgefragt …",
+ "laden.voll":"Vollversion","laden.voll.t":"Dörfer 4 bis 12, Rätsel-Archiv und alle späteren Dörfer per Update. Einmal zahlen, kein Abo.",
+ "laden.lichtfarbe":"Lichtfarbe Mondschein","laden.lichtfarbe.t":"Kühles, silbernes Licht um die Häuser. Nur Optik, kein Spielvorteil.",
+ "laden.kabelstil":"Kabelstil Lichterkette","laden.kabelstil.t":"Bunte Lichtpunkte laufen durch die Kabel. Nur Optik, kein Spielvorteil.",
+ "laden.hausschmuck":"Hausschmuck Girlande","laden.hausschmuck.t":"Kleine Lichtergirlanden an hellen Häusern. Nur Optik, kein Spielvorteil.",
+ "laden.gekauft":"gekauft","laden.zeigen":"Anzeigen",
+ "laden.kaufen":"Kaufen · {p}",
+ "laden.keinPreis":"Preis nicht verfügbar",
+ "laden.wiederherstellen":"Käufe wiederherstellen",
+ "laden.frage":"Frage beim App Store nach …",
+ "laden.netz":"Bezahlt wird nur über Apple. Für Kauf und Wiederherstellen braucht das iPhone kurz Internet. Schon gekaufte Inhalte bleiben auch ohne Netz freigeschaltet.",
+ "laden.ehrlich":"Keine Zeitangebote, keine Lootboxen, keine Energie zum Nachkaufen.",
+ "laden.ansehen":"Laden ansehen",
+ "laden.spaeter":"Später",
+ "laden.dankeTitel":"Danke!",
+ "laden.dankeText":"Die Vollversion ist freigeschaltet. Das nächste Dorf wartet auf dich.",
+ "laden.m.gekauft":"Kauf erfolgreich. Danke!",
+ "laden.m.abgebrochen":"Kauf abgebrochen. Es wurde nichts berechnet.",
+ "laden.m.ausstehend":"Der Kauf wartet noch auf Bestätigung (zum Beispiel eine Kaufanfrage in der Familie).",
+ "laden.m.fehler":"Das hat nicht geklappt. Ohne Internet ist kein Kauf möglich; bitte später erneut versuchen.",
+ "laden.m.wiederhergestellt":"Käufe abgeglichen.",
+ "laden.m.nichtsGefunden":"Keine früheren Käufe gefunden.",
+ "laden.m.nichtErreichbar":"App Store gerade nicht erreichbar (kein Internet?).",
+ "mehr.laden":"Laden und Vollversion",
+ "mehr.titel":"Einstellungen",
+ "mehr.ton":"Töne","mehr.musik":"Musik","mehr.haptik":"Haptik","an":"an","aus":"aus",
+ "mehr.export":"Spielstand als Text sichern",
+ "mehr.exportKnopf":"Text erzeugen",
+ "mehr.import":"Spielstand aus Text laden",
+ "mehr.importKnopf":"Text laden",
+ "mehr.importOk":"Spielstand geladen",
+ "mehr.importFehler":"Der Text ist beschädigt",
+ "mehr.loeschen":"Spielstand löschen",
+ "mehr.loeschenFrage":"Wirklich alles löschen? Nochmal tippen.",
+ "mehr.geloescht":"Neues Spiel begonnen",
+ "mehr.datenschutz":"Datenschutz: Lichterdorf erfasst keine Daten. Kein Konto, kein Server, keine Werbung. Der Spielstand bleibt auf diesem Gerät.",
+ "mehr.mitwirkende":"Spiel, Bilder und Töne sind selbst erzeugt, ohne fremde Dateien.",
+ "zahl.tsd":"Tsd.","zahl.mio":"Mio.","zahl.mrd":"Mrd.","zahl.bio":"Bio.","zahl.brd":"Brd.",
+ "zeit.min":"{n} min","zeit.h":"{h} h {m} min",
+ "kosten":"−{n} F",
+ "plus":"+{n}",
+ "mehr.farbenblind":"Farbenblind-Modus","mehr.gross":"Große Schrift","mehr.sprache":"Sprache","sprache.de":"Deutsch",
+ "mehr.anleitung":"Anleitung ansehen","mehr.raetsel":"Tagesrätsel","mehr.erfolge":"Erfolge ({n} von {m})",
+ "anl.titel":"Anleitung {i}/{n}",
+ "anl.1":"Zieh mit dem Finger vom Kraftwerk (goldener Kreis) ein Kabel zu einem Haus. Das Haus leuchtet und bringt Funken (F), oben links gezählt.",
+ "anl.2":"Tippe auf ein leuchtendes Haus. Unten öffnet sich die Hauskarte: Mit ×1, ×10 oder „bis …“ baust du es aus. Höhere Stufe = mehr Funken.",
+ "anl.3":"Über leuchtenden Häusern erscheinen kleine Funkenblasen. Wisch mit dem Finger darüber, dann gibt es Extra-Funken.",
+ "anl.4":"Kurze Kabel verlieren weniger Licht. Ein Umspanner auf dem Kabel hebt den Verlust auf. Kabel lange drücken baut es ab, du bekommst alles zurück.",
+ "anl.5":"Der Balken oben zeigt den Dorfglanz. Ist er voll, leuchtet das Dorf und du ziehst ins nächste. Nichts läuft weg, auch nicht in Pausen.",
+ "anl.weiter":"Weiter","anl.fertig":"Fertig","anl.zu":"Schließen",
+ "erf.titel":"Erfolge","erf.text":"Kleine Andenken an deinen Weg. Ohne Zeitdruck, nichts geht verloren.",
+ "erf.neu":"Erfolg: {name}","erf.erreicht":"erreicht","erf.offen":"noch offen",
+ "erf.licht":"Erstes Licht","erf.licht.t":"Ein Haus leuchtet.",
+ "erf.fuenf":"Fünf Fenster","erf.fuenf.t":"Fünf Häuser leuchten zugleich.",
+ "erf.alleHaeuser":"Volles Dorf","erf.alleHaeuser.t":"Alle zehn Häuser eines Dorfes leuchten.",
+ "erf.stufe10":"Erster Meilenstein","erf.stufe10.t":"Ein Haus erreicht Stufe 10.",
+ "erf.stufe100":"Hundert Stufen","erf.stufe100.t":"Ein Haus erreicht Stufe 100.",
+ "erf.blasen50":"Blasenfänger","erf.blasen50.t":"50 Funkenblasen eingesammelt.",
+ "erf.blasen500":"Blasenmeister","erf.blasen500.t":"500 Funkenblasen eingesammelt.",
+ "erf.umspanner":"Ohne Verlust","erf.umspanner.t":"Den ersten Umspanner gesetzt.",
+ "erf.dorf1":"Helles Dorf","erf.dorf1.t":"Das erste Dorf leuchtet ganz.",
+ "erf.dreiSterne":"Feine Leitung","erf.dreiSterne.t":"Ein Dorf mit drei Rätsel-Sternen.",
+ "erf.dorf3":"Drei Lichter","erf.dorf3.t":"Drei Dörfer leuchten.",
+ "erf.raetsel1":"Rätselfreund","erf.raetsel1.t":"Ein Tagesrätsel gelöst.",
+ "erf.raetsel10":"Rätselkalender","erf.raetsel10.t":"Zehn Tagesrätsel gelöst, egal an welchen Tagen.",
+ "erf.splitter100":"Sternenstaub","erf.splitter100.t":"100 Sternsplitter gesammelt.",
+ "erf.alleDoerfer":"Lichterland","erf.alleDoerfer.t":"Alle zwölf Dörfer leuchten.",
+ "tr.titel":"Tagesrätsel","tr.nr":"Rätsel {n} · {d}",
+ "tr.aufgabe":"Verbinde alle Häuser mit dem Kraftwerk. Tippe Felder an oder zieh darüber. Höchstens {n} Kabelfelder.",
+ "tr.zaehler":"Kabel {f}/{n} · Häuser {h}/{a}",
+ "tr.zuViele":"zu viele Kabel",
+ "tr.geloest":"Gelöst! +1 Sternsplitter","tr.schonGeloest":"Gelöst! Heute schon belohnt.",
+ "tr.besetzt":"Hier kann kein Kabel liegen",
+ "tr.neu":"Neu anfangen","tr.tipp":"Tipp",
+ "tr.gesperrt":"Das Tagesrätsel öffnet sich ab Dorf 3. Mach zuerst Dorf 1 und 2 hell.",
+ "tr.kalender":"Kalender","tr.wochentage":"Mo,Di,Mi,Do,Fr,Sa,So",
+ "tr.archiv":"Frühere Tage spielst du mit der Vollversion. Verpasste Tage kosten nichts.",
+ "tr.tag":"{d}., offen","tr.tagGeloest":"{d}., gelöst",
+ "tr.eintrag":"Tagesrätsel","tr.eintragZu":"ab Dorf 3","tr.eintragOk":"heute gelöst ✓","tr.eintragOffen":"heute offen",
+ "a11y.bild":"{dorf}: {n} von 10 Häusern leuchten, Dorfglanz {g} %",
+ "a11y.haus":"{name}, Stufe {s}, {z}. Hauskarte öffnen",
+ "a11y.an":"leuchtet","a11y.aus":"ohne Strom",
+ "a11y.anschliessen":"{name} ist dunkel. Kabel auf kürzestem Weg legen",
+ "a11y.angeschlossen":"{name} leuchtet",
+ "a11y.zu":"Schließen","a11y.reiter":"Bereiche","a11y.vorlese":"Häuser",
+ "a11y.raetsel":"Rätselfeld. {t}"
+}
+</script>
+
+<script id="logik">
+/* Lichterdorf – reine Spiellogik (ohne Bildschirm). Formeln: DESIGN.md B3. */
+var Logik = (function () {
+  'use strict';
+  var VERSION = 1, B = 7, HO = 11;
+  var MEILENSTEINE = [10, 25, 50, 100, 150, 200, 300, 400];
+  // P2: mit werkzeug/ziele_abgleich.py nachgerechnet (echte Logik, alle Dorfregeln, Rätsel-Sterne, Sternbild)
+  var ZIELE = [2.5e5, 2.18e6, 2.06e7, 9.84e7, 2.04e8, 4.23e8, 1.05e9, 1.33e9, 1.96e9, 2.6e9, 3.06e9, 3.88e9];
+  var START_FUNKEN = 10, OFFLINE_ANTEIL = 0.25, OFFLINE_GRENZE = 4 * 3600;
+  var BLASE_INTERVALL = 20, BLASE_MAX = 3, BLASE_WERT = 8, BLASE_SCHNITT_S = 60, BLASE_ANTEIL_MAX = 0.4;
+  var UMSPANNER_MAX = 3, BRUECKE_FAKTOR = 5, WIND_PERIODE = 40, WIND_MITTEL = 1.1, WIND_HUB = 0.2;
+  var FREI_BIS = 3, DOERFER = 12;
+  var DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  // Legende: . Wiese, K Kraftwerk, 0-9 Häuser, T Baum, S Stein, W Wasser (Brücke), M Windrad,
+  // ^ Hang (Kabel kostet doppelt), L Leuchtturm, G Gleis, X Burgmauer, - Terrasse (Kabel nur quer)
+  var KARTEN_TEXT = {
+    1: ['T.7.T6.', '...S...', '.9...5T', 'T..T...', '.2...3.', '...T...', 'T....T.', '.1.K..8', '...S...', 'W0...4T', 'WW.T...'],
+    2: ['.9..T.8', 'T..S...', '..7..T.', '.T...6.', '5..M...', '...T.4.', '.3....T', 'T..K.2.', '.S...T.', '..0.1..', 'T...S..'],
+    3: ['8..T..9', '.T...S.', '..6.7..', 'T.....T', '.5...4.', 'WWWWWWW', '.T...T.', '..2.3..', 'T..K...', '.0...1T', '...S...'],
+    4: ['^^9^^8^', '^^.^^.^', '.7^^^.6', '^.^S^..', '5..^..4', '.^...^.', '..3.T..', 'T..K..2', '.1...S.', '...0...', 'T.S...T'],
+    5: ['WWW.9.T', 'WW..S.8', 'WL.7...', 'W..6.T.', 'W5....4', 'W.T.3..', 'WW..K.T', 'W.2...S', 'W...1..', 'WW0..T.', 'WWW....'],
+    6: ['T.9TT.8', 'TT.T.TT', '.TT7.T.', '6.TT.TS', 'TTS.5.T', 'T.T.TT4', '.T3K.T.', 'TT.T.TT', '2.TS.1T', 'T.T0.TT', 'TT..TT.'],
+    7: ['T..S..T', '.9...8.', '..T....', '.7.6.5.', '...S...', '.4.3.2.', '....T..', '.1...0.', 'T.....T', '..K....', 'S...T..'],
+    8: ['9.T...8', '..S.T..', 'T...S..', '.7..6.T', '..T....', '5...T.4', '.S.K...', '..T..S.', '3....2T', '.T.1...', '0..T..S'],
+    9: ['9.T...8', '..S..T.', '.7...6.', 'T..S...', '.5..4..', 'GG.GGG.', '.3...2.', 'T..K..S', '.1...S.', '...0..T', 'T.S....'],
+    10: ['9-.---8', '--.--.-', '7-.--.6', '-T---.-', '5-.--.4', '--.-S.-', '3-.--.2', '--.---T', '1-.K-.0', '--.--.-', 'T-----.'],
+    11: ['8..T..7', '.......', '6.T.T.5', 'XXX.XXX', 'X.....X', 'X..9..X', 'X.....X', 'XXX.XXX', '4.T.T.3', '.1.K.2.', 'T..0..T'],
+    12: ['9^.^.^8', '.^.S.^.', '7.....6', 'WWW.WWW', '.5-L-4.', '..---..', '3..T..2', 'GG.GG.G', '.1...0.', 'T..K..S', '..^^^..']
+  };
+  var REGEL = { 1: 'lernen', 2: 'wind', 3: 'fluss', 4: 'berg', 5: 'hafen', 6: 'wald', 7: 'markt', 8: 'schnee', 9: 'bahn', 10: 'wein', 11: 'burg', 12: 'stern' };
+  // Rätsel-Sterne (B3.2): h = Häuser, die für Stern 2 und 3 leuchten müssen; N = höchstens so viele Kabelfelder.
+  // N wurde mit dem Level-Prüfer (tests/t5_loesbar.js) gefunden und dort bei jedem Lauf neu bewiesen.
+  var RAETSEL = { 1: { h: 9, N: 16 }, 2: { h: 10, N: 16 }, 3: { h: 10, N: 17 }, 4: { h: 10, N: 16 }, 5: { h: 10, N: 12 }, 6: { h: 10, N: 19 },
+    7: { h: 10, N: 12 }, 8: { h: 10, N: 22 }, 9: { h: 10, N: 15 }, 10: { h: 10, N: 27 }, 11: { h: 10, N: 17 }, 12: { h: 10, N: 16 } };
+  var ETA_STERN = 0.9, HANG_FAKTOR = 2, FAELL_FAKTOR = 4, LEUCHT_BONUS = 0.25, MARKT_BONUS = 0.1, SCHNEE_VERLUST = 0.04;
+  // Sternbild B3.7: Knoten nach Gesamtzahl der Sternsplitter
+  var KNOTEN = [10, 30, 60, 100, 150, 210, 280, 360, 450, 550, 660];
+  function hat(z, k) { return (z.splitter || 0) >= k; }
+  function offlineGrenze(z) { return hat(z, 450) ? 12 * 3600 : hat(z, 210) ? 8 * 3600 : hat(z, 10) ? 6 * 3600 : OFFLINE_GRENZE; }
+  function offlineAnteil(z) { return hat(z, 100) ? 0.35 : OFFLINE_ANTEIL; }
+  function startFunken(z) { return hat(z, 30) ? START_FUNKEN * 100 : START_FUNKEN; }
+  function umspannerMax(z) { return hat(z, 280) ? UMSPANNER_MAX + 1 : UMSPANNER_MAX; }
+  function blasenWert(z) { return hat(z, 360) ? BLASE_WERT * 1.5 : BLASE_WERT; }
+  function blasenAnteilMax(z) { return blasenWert(z) / BLASE_INTERVALL; }
+  function aktivFaktor(z) { return 1 + blasenAnteilMax(z); }
+  function freiBis(z) { return z && z.vollversion ? DOERFER : FREI_BIS; }
+  var kartenCache = {};
+
+  function karte(d) {
+    if (kartenCache[d]) return kartenCache[d];
+    var zeilen = KARTEN_TEXT[d] || KARTEN_TEXT[1];
+    var feld = [], kw = null, haus = [], hausBei = {}, leucht = [];
+    for (var y = 0; y < HO; y++) {
+      feld.push([]);
+      for (var x = 0; x < B; x++) {
+        var ch = zeilen[y][x];
+        if (ch === 'L') leucht.push([x, y]);
+        if (ch === 'K') { kw = [x, y]; feld[y].push('K'); }
+        else if (ch >= '0' && ch <= '9') { haus[+ch] = [x, y]; hausBei[x + ',' + y] = +ch; feld[y].push('H'); }
+        else feld[y].push(ch);
+      }
+    }
+    return (kartenCache[d] = { d: d, feld: feld, kw: kw, haus: haus, hausBei: hausBei, leucht: leucht, regel: REGEL[d] || 'platzhalter', platzhalter: !KARTEN_TEXT[d] });
+  }
+
+  // ---- Formeln B3.1 ----
+  function grundertrag(i) { return Math.pow(3, i); }
+  function anschlussPreis(i) { return 5 * Math.pow(6, i); }
+  function stufenPreis(i, L) { return (i === 0 ? 1.2 : 0.5 * anschlussPreis(i)) * Math.pow(1.10, L - 1); }
+  function kaufPreis(i, L, k) { return k === 1 ? stufenPreis(i, L) : stufenPreis(i, L) * (Math.pow(1.10, k) - 1) / 0.10; }
+  function meilensteinZahl(L) { var m = 0; for (var j = 0; j < MEILENSTEINE.length; j++) if (L >= MEILENSTEINE[j]) m++; return m; }
+  function naechsterMeilenstein(L) { for (var j = 0; j < MEILENSTEINE.length; j++) if (L < MEILENSTEINE[j]) return MEILENSTEINE[j]; return null; }
+  function wirkungsgrad(w, verlust) { return Math.max(0.6, 1 - (verlust || 0.03) * w); }
+  function verlustJeFeld(z) { return karte(z.dorf).regel === 'schnee' ? SCHNEE_VERLUST : 0.03; }
+  function wirkungsgradZ(z, w) { return wirkungsgrad(w, verlustJeFeld(z)); }
+  function sternBonus(S) { return 1 + 0.05 * S; }
+  function ziel(d) { return ZIELE[Math.min(ZIELE.length, Math.max(1, d)) - 1]; }
+
+  // ---- Zustand ----
+  function leereHaeuser() { var a = []; for (var i = 0; i < 10; i++) a.push({ L: 0 }); return a; }
+  function leereBlasen() { var a = []; for (var i = 0; i < 10; i++) a.push({ n: 0, t: 0 }); return a; }
+  function neuerZustand(jetzt) {
+    return { v: VERSION, dorf: 1, funken: START_FUNKEN, splitter: 0, haeuser: leereHaeuser(), kabel: [], umspanner: [],
+      blasen: leereBlasen(), blasenSchnitt: 0, spielzeit: 0, zeit: jetzt, rev: 0, vollendet: [], tutorial: 0, hinweise: {},
+      statistik: { blasen: 0, kaeufe: 0, raetsel: 0 }, einstellungen: { ton: true, musik: true, haptik: true, farbenblind: false, gross: false, sprache: 'de' }, zaehler: 0,
+      sterne: {}, autoT: 0, vollversion: false, kaeufe: {}, himmel: 0, erfolge: {}, tage: {} };
+  }
+  function ergaenzen(z) {
+    var n = neuerZustand(z.zeit || 0);
+    for (var k in n) if (z[k] === undefined) z[k] = n[k];
+    for (var k2 in n.einstellungen) if (z.einstellungen[k2] === undefined) z.einstellungen[k2] = n.einstellungen[k2];
+    if (!z.statistik.blasen) z.statistik.blasen = 0;
+    if (!z.statistik.raetsel) z.statistik.raetsel = 0;
+    return z;
+  }
+
+  // ---- Netz (B3.2) ----
+  var netzCache = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  function netz(z) {
+    var c = netzCache && netzCache.get(z);
+    if (c && c.rev === z.rev && c.anz === z.kabel.length && c.uanz === z.umspanner.length) return c;
+    var k = karte(z.dorf), zellen = new Map(), bruecken = new Set(), hausW = [null, null, null, null, null, null, null, null, null, null];
+    var ums = new Set(z.umspanner.map(function (u) { return u.x + ',' + u.y; }));
+    function startW(s) {
+      if (s[0] === k.kw[0] && s[1] === k.kw[1]) return 0;
+      var key = s[0] + ',' + s[1];
+      if (key in k.hausBei) { var hw = hausW[k.hausBei[key]]; return hw == null ? 0 : hw; }
+      var e = zellen.get(key); return e ? e.w : 0;
+    }
+    z.kabel.forEach(function (kb, ci) {
+      var w = startW(kb.start);
+      kb.pfad.forEach(function (p) {
+        var key = p[0] + ',' + p[1];
+        w = (ums.has(key) && !p[2]) ? 0 : w + 1;
+        if (p[2]) bruecken.add(key); else zellen.set(key, { ci: ci, w: w });
+      });
+      hausW[kb.ziel] = w;
+    });
+    var n = { rev: z.rev, anz: z.kabel.length, uanz: z.umspanner.length, zellen: zellen, bruecken: bruecken, hausW: hausW, ums: ums };
+    if (netzCache) netzCache.set(z, n);
+    return n;
+  }
+  function punktW(z, n, x, y) {
+    var k = karte(z.dorf), key = x + ',' + y;
+    if (x === k.kw[0] && y === k.kw[1]) return 0;
+    if (key in k.hausBei) return n.hausW[k.hausBei[key]];
+    var e = n.zellen.get(key); return e ? e.w : null;
+  }
+  function istNetzpunkt(z, x, y) { var w = punktW(z, netz(z), x, y); return w !== null && w !== undefined; }
+  function leuchtet(z, i) { return netz(z).hausW[i] != null; }
+  function leuchtend(z) { var n = netz(z), c = 0; for (var i = 0; i < 10; i++) if (n.hausW[i] != null) c++; return c; }
+  function naechstes(z) { for (var i = 0; i < 10; i++) if (z.haeuser[i].L === 0) return i; return null; }
+  function sichtbar(z, i) { return z.haeuser[i].L > 0 || i === naechstes(z); }
+  // 0 = gesperrt, 1 = frei, 2 = nur mit Brücke
+  function feldArt(z, n, x, y) {
+    if (x < 0 || y < 0 || x >= B || y >= HO) return 0;
+    var k = karte(z.dorf), f = k.feld[y][x], key = x + ',' + y;
+    if (f === 'T' && k.regel !== 'wald') return 0;
+    if (f === 'S' || f === 'M' || f === 'K' || f === 'H' || f === 'L' || f === 'G' || f === 'X') return 0;
+    if (n.bruecken.has(key) || n.ums.has(key)) return 0;
+    if (f === 'W' || n.zellen.has(key)) return 2;
+    if (f === 'T') return 3;
+    return 1;
+  }
+  // 3 = Baum fällen (Walddorf). Terrassen '-': Kabel darf dort nur waagrecht laufen (gilt für Ein- und Austritt).
+  function kanteOk(z, a, b) {
+    var f = karte(z.dorf).feld;
+    if (a[1] === b[1]) return true;
+    return f[a[1]][a[0]] !== '-' && f[b[1]][b[0]] !== '-';
+  }
+  function feldFaktor(z, c) {
+    if (c[2]) return BRUECKE_FAKTOR;
+    if (c[3]) return FAELL_FAKTOR;
+    return karte(z.dorf).feld[c[1]][c[0]] === '^' ? HANG_FAKTOR : 1;
+  }
+  function feldPreis(ziel) { return Math.max(1, 0.01 * anschlussPreis(ziel)); }
+  function kabelPreis(z, zielHaus, zellen) {
+    var fp = feldPreis(zielHaus), s = 0;
+    for (var j = 0; j < zellen.length; j++) s += feldFaktor(z, zellen[j]) * fp;
+    return s;
+  }
+  function pruefen(z, start, pfad, zielHaus) {
+    var k = karte(z.dorf), n = netz(z);
+    if (!(zielHaus >= 0 && zielHaus < 10)) return { ok: false, grund: 'weg' };
+    if (n.hausW[zielHaus] != null || !sichtbar(z, zielHaus)) return { ok: false, grund: 'weg' };
+    if (!start || !istNetzpunkt(z, start[0], start[1])) return { ok: false, grund: 'start' };
+    var gesehen = {}, prev = start, zellen = [];
+    gesehen[start[0] + ',' + start[1]] = 1;
+    for (var j = 0; j < pfad.length; j++) {
+      var p = pfad[j], key = p[0] + ',' + p[1];
+      if (Math.abs(p[0] - prev[0]) + Math.abs(p[1] - prev[1]) !== 1 || gesehen[key] || !kanteOk(z, prev, p)) return { ok: false, grund: 'weg' };
+      gesehen[key] = 1;
+      var a = feldArt(z, n, p[0], p[1]);
+      if (!a) return { ok: false, grund: 'weg' };
+      zellen.push(a === 3 ? [p[0], p[1], 0, 1] : [p[0], p[1], a === 2 ? 1 : 0]);
+      prev = p;
+    }
+    var h = k.haus[zielHaus];
+    if (Math.abs(h[0] - prev[0]) + Math.abs(h[1] - prev[1]) !== 1 || !kanteOk(z, prev, h)) return { ok: false, grund: 'weg' };
+    var kk = kabelPreis(z, zielHaus, zellen);
+    var w = punktW(z, n, start[0], start[1]);
+    for (var q = 0; q < zellen.length; q++) w = w + 1;
+    return { ok: true, zellen: zellen, kabelKosten: kk, kosten: kk + (z.haeuser[zielHaus].L === 0 ? anschlussPreis(zielHaus) : 0), w: w };
+  }
+  function anschliessen(z, start, pfad, zielHaus) {
+    var r = pruefen(z, start, pfad, zielHaus);
+    if (!r.ok) return r;
+    if (z.funken < r.kosten) return { ok: false, grund: 'geld', kosten: r.kosten };
+    z.funken -= r.kosten;
+    if (z.haeuser[zielHaus].L === 0) z.haeuser[zielHaus].L = 1;
+    z.kabel.push({ start: [start[0], start[1]], pfad: r.zellen, ziel: zielHaus, kosten: r.kabelKosten });
+    z.rev++;
+    return { ok: true, kosten: r.kosten };
+  }
+  function kabelBei(z, x, y) { var e = netz(z).zellen.get(x + ',' + y); return e ? e.ci : -1; }
+  function kabelEntfernen(z, ci) {
+    var kb = z.kabel[ci]; if (!kb) return { ok: false, grund: 'weg' };
+    var k = karte(z.dorf), eigene = {};
+    kb.pfad.forEach(function (p) { if (!p[2]) eigene[p[0] + ',' + p[1]] = 1; });
+    var h = k.haus[kb.ziel]; eigene[h[0] + ',' + h[1]] = 1;
+    for (var j = 0; j < z.kabel.length; j++) if (j !== ci && eigene[z.kabel[j].start[0] + ',' + z.kabel[j].start[1]]) return { ok: false, grund: 'abhaengig' };
+    var erst = kb.kosten;
+    z.umspanner = z.umspanner.filter(function (u) { if (eigene[u.x + ',' + u.y]) { erst += u.preis; return false; } return true; });
+    z.funken += erst; z.kabel.splice(ci, 1); z.rev++;
+    return { ok: true, erstattet: erst };
+  }
+  function umspannerPreis(z) { return 2 * anschlussPreis(leuchtend(z)); }
+  function umspannerSetzen(z, x, y) {
+    var n = netz(z), key = x + ',' + y;
+    if (!n.zellen.has(key) || n.ums.has(key)) return { ok: false, grund: 'umspannerOrt' };
+    if (z.umspanner.length >= umspannerMax(z)) return { ok: false, grund: 'umspannerMax' };
+    var p = umspannerPreis(z);
+    if (z.funken < p) return { ok: false, grund: 'geld' };
+    z.funken -= p; z.umspanner.push({ x: x, y: y, preis: p }); z.rev++;
+    return { ok: true, kosten: p };
+  }
+  // kürzester Weg (Dijkstra) vom Netz zum Haus; Brückenfelder zählen 3, Fällen 4, Hang 2
+  function wegSuchen(z, zielHaus, gewicht) {
+    var k = karte(z.dorf), n = netz(z), h = k.haus[zielHaus], N = B * HO;
+    var dist = [], vor = [], fertig = [], quelle = [];
+    for (var i = 0; i < N; i++) { dist.push(Infinity); vor.push(-1); fertig.push(false); quelle.push(false); }
+    function setze(x, y, w) { var id = y * B + x; if (w < dist[id]) { dist[id] = w; quelle[id] = true; } }
+    setze(k.kw[0], k.kw[1], 0);
+    for (var j = 0; j < 10; j++) if (n.hausW[j] != null) setze(k.haus[j][0], k.haus[j][1], n.hausW[j]);
+    n.zellen.forEach(function (e, key) { var p = key.split(','); setze(+p[0], +p[1], e.w); });
+    var ende = -1, bestD = Infinity;
+    for (;;) {
+      var u = -1, du = Infinity;
+      for (var q = 0; q < N; q++) if (!fertig[q] && dist[q] < du) { du = dist[q]; u = q; }
+      if (u < 0) break;
+      fertig[u] = true;
+      var ux = u % B, uy = (u / B) | 0;
+      if (Math.abs(ux - h[0]) + Math.abs(uy - h[1]) === 1 && du < bestD && kanteOk(z, [ux, uy], h)) { bestD = du; ende = u; }
+      for (var d = 0; d < 4; d++) {
+        var x = ux + DIRS[d][0], y = uy + DIRS[d][1], a = feldArt(z, n, x, y);
+        if (!a || !kanteOk(z, [ux, uy], [x, y])) continue;
+        var v = y * B + x; if (quelle[v]) continue;
+        var nd = du + (a === 2 ? 3 : a === 3 ? 4 : k.feld[y][x] === '^' ? 2 : 1) + (gewicht ? gewicht(x, y) : 0);
+        if (nd < dist[v]) { dist[v] = nd; vor[v] = u; }
+      }
+    }
+    if (ende < 0) return null;
+    var pfad = [], c = ende;
+    while (!quelle[c]) { pfad.unshift([c % B, (c / B) | 0]); c = vor[c]; }
+    return { start: [c % B, (c / B) | 0], pfad: pfad };
+  }
+
+  // ---- Ertrag ----
+  function regelMittel(z) { return karte(z.dorf).regel === 'wind' ? WIND_MITTEL : 1; }
+  // Hafen: Leuchtturm strahlt, sobald ein Nachbarfeld zum Netz gehört; Häuser bis 2 Felder (auch schräg) +25 %.
+  // Marktplatz: +10 % je leuchtendem Nachbarhaus (bis 2 Schritte waagrecht/senkrecht entfernt).
+  function regelFaktoren(z) {
+    var n = netz(z);
+    if (n.faktor) return n.faktor;
+    var k = karte(z.dorf), f = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+    k.leucht.forEach(function (l) {
+      var an = DIRS.some(function (d) { var w = punktW(z, n, l[0] + d[0], l[1] + d[1]); return w !== null && w !== undefined; });
+      n.leuchtturm = an;
+      if (an) for (var i = 0; i < 10; i++) if (Math.max(Math.abs(k.haus[i][0] - l[0]), Math.abs(k.haus[i][1] - l[1])) <= 2) f[i] *= 1 + LEUCHT_BONUS;
+    });
+    if (k.regel === 'markt') for (var a = 0; a < 10; a++) {
+      var c = 0;
+      for (var b = 0; b < 10; b++) if (b !== a && n.hausW[b] != null && Math.abs(k.haus[a][0] - k.haus[b][0]) + Math.abs(k.haus[a][1] - k.haus[b][1]) <= 2) c++;
+      f[a] *= 1 + MARKT_BONUS * c;
+    }
+    return (n.faktor = f);
+  }
+  function hausErtragBei(z, i, L, w) {
+    if (!L || w == null) return 0;
+    return grundertrag(i) * L * Math.pow(2, meilensteinZahl(L)) * wirkungsgradZ(z, w) * sternBonus(z.splitter) * regelMittel(z) * regelFaktoren(z)[i];
+  }
+  function hausErtrag(z, i) { return hausErtragBei(z, i, z.haeuser[i].L, netz(z).hausW[i]); }
+  function ertragProSek(z) { var s = 0; for (var i = 0; i < 10; i++) s += hausErtrag(z, i); return s; }
+  function windFaktor(z, t) { return karte(z.dorf).regel === 'wind' ? WIND_MITTEL + WIND_HUB * Math.sin(2 * Math.PI * t / WIND_PERIODE) : 1; }
+  function regelIntegral(z, t0, dt) {
+    if (karte(z.dorf).regel !== 'wind') return dt;
+    var om = 2 * Math.PI / WIND_PERIODE;
+    return WIND_MITTEL * dt + WIND_HUB * (Math.cos(om * t0) - Math.cos(om * (t0 + dt))) / om;
+  }
+  // Dorfglanz misst Grundertrag + gesammelte Blasen (gleitender Mittelwert 60 s, höchstens +40 %)
+  function glanzErtrag(z) { var r = ertragProSek(z); return r + Math.min(z.blasenSchnitt || 0, blasenAnteilMax(z) * r); }
+  function glanz(z) { return Math.min(1, Math.log10(1 + glanzErtrag(z)) / Math.log10(1 + ziel(z.dorf))); }
+  // Himmelssterne: je 2 % Dorfglanz geht ein Stern auf; ab 50 % mit Ton, Funken und Meldung (kleiner „großer Moment“)
+  var HIMMEL_SCHRITT = 2, HIMMEL_AB = 25;
+  function himmelStufe(z) { return Math.floor(glanz(z) * 100 / HIMMEL_SCHRITT + 1e-9); }
+  // faktor > 1: Rechen-Spieler, der jede Blase sofort sammelt (Faktor 1,4 = 8 s Ertrag je 20 s)
+  function tick(z, dt, faktor) {
+    faktor = faktor || 1;
+    if (!(dt > 0)) return 0;
+    var r = ertragProSek(z);
+    var g = (r / regelMittel(z)) * regelIntegral(z, z.spielzeit, dt) * faktor;
+    z.funken += g; z.spielzeit += dt;
+    if (faktor === 1) {
+      z.blasenSchnitt = (z.blasenSchnitt || 0) * Math.exp(-dt / BLASE_SCHNITT_S);
+      var n = netz(z);
+      for (var i = 0; i < 10; i++) {
+        var b = z.blasen[i];
+        if (n.hausW[i] == null || !z.haeuser[i].L) continue;
+        if (b.n >= BLASE_MAX) { b.t = 0; continue; }
+        b.t += dt;
+        while (b.t >= BLASE_INTERVALL && b.n < BLASE_MAX) { b.n++; b.t -= BLASE_INTERVALL; }
+      }
+      // Sternbild 60: einmal je Minute sammeln sich alle Blasen selbst
+      if (hat(z, 60)) {
+        z.autoT = (z.autoT || 0) + dt;
+        if (z.autoT >= 60) { z.autoT %= 60; for (var j = 0; j < 10; j++) while (z.blasen[j].n > 0) blaseSammeln(z, j); }
+      }
+    } else {
+      z.blasenSchnitt = (faktor - 1) * r;
+    }
+    return g;
+  }
+  function blaseSammeln(z, i) {
+    var b = z.blasen[i]; if (!b || b.n <= 0) return 0;
+    b.n--;
+    var wert = blasenWert(z) * hausErtrag(z, i);
+    z.funken += wert; z.statistik.blasen++;
+    z.blasenSchnitt = (z.blasenSchnitt || 0) + wert / BLASE_SCHNITT_S;
+    return wert;
+  }
+  function stufenKaufen(z, i, k) {
+    var L = z.haeuser[i].L; if (!L || !(k >= 1)) return false;
+    var p = kaufPreis(i, L, k); if (z.funken < p) return false;
+    z.funken -= p; z.haeuser[i].L = L + k; z.statistik.kaeufe++;
+    return true;
+  }
+  function bisMeilenstein(L) { var m = naechsterMeilenstein(L); return m ? m - L : 10; }
+  // Sternbild 150: „Max“ = so viele Stufen, wie die Funken reichen
+  function maxAnzahl(z, i) {
+    var L = z.haeuser[i].L; if (!L) return 0;
+    var c = stufenPreis(i, L); if (z.funken < c) return 0;
+    var k = Math.floor(Math.log(1 + z.funken * 0.10 / c) / Math.log(1.10));
+    while (k > 1 && kaufPreis(i, L, k) > z.funken) k--;
+    return Math.max(1, k);
+  }
+
+  // ---- Offline (B3.6) ----
+  function offlineErtrag(z, jetzt) {
+    var dt = (jetzt - z.zeit) / 1000;
+    if (!(dt > 0) || !isFinite(dt)) return { sek: 0, betrag: 0, abwesend: 0 };
+    var s = Math.min(dt, offlineGrenze(z));
+    return { sek: s, betrag: ertragProSek(z) * offlineAnteil(z) * s, abwesend: dt };
+  }
+  function offlineAnwenden(z, jetzt) { var o = offlineErtrag(z, jetzt); z.funken += o.betrag; if (isFinite(jetzt)) z.zeit = jetzt; return o; }
+
+  // ---- Dorf ----
+  function dorfFertig(z) { return glanzErtrag(z) >= ziel(z.dorf) && z.vollendet.indexOf(z.dorf) < 0; }
+  // Rätsel-Sterne: 1 Ziel erreicht · 2 mittlerer Wirkungsgrad ≥ 90 % · 3 höchstens N Kabelfelder (2 und 3: mindestens h Häuser leuchten)
+  function kabelFelder(z) { var s = 0; z.kabel.forEach(function (kb) { s += kb.pfad.length; }); return s; }
+  function sterne(z) {
+    var n = netz(z), r = RAETSEL[z.dorf] || { h: 10, N: 0 }, eta = 0, c = 0;
+    for (var i = 0; i < 10; i++) if (n.hausW[i] != null) { eta += wirkungsgradZ(z, n.hausW[i]); c++; }
+    eta = c ? eta / c : 0;
+    var felder = kabelFelder(z), genug = c >= r.h;
+    return { ziel: glanzErtrag(z) >= ziel(z.dorf), eta: eta, felder: felder, N: r.N, h: r.h, leuchtend: c,
+      s2: genug && eta >= ETA_STERN, s3: genug && felder <= r.N };
+  }
+  function belohnung(z) {
+    var st = sterne(z), extra = (st.s2 ? 1 : 0) + (st.s3 ? 1 : 0);
+    return { s: 10 * z.dorf + 2 * z.dorf * extra, sterne: 1 + extra, st: st };
+  }
+  // Sternbild 550: neue Dörfer starten mit Haus 0 bis 2 angeschlossen (kostenlos, ohne Erstattung beim Abriss)
+  function startHaeuser(z) {
+    var f = z.funken;
+    for (var i = 0; i < 3; i++) {
+      var weg = wegSuchen(z, i); if (!weg) break;
+      z.funken = 1e300; var r = anschliessen(z, weg.start, weg.pfad, i);
+      if (r.ok) z.kabel[z.kabel.length - 1].kosten = 0;
+    }
+    z.funken = f;
+  }
+  function dorfVollenden(z, weiter) {
+    var d = z.dorf, b = belohnung(z), s = b.s;
+    z.splitter += s; z.vollendet.push(d);
+    z.sterne = z.sterne || {}; z.sterne[d] = Math.max(z.sterne[d] || 0, b.sterne);
+    if (weiter) dorfWechseln(z);
+    return s;
+  }
+  // ins nächste Dorf ziehen, ohne Belohnung (auch nach dem Kauf, wenn das fertige letzte Gratis-Dorf noch offen ist)
+  function dorfWechseln(z) {
+    z.dorf = z.dorf + 1; z.haeuser = leereHaeuser(); z.kabel = []; z.umspanner = []; z.blasen = leereBlasen();
+    z.blasenSchnitt = 0; z.funken = startFunken(z); z.rev++; z.himmel = 0;
+    if (hat(z, 550)) startHaeuser(z);
+  }
+
+  // ---- Rechen-Spieler (gierig) für Tests und Beweislauf ----
+  function rechenWahl(z, faktor) {
+    var n = netz(z), r = ertragProSek(z) * faktor, best = null;
+    function nimm(o) {
+      if (!(o.gain > 0)) return;
+      var warte = r > 0 ? Math.max(0, (o.c - z.funken) / r) : (o.c <= z.funken ? 0 : Infinity);
+      var sc = (warte + o.c / o.gain) * o.gew;
+      if (!best || sc < best.sc) { o.sc = sc; best = o; }
+    }
+    for (var i = 0; i < 10; i++) {
+      var L = z.haeuser[i].L, w = n.hausW[i];
+      if (L > 0 && w != null) nimm({ art: 'stufe', i: i, c: stufenPreis(i, L), gain: (hausErtragBei(z, i, L + 1, w) - hausErtragBei(z, i, L, w)) * faktor, gew: 1 });
+      if ((L > 0 && w == null) || i === naechstes(z)) {
+        var weg = wegSuchen(z, i);
+        if (weg) {
+          var pr = pruefen(z, weg.start, weg.pfad, i);
+          if (pr.ok) nimm({ art: 'haus', i: i, weg: weg, c: pr.kosten, gain: hausErtragBei(z, i, Math.max(1, L), pr.w) * faktor, gew: 0.5 });
+        }
+      }
+    }
+    if (z.umspanner.length < umspannerMax(z)) {
+      var preis = umspannerPreis(z), r0 = ertragProSek(z);
+      z.kabel.forEach(function (kb) {
+        if (!(n.hausW[kb.ziel] >= 3)) return;
+        for (var j = kb.pfad.length - 1; j >= 0; j--) {
+          var p = kb.pfad[j];
+          if (p[2] || n.ums.has(p[0] + ',' + p[1])) continue;
+          var z2 = JSON.parse(JSON.stringify(z));
+          z2.umspanner.push({ x: p[0], y: p[1], preis: 0 }); z2.rev++;
+          nimm({ art: 'umspanner', x: p[0], y: p[1], c: preis, gain: (ertragProSek(z2) - r0) * faktor, gew: 1 });
+          break;
+        }
+      });
+    }
+    return best;
+  }
+  function rechenZug(z, faktor) {
+    faktor = faktor || 1;
+    var o = rechenWahl(z, faktor); if (!o) return null;
+    var warte = 0, n = 0;
+    while (z.funken < o.c && n++ < 60) {
+      var r = ertragProSek(z) * faktor; if (!(r > 0)) return null;
+      var dt = Math.max((o.c - z.funken) / r, 1e-6);
+      tick(z, dt, faktor); warte += dt;
+    }
+    if (z.funken < o.c) z.funken = o.c;
+    var ok;
+    if (o.art === 'stufe') ok = stufenKaufen(z, o.i, 1);
+    else if (o.art === 'haus') ok = anschliessen(z, o.weg.start, o.weg.pfad, o.i).ok;
+    else ok = umspannerSetzen(z, o.x, o.y).ok;
+    return { art: o.art, i: o.i, warte: warte, ok: ok };
+  }
+
+  // ---- Speichern (B8): zwei Plätze A/B mit Prüfsumme ----
+  var SCHLUESSEL = 'lichterdorf.platz.';
+  function pruefsumme(s) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return ('0000000' + h.toString(16)).slice(-8) + ':' + s.length;
+  }
+  function speichern(z, sp) {
+    z.zaehler = (z.zaehler || 0) + 1;
+    var d = JSON.stringify(z);
+    var rec = JSON.stringify({ z: z.zaehler, p: pruefsumme(d), d: d });
+    sp.setItem(SCHLUESSEL + (z.zaehler % 2 ? 'A' : 'B'), rec);
+    return rec;
+  }
+  function platzLesen(sp, p) {
+    try {
+      var roh = sp.getItem(SCHLUESSEL + p); if (!roh) return null;
+      var rec = JSON.parse(roh);
+      if (!rec || typeof rec.d !== 'string' || pruefsumme(rec.d) !== rec.p) return null;
+      var z = JSON.parse(rec.d);
+      if (!z || typeof z !== 'object') return null;
+      return { z: z, nr: rec.z };
+    } catch (e) { return null; }
+  }
+  var UMWANDLUNG = {
+    // v0 = Prototyp-Format { v:0, funken, dorf, stufen:[L…], zeit } ohne Kabel
+    0: function (a) {
+      var z = neuerZustand(+a.zeit || 0);
+      z.dorf = Math.min(DOERFER, Math.max(1, a.dorf | 0 || 1));
+      z.funken = Math.max(0, +a.funken || 0);
+      (a.stufen || []).slice(0, 10).forEach(function (L, i) { z.haeuser[i].L = Math.max(0, L | 0); });
+      z.tutorial = 5;
+      return z;
+    }
+  };
+  function umwandeln(z) {
+    var v = z.v == null ? 0 : z.v, schutz = 0;
+    while (v < VERSION && schutz++ < 20) { if (!UMWANDLUNG[v]) return null; z = UMWANDLUNG[v](z); v = z.v; }
+    return ergaenzen(z);
+  }
+  function laden(sp) {
+    var a = platzLesen(sp, 'A'), b = platzLesen(sp, 'B');
+    var reihe = [a, b].filter(Boolean).sort(function (x, y) { return y.nr - x.nr; });
+    for (var i = 0; i < reihe.length; i++) { var z = umwandeln(reihe[i].z); if (z) return z; }
+    return null;
+  }
+  function loeschen(sp) { sp.removeItem(SCHLUESSEL + 'A'); sp.removeItem(SCHLUESSEL + 'B'); }
+  function zuB64(s) { var b = new TextEncoder().encode(s), t = ''; for (var i = 0; i < b.length; i++) t += String.fromCharCode(b[i]); return btoa(t); }
+  function ausB64(s) { var t = atob(s), b = new Uint8Array(t.length); for (var i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return new TextDecoder().decode(b); }
+  function textExport(z) { var d = JSON.stringify(z); return 'LD1.' + zuB64(JSON.stringify({ p: pruefsumme(d), d: d })); }
+  function textImport(s) {
+    try {
+      s = String(s || '').trim(); if (s.indexOf('LD1.') !== 0) return null;
+      var rec = JSON.parse(ausB64(s.slice(4)));
+      if (pruefsumme(rec.d) !== rec.p) return null;
+      return umwandeln(JSON.parse(rec.d));
+    } catch (e) { return null; }
+  }
+
+  // für Level-Prüfer und Tests: Karte eines Dorfs ersetzen
+  function karteSetzen(d, zeilen) { KARTEN_TEXT[d] = zeilen; delete kartenCache[d]; }
+  function karteText(d) { return (KARTEN_TEXT[d] || []).slice(); }
+  function raetselSetzen(d, N) { RAETSEL[d].N = N; }
+
+  // ---- Zahlen (B10, T8): Kurzform mit Tsd./Mio./Mrd./Bio./Brd., Namen kommen aus den Texten ----
+  var NF1 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }), NF0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+  var KURZ_W = [1e15, 1e12, 1e9, 1e6, 1e3];
+  function zahlText(x, namen) {
+    if (!isFinite(x)) return '–';
+    var a = Math.abs(x);
+    for (var j = 0; j < KURZ_W.length; j++) if (a >= KURZ_W[j]) return NF1.format(Math.floor(x / KURZ_W[j] * 10) / 10) + ' ' + namen[j];
+    return a < 100 ? NF1.format(Math.floor(x * 10) / 10) : NF0.format(Math.floor(x));
+  }
+
+  // ---- Tagesrätsel (B3.9): Raster 5 × 7, 365 Rätsel, Nummer aus dem Datum (lokal, kein Server) ----
+  // Erzeuger: baut zuerst ein Netz vom Kraftwerk aus und setzt dann die Häuser an dessen Enden (dadurch immer lösbar).
+  // Prüfer: berechnet das genau kleinste Netz (Steinerbaum, Dreyfus-Wagner) und legt N = diese Zahl fest; die Lösung wird mitgeliefert.
+  var TR_B = 5, TR_H = 7, TR_ANZAHL = 365;
+  function zufallsQuelle(s) { return function () { s = s + 0x6D2B79F5 | 0; var t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function tagNummer(d) { return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2026, 0, 1)) / 864e5); }
+  function raetselIndex(tag) { return ((tag % TR_ANZAHL) + TR_ANZAHL) % TR_ANZAHL; }
+  function trNachbarn(v) { var x = v % TR_B, y = (v / TR_B) | 0, a = []; if (x > 0) a.push(v - 1); if (x < TR_B - 1) a.push(v + 1); if (y > 0) a.push(v - TR_B); if (y < TR_H - 1) a.push(v + TR_B); return a; }
+  function raetselMinimum(feld, kw, haeuser) {
+    var n = TR_B * TR_H, h = haeuser.length, voll = (1 << h) - 1, INF = 1e9, dp = [], bt = [], m, v;
+    var geht = function (q) { return feld[q] === '.' || q === kw; }, kost = function (q) { return q === kw ? 0 : 1; };
+    for (m = 0; m <= voll; m++) { dp.push(new Array(n).fill(INF)); bt.push(new Array(n).fill(null)); }
+    haeuser.forEach(function (hv, j) { trNachbarn(hv).forEach(function (q) { if (geht(q)) { dp[1 << j][q] = kost(q); bt[1 << j][q] = { b: 1 }; } }); });
+    for (m = 1; m <= voll; m++) {
+      for (v = 0; v < n; v++) if (geht(v)) for (var s = (m - 1) & m; s > 0; s = (s - 1) & m) {
+        var w = dp[s][v] + dp[m ^ s][v] - kost(v); if (w < dp[m][v]) { dp[m][v] = w; bt[m][v] = { s: s }; }
+      }
+      var schlange = []; for (v = 0; v < n; v++) if (dp[m][v] < INF) schlange.push(v);
+      while (schlange.length) {
+        var u = schlange.shift();
+        trNachbarn(u).forEach(function (q) { if (geht(q) && dp[m][u] + kost(q) < dp[m][q]) { dp[m][q] = dp[m][u] + kost(q); bt[m][q] = { v: u }; schlange.push(q); } });
+      }
+    }
+    if (dp[voll][kw] >= INF) return null;
+    var zellen = {};
+    (function zurueck(mm, q) { zellen[q] = 1; var b = bt[mm][q]; if (!b || b.b) return; if (b.s) { zurueck(b.s, q); zurueck(mm ^ b.s, q); } else zurueck(mm, b.v); })(voll, kw);
+    delete zellen[kw];
+    return { N: dp[voll][kw], zellen: Object.keys(zellen).map(Number) };
+  }
+  function tagesRaetsel(tag) {
+    var idx = raetselIndex(tag), n = TR_B * TR_H;
+    for (var versuch = 0; versuch < 80; versuch++) {
+      var rnd = zufallsQuelle(idx * 7919 + versuch * 104729 + 17), feld = [], i, j;
+      for (i = 0; i < n; i++) feld.push('.');
+      var kw = (2 + Math.floor(rnd() * 3)) * TR_B + Math.floor(rnd() * TR_B), belegt = {}, baum = [kw], haeuser = [], hz = 3 + Math.floor(rnd() * 3);
+      belegt[kw] = 1; feld[kw] = 'K';
+      for (j = 0; j < 40 && haeuser.length < hz; j++) {
+        var p = baum[Math.floor(rnd() * baum.length)], len = 2 + Math.floor(rnd() * 3), weg = [], hier = {};
+        for (var s = 0; s < len; s++) {
+          var nb = trNachbarn(p).filter(function (q) { return !belegt[q] && !hier[q]; });
+          if (!nb.length) break; p = nb[Math.floor(rnd() * nb.length)]; weg.push(p); hier[p] = 1;
+        }
+        if (weg.length < 2) continue;
+        var platz = trNachbarn(p).filter(function (q) { return !belegt[q] && !hier[q] && trNachbarn(q).indexOf(kw) < 0 && !trNachbarn(q).some(function (x) { return feld[x] === 'H'; }); });
+        if (!platz.length) continue;
+        var hv = platz[Math.floor(rnd() * platz.length)];
+        weg.forEach(function (q) { belegt[q] = 1; baum.push(q); }); belegt[hv] = 1; feld[hv] = 'H'; haeuser.push(hv);
+      }
+      if (haeuser.length < 3) continue;
+      for (i = 0; i < n; i++) if (!belegt[i] && rnd() < 0.34) feld[i] = rnd() < 0.7 ? 'T' : 'S';
+      var min = raetselMinimum(feld, kw, haeuser);
+      if (!min || min.N < haeuser.length + 3) continue;
+      return { nr: idx, b: TR_B, h: TR_H, feld: feld.join(''), kw: kw, haeuser: haeuser, N: min.N, loesung: min.zellen, versuch: versuch };
+    }
+    return null;
+  }
+  function raetselPruefen(r, zellen) {
+    var n = TR_B * TR_H, set = {}, ok = true, erreicht = {}, q = [r.kw];
+    zellen.forEach(function (v) { if (!(v >= 0 && v < n) || r.feld[v] !== '.' || set[v]) ok = false; set[v] = 1; });
+    erreicht[r.kw] = 1;
+    while (q.length) { var u = q.pop(); trNachbarn(u).forEach(function (x) { if (set[x] && !erreicht[x]) { erreicht[x] = 1; q.push(x); } }); }
+    var an = r.haeuser.map(function (hv) { return trNachbarn(hv).some(function (x) { return erreicht[x]; }); });
+    var alle = an.every(Boolean);
+    return { ok: ok, an: an, alle: alle, felder: zellen.length, geloest: ok && alle && zellen.length <= r.N, erreicht: erreicht };
+  }
+  function raetselBelohnen(z, tag) {
+    if (z.tage[tag]) return false;
+    z.tage[tag] = 1; z.splitter += 1; z.statistik.raetsel = (z.statistik.raetsel || 0) + 1; return true;
+  }
+  function raetselFrei(z) { return z.dorf >= 3 || z.vollendet.length >= 2; }
+
+  // ---- Erfolge (B11): kleine Liste, ohne Zeitdruck, ohne Serien-Strafe ----
+  function mehrAls(z, k) { for (var i = 0; i < 10; i++) if (z.haeuser[i].L >= k) return true; return false; }
+  var ERFOLGE = [
+    ['licht', function (z) { return leuchtend(z) >= 1 || z.vollendet.length > 0; }],
+    ['fuenf', function (z) { return leuchtend(z) >= 5 || z.vollendet.length > 0; }],
+    ['alleHaeuser', function (z) { return leuchtend(z) >= 10; }],
+    ['stufe10', function (z) { return mehrAls(z, 10); }],
+    ['stufe100', function (z) { return mehrAls(z, 100); }],
+    ['blasen50', function (z) { return z.statistik.blasen >= 50; }],
+    ['blasen500', function (z) { return z.statistik.blasen >= 500; }],
+    ['umspanner', function (z) { return z.umspanner.length > 0; }],
+    ['dorf1', function (z) { return z.vollendet.length >= 1; }],
+    ['dreiSterne', function (z) { for (var d in z.sterne) if (z.sterne[d] >= 3) return true; return false; }],
+    ['dorf3', function (z) { return z.vollendet.length >= 3; }],
+    ['raetsel1', function (z) { return z.statistik.raetsel >= 1; }],
+    ['raetsel10', function (z) { return z.statistik.raetsel >= 10; }],
+    ['splitter100', function (z) { return z.splitter >= 100; }],
+    ['alleDoerfer', function (z) { return z.vollendet.length >= DOERFER; }]
+  ];
+  function erfolgeNeu(z) { var neu = []; ERFOLGE.forEach(function (e) { if (!z.erfolge[e[0]] && e[1](z)) { z.erfolge[e[0]] = 1; neu.push(e[0]); } }); return neu; }
+
+  return {
+    karteSetzen: karteSetzen, karteText: karteText, raetselSetzen: raetselSetzen, RAETSEL: RAETSEL, ETA_STERN: ETA_STERN, KNOTEN: KNOTEN, DOERFER: DOERFER,
+    kanteOk: kanteOk, feldFaktor: feldFaktor, wirkungsgradZ: wirkungsgradZ, regelFaktoren: regelFaktoren, hat: hat, offlineGrenze: offlineGrenze,
+    offlineAnteil: offlineAnteil, startFunken: startFunken, umspannerMax: umspannerMax, blasenWert: blasenWert, aktivFaktor: aktivFaktor,
+    freiBis: freiBis, HIMMEL_AB: HIMMEL_AB, HIMMEL_SCHRITT: HIMMEL_SCHRITT, himmelStufe: himmelStufe, maxAnzahl: maxAnzahl, kabelFelder: kabelFelder, sterne: sterne, belohnung: belohnung,
+    VERSION: VERSION, B: B, HO: HO, MEILENSTEINE: MEILENSTEINE, ZIELE: ZIELE, START_FUNKEN: START_FUNKEN, OFFLINE_ANTEIL: OFFLINE_ANTEIL,
+    OFFLINE_GRENZE: OFFLINE_GRENZE, BLASE_MAX: BLASE_MAX, UMSPANNER_MAX: UMSPANNER_MAX, FREI_BIS: FREI_BIS, SCHLUESSEL: SCHLUESSEL,
+    karte: karte, grundertrag: grundertrag, anschlussPreis: anschlussPreis, stufenPreis: stufenPreis, kaufPreis: kaufPreis,
+    meilensteinZahl: meilensteinZahl, naechsterMeilenstein: naechsterMeilenstein, wirkungsgrad: wirkungsgrad, sternBonus: sternBonus, ziel: ziel,
+    neuerZustand: neuerZustand, netz: netz, punktW: punktW, istNetzpunkt: istNetzpunkt, leuchtet: leuchtet, leuchtend: leuchtend,
+    naechstes: naechstes, sichtbar: sichtbar, feldArt: feldArt, feldPreis: feldPreis, kabelPreis: kabelPreis, pruefen: pruefen,
+    anschliessen: anschliessen, kabelBei: kabelBei, kabelEntfernen: kabelEntfernen, umspannerPreis: umspannerPreis, umspannerSetzen: umspannerSetzen,
+    wegSuchen: wegSuchen, hausErtrag: hausErtrag, hausErtragBei: hausErtragBei, ertragProSek: ertragProSek, windFaktor: windFaktor,
+    glanzErtrag: glanzErtrag, glanz: glanz, tick: tick, blaseSammeln: blaseSammeln, stufenKaufen: stufenKaufen, bisMeilenstein: bisMeilenstein,
+    offlineErtrag: offlineErtrag, offlineAnwenden: offlineAnwenden, dorfFertig: dorfFertig, dorfVollenden: dorfVollenden, dorfWechseln: dorfWechseln,
+    rechenWahl: rechenWahl, rechenZug: rechenZug, pruefsumme: pruefsumme, speichern: speichern, laden: laden, loeschen: loeschen,
+    umwandeln: umwandeln, textExport: textExport, textImport: textImport,
+    zahlText: zahlText, tagNummer: tagNummer, raetselIndex: raetselIndex, tagesRaetsel: tagesRaetsel, raetselMinimum: raetselMinimum,
+    raetselPruefen: raetselPruefen, raetselBelohnen: raetselBelohnen, raetselFrei: raetselFrei, TR_ANZAHL: TR_ANZAHL, TR_B: TR_B, TR_H: TR_H,
+    ERFOLGE: ERFOLGE.map(function (e) { return e[0]; }), erfolgeNeu: erfolgeNeu
+  };
+})();
+</script>
+
+<script id="spiel">
+(function () {
+'use strict';
+var L = Logik;
+var fehlerZahl = 0;
+window.addEventListener('error', function () { fehlerZahl++; document.documentElement.dataset.fehler = fehlerZahl; });
+var cspVerstoesse = 0;
+document.addEventListener('securitypolicyviolation', function () { cspVerstoesse++; document.documentElement.dataset.csp = cspVerstoesse; });
+var TEXTE = JSON.parse(document.getElementById('texte-de').textContent);
+function T(k, p) {
+  var s = TEXTE[k];
+  if (s == null) { fehlerZahl++; return k; }
+  if (p) for (var n in p) s = s.split('{' + n + '}').join(p[n]);
+  return s;
+}
+document.querySelectorAll('[data-t]').forEach(function (el) { el.textContent = T(el.dataset.t); });
+document.querySelectorAll('[data-ta]').forEach(function (el) { el.setAttribute('aria-label', T(el.dataset.ta)); });
+var KURZNAMEN = ['zahl.brd', 'zahl.bio', 'zahl.mrd', 'zahl.mio', 'zahl.tsd'].map(function (k) { return T(k); });
+function zahl(x) { return L.zahlText(x, KURZNAMEN); }
+function dauer(s) { var m = Math.round(s / 60); return m < 60 ? T('zeit.min', { n: Math.max(1, m) }) : T('zeit.h', { h: Math.floor(m / 60), m: m % 60 }); }
+var $ = function (id) { return document.getElementById(id); };
+
+// ---------- Speicher ----------
+var PARAM = new URLSearchParams(location.search), BEWEIS = PARAM.get('beweis');
+function speicherFluechtig() { var m = new Map(); return { getItem: function (k) { return m.has(k) ? m.get(k) : null; }, setItem: function (k, v) { m.set(k, String(v)); }, removeItem: function (k) { m.delete(k); } }; }
+// App-Brücke (P4): nur in der iPhone-App vorhanden (WKWebView). Ohne sie läuft das Spiel als reine Webseite weiter.
+var MH = window.webkit && window.webkit.messageHandlers, APP_SPEICHER = !!(MH && MH.speichern), APP_KAUF = !!(MH && MH.laden);
+function appSenden(name, wert) { try { if (MH && MH[name]) { MH[name].postMessage(wert); return true; } } catch (e) { } return false; }
+try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) { } // Stummschalter respektieren (Safari/WKWebView)
+// Spielstand in der App doppelt: Datei im App-Ordner (über die Brücke; die App setzt sie beim Start als window.APP_SPEICHER ein)
+// und localStorage. Gelesen wird je Platz die gültige Fassung mit dem höheren Zähler; fehlt die Datei, bleibt localStorage der Rückfall.
+function speicherApp(basis) {
+  var datei = window.APP_SPEICHER && typeof window.APP_SPEICHER === 'object' ? window.APP_SPEICHER : {};
+  function nr(roh) { try { var r = JSON.parse(roh); return r && typeof r.d === 'string' && L.pruefsumme(r.d) === r.p ? +r.z || 0 : -1; } catch (e) { return -1; } }
+  return {
+    getItem: function (k) { var a = null, b = datei[k] == null ? null : String(datei[k]); try { a = basis.getItem(k); } catch (e) { } if (a == null) return b; if (b == null) return a; return nr(b) > nr(a) ? b : a; },
+    setItem: function (k, v) { v = String(v); datei[k] = v; try { basis.setItem(k, v); } catch (e) { } appSenden('speichern', { k: k, v: v }); },
+    removeItem: function (k) { delete datei[k]; try { basis.removeItem(k); } catch (e) { } appSenden('speichern', { k: k, v: null }); }
+  };
+}
+var speicher = (function () {
+  if (BEWEIS != null) return speicherFluechtig();
+  var basis;
+  try { localStorage.setItem('lichterdorf.probe', '1'); localStorage.removeItem('lichterdorf.probe'); basis = localStorage; } catch (e) { basis = speicherFluechtig(); }
+  return APP_SPEICHER ? speicherApp(basis) : basis;
+})();
+var z = L.laden(speicher), offlineInfo = null;
+if (z) offlineInfo = L.offlineAnwenden(z, Date.now()); else z = L.neuerZustand(Date.now());
+// Käufe (B9): In der App zählt nur, was StoreKit bestätigt (Meldung über window.ladenAntwort, letzter Stand liegt im Spielstand).
+// Ohne App gibt es keinen Kauf; ?voll=1 bleibt nur als Entwickler-Testschalter im Browser und wirkt in der App nicht.
+var KOSMETIK = ['lichtfarbe', 'kabelstil', 'hausschmuck'], KETTE = ['#ff6b6b', '#7dffb0', '#7ab8ff'];
+var TESTVOLL = !APP_KAUF && (PARAM.get('voll') === '1' || BEWEIS != null), TESTKOSMETIK = !APP_KAUF && PARAM.get('kosmetik') === '1';
+var ladenStand = { preise: {}, antwort: false, wartet: false };
+function kaeufeAnwenden() {
+  if (!z.kaeufe || typeof z.kaeufe !== 'object') z.kaeufe = {};
+  z.vollversion = APP_KAUF ? !!z.kaeufe.voll : TESTVOLL;
+}
+function kosmetik(k) { return (APP_KAUF ? !!z.kaeufe[k] : TESTKOSMETIK) && z.einstellungen['k_' + k] !== false; }
+kaeufeAnwenden();
+function sichern() { try { z.zeit = Date.now(); L.speichern(z, speicher); } catch (e) { } }
+
+// ---------- Ton & Haptik (B6) ----------
+var Ton = {
+  ctx: null, PENTA: [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3], schritt: 0, naechste: 0,
+  start: function () {
+    try {
+      if (!z.einstellungen.ton && !z.einstellungen.musik) return; // beides aus: gar kein Audio anlegen
+      if (!this.ctx) {
+        var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+        try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) { }
+        var c = this.ctx = new AC();
+        this.master = c.createGain(); this.master.gain.value = 0.7;
+        var komp = c.createDynamicsCompressor(); this.master.connect(komp); komp.connect(c.destination);
+        this.hall = c.createDelay(); this.hall.delayTime.value = 0.19;
+        var fb = c.createGain(); fb.gain.value = 0.3; var lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
+        this.hall.connect(lp); lp.connect(fb); fb.connect(this.hall); lp.connect(this.master);
+        this.hallIn = c.createGain(); this.hallIn.gain.value = 0.4; this.hallIn.connect(this.hall);
+      }
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+    } catch (e) { }
+  },
+  note: function (f, d, o) {
+    o = o || {};
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    if (o.musik ? !z.einstellungen.musik : !z.einstellungen.ton) return;
+    var c = this.ctx, t = c.currentTime + (o.wann || 0), os = c.createOscillator(), g = c.createGain();
+    os.type = o.typ || 'sine'; os.frequency.setValueAtTime(f, t);
+    if (o.gleit) os.frequency.exponentialRampToValueAtTime(f * o.gleit, t + d * 0.6);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(o.laut || 0.1, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    os.connect(g); g.connect(this.master); if (o.hall !== false) g.connect(this.hallIn);
+    os.start(t); os.stop(t + d + 0.05);
+  },
+  hoehe: function (n) { return 392 * this.PENTA[n % 5] * Math.pow(2, Math.floor(n / 5)); },
+  tick: function (n) { this.note(this.hoehe(Math.min(n, 14)), 0.09, { typ: 'triangle', laut: 0.07, hall: false }); },
+  akkord: function () { var s = this; [261.63, 329.63, 392, 523.25, 659.25].forEach(function (f, j) { s.note(f, 1.7, { laut: 0.07, wann: j * 0.045 }); s.note(f * 2, 0.7, { typ: 'triangle', laut: 0.018, wann: j * 0.045 }); }); },
+  glocken: function () { var s = this; [1046.5, 1318.5, 1568, 2093].forEach(function (f, j) { s.note(f, 0.9, { laut: 0.06, wann: j * 0.09 }); s.note(f * 2.76, 0.4, { laut: 0.014, wann: j * 0.09 }); }); },
+  plopp: function (k) { var f = 420 * Math.pow(1.12, Math.min(k, 12)); this.note(f, 0.14, { laut: 0.12, gleit: 1.9, hall: false }); this.note(f * 2, 0.1, { typ: 'triangle', laut: 0.03 }); },
+  kauf: function () { this.note(880, 0.12, { typ: 'triangle', laut: 0.06 }); this.note(1318.5, 0.16, { laut: 0.04, wann: 0.04 }); },
+  fehler: function () { this.note(155, 0.22, { typ: 'square', laut: 0.035, hall: false, gleit: 0.8 }); },
+  abriss: function () { this.note(330, 0.25, { typ: 'sawtooth', laut: 0.03, gleit: 0.5, hall: false }); },
+  melodie: function () { var s = this; [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5].forEach(function (f, j) { s.note(f, 0.8, { laut: 0.08, wann: j * 0.16 }); }); },
+  musik: function () {
+    if (!this.ctx || this.ctx.state !== 'running' || !z.einstellungen.musik || document.hidden) return;
+    var c = this.ctx, M = [0, 2, 4, 7, 5, 4, 2, -1, 1, 3, 5, 9, 7, 5, 3, -1, 0, 4, 2, 5, 4, 7, 5, -1];
+    if (this.naechste < c.currentTime) this.naechste = c.currentTime + 0.05;
+    while (this.naechste < c.currentTime + 0.6) {
+      var n = M[this.schritt % M.length];
+      if (n >= 0) { var f = this.hoehe(n), w = this.naechste - c.currentTime; this.note(f, 1.8, { laut: 0.03, wann: w, musik: true }); this.note(f * 3, 0.4, { laut: 0.006, wann: w, musik: true }); }
+      this.schritt++; this.naechste += 0.52;
+    }
+  }
+};
+setInterval(function () { Ton.musik(); }, 200);
+// Akku: Audio ruht, solange die App im Hintergrund ist oder Ton und Musik aus sind
+Ton.pause = function () { try { if (this.ctx && this.ctx.state === 'running') this.ctx.suspend(); } catch (e) { } };
+Ton.weiter = function () { try { if (this.ctx && this.ctx.state === 'suspended' && (z.einstellungen.ton || z.einstellungen.musik)) this.ctx.resume(); } catch (e) { } };
+function einstellungenAnwenden() {
+  var r = document.documentElement; r.classList.toggle('gross', !!z.einstellungen.gross); r.classList.toggle('fb', !!z.einstellungen.farbenblind);
+  if (!z.einstellungen.ton && !z.einstellungen.musik) Ton.pause();
+  bg = null; layout();
+}
+function ruckeln(st) {
+  if (!z.einstellungen.haptik) return;
+  try {
+    var br = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ruckeln;
+    if (br) { br.postMessage(st); return; }
+    if (navigator.vibrate) navigator.vibrate(st === 'leicht' ? 6 : st === 'mittel' ? 16 : [10, 40, 22]);
+  } catch (e) { }
+}
+
+// ---------- Zeichenfläche ----------
+var cv = $('bild'), ctx = cv.getContext('2d');
+var W = 0, H = 0, DPR = 1, S = 40, OX = 0, OY = 0, bg = null, licht = null, lctx = null, karte = L.karte(z.dorf);
+var sterne = [];
+for (var si = 0; si < 170; si++) sterne.push({ x: Math.random(), y: Math.random(), r: Math.random() * 1.2 + 0.3, ph: Math.random() * 6.28, sw: 0.5 + Math.random() * 2 });
+function layout() {
+  W = innerWidth; H = innerHeight; DPR = Math.min(3, window.devicePixelRatio || 1);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  var top = $('oben').getBoundingClientRect().bottom + 4;
+  var unten = H - $('reiter').getBoundingClientRect().height - 66;
+  S = Math.floor(Math.min((W - 14) / 7, (unten - top) / 11));
+  OX = Math.round((W - S * 7) / 2); OY = Math.round(top + Math.max(0, ((unten - top) - S * 11) / 2));
+  bg = null;
+  licht = document.createElement('canvas'); licht.width = Math.ceil(W / 2); licht.height = Math.ceil(H / 2); lctx = licht.getContext('2d');
+}
+function mitte(x, y) { return { x: OX + (x + 0.5) * S, y: OY + (y + 0.5) * S }; }
+function zelleBei(px, py) { var x = Math.floor((px - OX) / S), y = Math.floor((py - OY) / S); return (x >= 0 && y >= 0 && x < 7 && y < 11) ? [x, y] : null; }
+function zufall(a, b, c) { var h = (a * 374761393 + b * 668265263 + c * 1442695041) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function rundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+var THEMA = { 1: ['#14283a', '#1b3346'], 2: ['#1a2a3c', '#22364a'], 3: ['#12273a', '#183248'], 4: ['#1f2a33', '#28343c'], 5: ['#13263e', '#1a3049'],
+  6: ['#0f2a22', '#16352b'], 7: ['#2a2532', '#332d3c'], 8: ['#2c3646', '#384356'], 9: ['#222633', '#2b3040'], 10: ['#1e2a1c', '#283624'], 11: ['#24222e', '#2e2b3a'], 12: ['#141a36', '#1c2244'] };
+
+function hintergrund() {
+  bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height;
+  var g = bg.getContext('2d'); g.scale(DPR, DPR);
+  var th = THEMA[z.dorf] || THEMA[1];
+  var gr = g.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, '#060920'); gr.addColorStop(Math.min(0.99, OY / H), '#101a40'); gr.addColorStop(1, '#0a1230');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  g.save(); rundRect(g, OX - 8, OY - 8, S * 7 + 16, S * 11 + 16, 22);
+  g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 30; g.fillStyle = th[0]; g.fill(); g.shadowBlur = 0; g.clip();
+  for (var y = 0; y < 11; y++) for (var x = 0; x < 7; x++) {
+    var r = zufall(x, y, z.dorf), px = OX + x * S, py = OY + y * S;
+    g.fillStyle = r > 0.5 ? th[1] : th[0]; g.globalAlpha = 0.35 + r * 0.4; g.fillRect(px, py, S, S); g.globalAlpha = 1;
+    g.strokeStyle = 'rgba(120,190,150,.13)'; g.lineWidth = 1.2;
+    for (var q = 0; q < 4; q++) { var gx = px + zufall(x, y, q + 9) * S, gy = py + zufall(y, x, q + 3) * S; g.beginPath(); g.moveTo(gx, gy); g.lineTo(gx + 2, gy - 5); g.moveTo(gx + 3, gy); g.lineTo(gx + 4, gy - 4); g.stroke(); }
+  }
+  for (y = 0; y < 11; y++) for (x = 0; x < 7; x++) if (karte.feld[y][x] === 'W') {
+    var wx = OX + x * S, wy = OY + y * S;
+    g.fillStyle = '#0a2342'; g.fillRect(wx - 0.5, wy - 0.5, S + 1, S + 1);
+    g.fillStyle = 'rgba(40,90,140,.35)'; g.fillRect(wx, wy + S * 0.15, S, S * 0.12);
+  }
+  g.restore();
+  g.fillStyle = 'rgba(255,255,255,.05)';
+  for (y = 1; y < 11; y++) for (x = 1; x < 7; x++) { g.beginPath(); g.arc(OX + x * S, OY + y * S, 1.2, 0, 6.3); g.fill(); }
+  for (y = 0; y < 11; y++) for (x = 0; x < 7; x++) {
+    var f = karte.feld[y][x], m = mitte(x, y);
+    if (f === 'T') baum(g, m.x, m.y, S, zufall(x, y, 7));
+    else if (f === 'S') stein(g, m.x, m.y, S, zufall(x, y, 5));
+    else if (f === '^') { g.fillStyle = 'rgba(150,120,90,.35)'; g.beginPath(); g.moveTo(m.x - S * 0.4, m.y + S * 0.3); g.lineTo(m.x - S * 0.05, m.y - S * 0.3); g.lineTo(m.x + S * 0.4, m.y + S * 0.3); g.fill(); g.fillStyle = 'rgba(230,230,255,.25)'; g.beginPath(); g.moveTo(m.x - S * 0.14, m.y - S * 0.14); g.lineTo(m.x - S * 0.05, m.y - S * 0.3); g.lineTo(m.x + S * 0.05, m.y - S * 0.14); g.fill(); }
+    else if (f === '-') { g.strokeStyle = 'rgba(120,200,110,.35)'; g.lineWidth = 2; for (var q2 = 0; q2 < 3; q2++) { g.beginPath(); g.moveTo(m.x - S * 0.45, m.y - S * 0.25 + q2 * S * 0.25); g.lineTo(m.x + S * 0.45, m.y - S * 0.25 + q2 * S * 0.25); g.stroke(); } }
+    else if (f === 'G') { g.fillStyle = '#3a2a1e'; for (var q3 = 0; q3 < 4; q3++) g.fillRect(m.x - S * 0.45 + q3 * S * 0.25, m.y - S * 0.3, S * 0.1, S * 0.6); g.fillStyle = '#8a8fa6'; g.fillRect(m.x - S * 0.5, m.y - S * 0.2, S, S * 0.06); g.fillRect(m.x - S * 0.5, m.y + S * 0.14, S, S * 0.06); }
+    else if (f === 'X') { g.fillStyle = '#4a4760'; g.fillRect(m.x - S * 0.5, m.y - S * 0.5, S, S); g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1; for (var q4 = 0; q4 < 4; q4++) { g.beginPath(); g.moveTo(m.x - S * 0.5, m.y - S * 0.5 + q4 * S * 0.25); g.lineTo(m.x + S * 0.5, m.y - S * 0.5 + q4 * S * 0.25); g.stroke(); } }
+    else if (f === 'L') { g.fillStyle = '#d9d3c4'; g.beginPath(); g.moveTo(m.x - S * 0.16, m.y + S * 0.38); g.lineTo(m.x - S * 0.09, m.y - S * 0.25); g.lineTo(m.x + S * 0.09, m.y - S * 0.25); g.lineTo(m.x + S * 0.16, m.y + S * 0.38); g.fill(); g.fillStyle = '#b8413a'; g.fillRect(m.x - S * 0.13, m.y, S * 0.26, S * 0.1); g.fillStyle = '#333'; g.fillRect(m.x - S * 0.11, m.y - S * 0.4, S * 0.22, S * 0.15); }
+  }
+}
+function baum(g, x, y, s, r) {
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(x + s * 0.06, y + s * 0.22, s * 0.34, s * 0.12, 0, 0, 6.3); g.fill();
+  g.fillStyle = '#3a2a22'; g.fillRect(x - s * 0.04, y + s * 0.05, s * 0.08, s * 0.18);
+  var farben = ['#143630', '#1b453b', '#245446'];
+  [[-0.12, 0, 0.24], [0.12, -0.02, 0.22], [0, -0.16, 0.24]].forEach(function (c, j) { g.fillStyle = farben[j]; g.beginPath(); g.arc(x + c[0] * s, y + c[1] * s, c[2] * s * (0.9 + r * 0.2), 0, 6.3); g.fill(); });
+  g.fillStyle = 'rgba(160,220,180,.08)'; g.beginPath(); g.arc(x - s * 0.06, y - s * 0.22, s * 0.1, 0, 6.3); g.fill();
+}
+function stein(g, x, y, s, r) {
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(x + s * 0.05, y + s * 0.16, s * 0.3, s * 0.1, 0, 0, 6.3); g.fill();
+  g.fillStyle = '#363e58'; g.beginPath(); g.ellipse(x, y + s * 0.04, s * 0.27, s * 0.19, r, 0, 6.3); g.fill();
+  g.fillStyle = '#4c5677'; g.beginPath(); g.ellipse(x - s * 0.06, y - s * 0.02, s * 0.12, s * 0.07, r, 0, 6.3); g.fill();
+  g.fillStyle = '#2c334a'; g.beginPath(); g.ellipse(x + s * 0.2, y + s * 0.12, s * 0.1, s * 0.07, 0, 0, 6.3); g.fill();
+}
+
+// Häuser (B11: 10 Typen, Schmuck ab Stufe 25 und 100)
+var HTYP = [
+  { b: .52, h: .30, d: .26, dach: '#7a3b35' }, { b: .58, h: .30, d: .28, dach: '#3f5d73' }, { b: .64, h: .32, d: .28, dach: '#8a5a32' },
+  { b: .66, h: .30, d: .24, dach: '#4f4a6e' }, { b: .70, h: .32, d: .28, dach: '#6e3a4a' }, { b: .72, h: .34, d: .28, dach: '#3d6150' },
+  { b: .56, h: .36, d: .26, dach: '#6b5a40' }, { b: .80, h: .34, d: .24, dach: '#5a3d6e' }, { b: .58, h: .36, d: .30, dach: '#44506e' }, { b: .40, h: .62, d: .30, dach: '#7a4a30' }
 ];
-const ZIELE=ALTE_ZIELE.flatMap((z,i)=>[z,...EXTRA[i]]);
-const ABZEICHEN=[
- ["🔌","Erster Funke","1 Auftrag fertig",s=>s.fertig>=1],
- ["⚡","Volle Ladung","10 Mal Turbo",s=>s.turbos>=10],
- ["🛠️","Gut gerüstet","Werkzeug auf Stufe 5",s=>s.zeug.werkzeug>=5],
- ["⏱️","Auf den letzten Drücker","Eilauftrag mit unter 3 Sekunden Restzeit geschafft",s=>s.knapp],
- ["🌟","Goldene Hände","10 Goldaufträge fertig",s=>s.gold>=10],
- ["🤝","Chefsache","10 Entscheidungen getroffen",s=>s.wahlen>=10],
- ["🚐","Auf Achse","3 Transporter gekauft",s=>s.zeug.wagen>=3],
- ["🏢","Eigener Laden","Elektrofirma eröffnet",s=>s.stufe>=3],
- ["👷","Große Truppe","12 Leute im Team",s=>s.team.length>=12],
- ["🥇","Stadtgespräch","Über 2.500 Ruf",s=>s.ruf>2500],
- ["🏗️","Dauerbetrieb","5.000 Aufträge fertig",s=>s.fertig>=5000],
- ["👑","Ganz oben","Energie-Imperium aufgebaut",s=>s.stufe===5]
-];
-function abzeichen(){
- for(const [i,name,,erreicht] of ABZEICHEN){
-  if(!s.abzeichen.includes(name)&&erreicht(s)){
-   s.abzeichen.push(name);
-   if(!offen)melde(i+" Abzeichen verdient · "+name,true);
+function hausZeichnen(g, i, mx, my, s, zst, Lv, t) {
+  var ty = HTYP[i], w = s * ty.b, h = s * ty.h, rh = s * ty.d, basis = my + s * 0.30, lx = mx - w / 2;
+  var an = zst === 'an', schatten = zst === 'schatten';
+  g.save();
+  g.fillStyle = 'rgba(0,0,0,.38)'; g.beginPath(); g.ellipse(mx + s * 0.05, basis + s * 0.02, w * 0.64, s * 0.1, 0, 0, 6.3); g.fill();
+  if (schatten) g.globalAlpha = 0.22;
+  if (i === 8 && !schatten) { // Kapelle: Turm links
+    g.fillStyle = an ? '#4a3f52' : '#2a2c44'; g.fillRect(lx - s * 0.08, basis - h - rh * 1.2, s * 0.18, h + rh * 1.2);
+    g.fillStyle = ty.dach; g.beginPath(); g.moveTo(lx - s * 0.11, basis - h - rh * 1.2); g.lineTo(lx + s * 0.01, basis - h - rh * 2.3); g.lineTo(lx + s * 0.13, basis - h - rh * 1.2); g.fill();
+    g.fillStyle = an ? '#ffd27a' : '#151a30'; g.fillRect(lx - s * 0.02, basis - h - rh * 0.9, s * 0.06, s * 0.1);
   }
- }
-}
-// Jede Antwort kann Geld, Ruf, Teamtempo oder ein Sonderangebot bringen.
-function antwort(text,geld,ruf,tempo=0,art=""){
- return [text,s=>{
-  const betrag=wert(geld),plus=Math.max(-s.ruf,ruf);
-  s.geld+=betrag;s.ruf+=plus;s.laune+=tempo;
-  if(art)s.angebote[0]=auftrag(art);
-  return [betrag?(betrag>0?"+":"")+euro(betrag):"",ruf?(plus>0?"+":"")+plus+" Ruf":"",
-   tempo?"Team doppelt so schnell für "+tempo+" s":"",art==="gold"?"Neuer Goldauftrag":art?"Neuer Eilauftrag":""].filter(Boolean).join(" · ");
- }];
-}
-const WAHL=[
- {t:"Schwarzarbeit?",p:"Ein Bekannter will bar zahlen, ohne Rechnung.",a:["Ablehnen (+Ruf)",s=>{s.ruf+=6;return"Saubere Sache: +6 Ruf"}],b:["Annehmen (riskant)",s=>{if(Math.random()<.55){const g=wert(2);s.geld+=g;return"Niemand hat's gemerkt: +"+euro(g)}const v=wert(2);s.geld-=v;s.ruf=Math.max(0,s.ruf-10);return"Erwischt! −"+euro(v)+" und −10 Ruf"}]},
- {t:"Der Azubi-Streich",p:"Jemand hat den Werkzeugkoffer versteckt. Mitlachen oder durchgreifen?",a:["Mitlachen",s=>{s.laune+=45;return"Beste Stimmung: Team 45 s doppelt so schnell"}],b:["Durchgreifen",s=>{const g=wert(.8);s.geld+=g;return"Ordnung zahlt sich aus: +"+euro(g)}]},
- {t:"Fasnet-Umzug",p:"Der Verein braucht Strom für den Festwagen. Umsonst.",a:["Klar, helf ich",s=>{s.ruf+=12;return"Die ganze Stadt redet von dir: +12 Ruf"}],b:["Nur gegen Rechnung",s=>{const g=wert(1.2);s.geld+=g;return"+"+euro(g)}]},
- {t:"Kredit vom Onkel",p:"Onkel Willi bietet dir Startkapital. Er redet aber viel mit.",a:["Geld nehmen",s=>{const g=wert(4);s.geld+=g;s.ruf=Math.max(0,s.ruf-4);return"+"+euro(g)+", −4 Ruf"}],b:["Nein danke",s=>{s.ruf+=3;return"Eigenständig: +3 Ruf"}]},
- {t:"Lotto-Kunde",p:"Ein Kunde will goldene Steckdosen. Alles aus Gold.",a:["Her damit!",s=>{s.angebote[0]=auftrag("gold");return"Goldauftrag liegt bei den Anfragen"}],b:["Zu verrückt",s=>{s.ruf+=2;return"+2 Ruf für Vernunft"}]},
- {t:"Sicherung raus?",p:"Der Kunde drängelt: „Arbeite doch unter Strom, geht schneller.“",a:["Niemals. Freischalten.",s=>{s.ruf+=5;return"Sicherheit zuerst: +5 Ruf"}],b:["Schnell unter Strom",s=>{if(Math.random()<.5){for(const a of s.laufend)a.fertig+=a.arbeit*.6;return"Glück gehabt, riesiger Fortschritt"}s.schock=20;return"BZZZT! 20 Sekunden Pause"}]}];
-WAHL.push(
- {t:"Licht fürs Sommerfest",p:"Dem Sportverein fehlt noch eine Lichterkette.",a:antwort("Kostenlos ausleihen",0,8),b:antwort("Gegen Miete mit aufbauen",1,2)},
- {t:"Kupferreste",p:"In der Werkstatt stapeln sich Kabelreste.",a:antwort("Zum Schrotthandel bringen",1.6,0),b:antwort("Der Berufsschule schenken",0,9)},
- {t:"Der Bäcker ruft an",p:"Die Kühlung steht. In einer halben Stunde kommt die Milch.",a:antwort("Eilauftrag anbieten",0,3,0,"eil"),b:antwort("Einen Kollegen vermitteln",0,6)},
- {t:"Platz auf dem Trikot",p:"Die Jugendmannschaft sucht noch einen Sponsor.",a:antwort("Trikots bezahlen (kostet Geld)",-1,16),b:antwort("Beim Turnier mithelfen",0,4)},
- {t:"Freier Samstag",p:"Das Team hat die Woche gut durchgezogen.",a:antwort("Frei geben (mehr Tempo danach)",0,2,45),b:antwort("Noch einen Auftrag abrechnen",2,0)},
- {t:"Ein altes Kino",p:"Der Besitzer will den Leuchtschriftzug retten.",a:antwort("Original restaurieren (Goldauftrag)",0,0,0,"gold"),b:antwort("Eine neue Leuchte verkaufen",1.5,2)},
- {t:"Falsche Lieferung",p:"Der Händler hat eine Kiste zu viel geschickt.",a:antwort("Zurückbringen",0,7),b:antwort("Auf Abholung warten und Rabatt nehmen",1,0)},
- {t:"Tag der offenen Tür",p:"Die Schule fragt nach einem Einblick ins Handwerk.",a:antwort("Einen Schnuppertag anbieten",0,10),b:antwort("Einen bezahlten Kurs geben",1.2,1)},
- {t:"Doppelt gebucht",p:"Zwei Kunden warten auf denselben Termin.",a:antwort("Ersatz organisieren (kostet Geld)",-.5,8),b:antwort("Den größeren Auftrag vorziehen (−Ruf)",2.5,-4)},
- {t:"Markttag",p:"Auf dem Platz ist noch ein Stand frei.",a:antwort("Kostenlos Lampen prüfen",0,8),b:antwort("Restposten verkaufen",1.4,0)},
- {t:"Mittagspause",p:"Der Imbiss um die Ecke hat Geburtstag.",a:antwort("Das Team einladen (kostet Geld)",-.6,3,60),b:antwort("Die neue Leuchttafel montieren",1.3,1)},
- {t:"Strom fürs Straßenfest",p:"Die Bühne ist größer geworden als geplant.",a:antwort("Die ganze Bühne übernehmen (Goldauftrag)",0,0,0,"gold"),b:antwort("Nur die Stände versorgen",1,4)}
-);
-const DAUER=25;
-const start=()=>({v:2,zieleVersion:2,einstieg:true,ton:true,abzeichen:[],knapp:false,gold:0,wahlen:0,geld:50,tag:1,zeit:0,ruf:0,stufe:0,team:[],zeug:{werkzeug:0,wagen:0,mess:0,kaffee:0,funk:0,buero:0},laufend:[],angebote:[],minus:0,nr:1,fertig:0,ziel:0,volt:0,turbo:0,turbos:0,laune:0,schock:0,ereignis:40});
-let s=start();
-try{const g=JSON.parse(window.GESPEICHERT||localStorage.getItem("meisterbude")||"null");
- if(g&&g.nr){s.einstieg=false;
- if(g.v===2){
-  const zeug=Object.assign(s.zeug,g.zeug);
-  Object.assign(s,g,{zeug});
-  // Das aktive Ziel behalten. Nach dem alten Finale folgen die zwei neuen Schlussziele.
-  if(!g.zieleVersion){
-   const davor=EXTRA.slice(0,Math.min(s.ziel,ALTE_ZIELE.length-1));
-   s.ziel+=davor.reduce((n,l)=>n+l.length,0);
+  if (i === 6 && !schatten) { // Mühle: Flügel
+    var wx = mx - w * 0.5, wy = basis - h * 0.95, rot = an ? t * 1.6 : 0.4;
+    g.strokeStyle = '#8a7a64'; g.lineWidth = s * 0.035;
+    for (var f = 0; f < 4; f++) { var a = rot + f * Math.PI / 2; g.beginPath(); g.moveTo(wx, wy); g.lineTo(wx + Math.cos(a) * s * 0.34, wy + Math.sin(a) * s * 0.34); g.stroke(); g.fillStyle = 'rgba(200,185,160,.5)'; g.save(); g.translate(wx, wy); g.rotate(a); g.fillRect(s * 0.1, 0, s * 0.24, s * 0.07); g.restore(); }
   }
- }else{Object.assign(s,{geld:g.geld,tag:g.tag,ruf:g.ruf,stufe:g.stufe,nr:g.nr});for(const k in g.zeug||{})if(k in s.zeug)s.zeug[k]=g.zeug[k];for(const k in g.leute||{})for(let i=0;i<g.leute[k];i++)s.team.push(person(k));}}}catch(e){}
-const $=id=>document.getElementById(id);
-const app=(name,wert)=>{const m=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers[name];if(m)m.postMessage(wert);return !!m;};
-function ruckeln(art){if(!app("ruckeln",art)&&navigator.vibrate)navigator.vibrate(art==="leicht"?8:30);}
-function sichern(){const t=JSON.stringify(s);if(!app("speichern",t))try{localStorage.setItem("meisterbude",t);}catch(e){}}
-let audio;
-function tonStart(){
- if(!s.ton)return;
- try{
-  const Kontext=window.AudioContext||window.webkitAudioContext;
-  if(!Kontext)return;
-  if(!audio)audio=new Kontext();
-  if(audio.state!=="running")audio.resume().catch(()=>{});
- }catch(e){}
-}
-function klang(...noten){
- if(!audio||!s.ton||audio.state!=="running")return;
- noten.forEach((hz,i)=>{
-  const o=audio.createOscillator(),v=audio.createGain(),t=audio.currentTime+i*.065;
-  o.frequency.value=hz;
-  v.gain.setValueAtTime(0,t);
-  v.gain.linearRampToValueAtTime(.055,t+.005);
-  v.gain.exponentialRampToValueAtTime(.0001,t+.09);
-  o.connect(v);v.connect(audio.destination);o.start(t);o.stop(t+.1);
- });
-}
-for(const typ of ["touchend","click","keydown"])document.addEventListener(typ,tonStart,true);
-function euro(n){const a=Math.abs(n);const v=a>=1e9?(n/1e9).toFixed(2).replace(".",",")+" Mrd":a>=1e6?(n/1e6).toFixed(2).replace(".",",")+" Mio":Math.round(n).toLocaleString("de-DE");return v+" €";}
-function wert(f){const b=BAU[s.stufe][1][3];return Math.round(b*f);}
-function person(typ){const e=Math.floor(Math.random()*EIGEN.length);return{typ,e,n:NAMEN[Math.floor(Math.random()*NAMEN.length)]};}
-const lohnVon=p=>Math.round(TYPEN[p.typ].lohn*EIGEN[p.e][3]);
-const lohn=()=>s.team.reduce((a,p)=>a+lohnVon(p),0);
-const kraft=()=>s.team.reduce((a,p)=>a+TYPEN[p.typ].k*EIGEN[p.e][2],0)*(1+.08*s.zeug.kaffee)*(s.laune>0?2:1)*(s.turbo>0?2:1);
-const bonus=()=>(1+.1*s.zeug.mess)*s.team.reduce((a,p)=>a*EIGEN[p.e][4],1);
-const tipp=()=>(2+s.zeug.werkzeug*(1+s.stufe*1.5))*(s.turbo>0?3:1);
-const preis=k=>Math.round(ZEUG[k].p*Math.pow(ZEUG[k].mal,s.zeug[k]));
-const plaetze=()=>1+s.zeug.wagen;
-function auftrag(art){
- let t=s.stufe;if(!art&&t>0&&Math.random()<.3)t--;
- if(!art){const r=Math.random(),w=.05*s.zeug.funk;art=r<.05+w/2?"gold":r<.2+w?"eil":"";}
- const frei=BAU[t].filter(b=>!s.angebote.some(a=>a.n===b[1]));
- const auswahl=frei.length?frei:BAU[t];
- const [i,n,arbeit,geld]=auswahl[Math.floor(Math.random()*auswahl.length)];
- return{id:s.nr++,i,n,art,arbeit:art==="gold"?arbeit*2:arbeit,geld:art==="gold"?geld*3:art==="eil"?geld*2.2:geld,fertig:0,rest:art==="eil"?30:0,ruf:(art==="gold"?8:art==="eil"?3:1)};
-}
-function fuellen(){while(s.angebote.length<3)s.angebote.push(auftrag());}
-let mz,meldungBis=0;
-function melde(t,wichtig=false){
- if(wichtig)meldungBis=Date.now()+2200;
- else if(Date.now()<meldungBis)return;const m=$("meld");m.textContent=t;m.className="da";clearTimeout(mz);mz=setTimeout(()=>m.className="",2400);}
-function flieg(text,x,y,farbe){if(document.querySelectorAll(".flug").length>14)return;const e=document.createElement("div");e.className="flug";e.textContent=text;e.style.left=(x-20+Math.random()*40)+"px";e.style.top=(y-30)+"px";e.style.color=farbe||"#ffc21f";document.body.appendChild(e);setTimeout(()=>e.remove(),900);}
-let konfetti=[];function feuerwerk(n){for(let i=0;i<n;i++)konfetti.push({x:Math.random()*360,y:40+Math.random()*60,vx:(Math.random()-.5)*5,vy:-Math.random()*4,f:["#ffc21f","#3fd2ff","#4ee08a","#ff6b6b","#b06bff"][i%5],t:70});}
-function annehmen(id){if(s.laufend.length>=plaetze())return false;const i=s.angebote.findIndex(a=>a.id===id);if(i<0)return false;s.laufend.push(s.angebote.splice(i,1)[0]);fuellen();return true;}
-function arbeite(menge){
- if(!s.laufend.length||s.schock>0)return 0;
- const je=menge/s.laufend.length;for(const a of s.laufend)a.fertig+=je;
- let verdient=0;
- for(const a of s.laufend.filter(a=>a.fertig>=a.arbeit-1e-9)){
-  const g=a.geld*bonus();s.geld+=g;s.ruf+=a.ruf;s.fertig++;if(a.art==="gold")s.gold++;if(a.art==="eil"&&a.rest<3)s.knapp=true;verdient+=g;feuerwerk(a.art==="gold"?60:14);ruckeln("erfolg");
-  melde(a.i+" "+a.n+" fertig: +"+euro(g));
- }
- s.laufend=s.laufend.filter(a=>a.fertig<a.arbeit-1e-9);
- if(verdient)klang(660,880);return verdient;
-}
-function zielpruefen(){const z=ZIELE[s.ziel];if(z&&z[1](s)>=z[2]){s.geld+=z[3];s.ziel++;feuerwerk(40);klang(523,659,784);melde("🏆 Ziel geschafft: +"+euro(z[3]));}}
-function tagesende(){
- s.tag++;s.geld-=lohn();s.angebote.shift();fuellen();
- if(s.geld<0){s.minus++;if(s.minus>=3){const {ziel,ton,abzeichen}=s;s={...start(),ziel,ton,abzeichen,einstieg:false};fuellen();melde("💥 Pleite! Neuer Anlauf.");}else melde("⚠️ Im Minus: noch "+(3-s.minus)+" Tage");}else s.minus=0;
-}
-let offen=false;
-function ereignis(){
- const pool=s.team.length?WAHL:WAHL.filter(w=>!["Der Azubi-Streich","Freier Samstag","Mittagspause"].includes(w.t));
- dialog(pool[Math.floor(Math.random()*pool.length)]);
-}
-function einstieg(){
- dialog({t:"⚡ Willkommen bei Meisterbude!",p:"Du startest mit 50 € und einem Kofferraum voller Werkzeug.\n\n1. Wähle eine Baustelle mit „Los“.\n2. Tipp immer wieder auf „Anpacken“, bis der Auftrag fertig ist. Schnelles Tippen zündet den Turbo.\n3. Kauf unter „Ausbau“ besseres Werkzeug und spare für die Garage. Dann kannst du Leute einstellen.",
- a:["Los geht’s",s=>{s.einstieg=false;return "Such dir eine Baustelle aus!"}]},true);
-}
-function dialog(w,hilfe=false){
- offen=true;
- $("wt").textContent=w.t;$("wp").textContent=w.p;$("wk").innerHTML="";
- for(const [text,tun] of [w.a,w.b].filter(Boolean)){const b=document.createElement("button");b.textContent=text;b.onclick=()=>{const r=tun(s);if(!hilfe)s.wahlen++;
- $("wahl").className="";offen=false;klang(523,784);zeigen();melde(r,!hilfe);sichern();};$("wk").appendChild(b);}
- $("wahl").className="da";
-}
-/* Seiten */
-let tab="bau",alt="";
-const karte=(i,titel,text,k,extra="",kl="")=>`<div class="k ${kl}"><div class="i">${i}</div><div class="m"><b>${titel}</b><div class="s">${text}</div>${extra}</div>${k}</div>`;
-const knopf=(t,text,geht)=>`<button data-t="${t}" ${geht?"":"disabled"}>${text}</button>`;
-function seite(){
- const st=STUFEN[s.stufe];
- if(tab==="bau")return s.laufend.map(a=>karte(a.i,a.n,euro(a.geld*bonus())+(a.art==="eil"?" · noch "+Math.ceil(a.rest)+" s":""),"",`<div class="l"><i style="width:${Math.min(100,a.fertig/a.arbeit*100).toFixed(0)}%"></i></div>`,a.art)).join("")+
-  `<div class="s" style="margin:6px 2px">Anfragen · ${s.laufend.length}/${plaetze()} Baustellen belegt</div>`+
-  s.angebote.map(a=>karte(a.i,(a.art==="gold"?"🌟 ":a.art==="eil"?"⏱️ ":"")+a.n,euro(a.geld*bonus())+" · Aufwand "+Math.round(a.arbeit)+(a.art==="eil"?" · nur "+Math.ceil(a.rest)+" s Zeit":""),knopf("an:"+a.id,"Los",s.laufend.length<plaetze()),"",a.art)).join("");
- if(tab==="team"){if(!st.p)return karte("🔒","Noch bist du allein","Mit der Garage kannst du Leute einstellen.","");
-  return Object.entries(TYPEN).filter(([k],i)=>i<s.stufe+1).map(([k,t])=>karte(t.i,t.n+" einstellen","Lohn ca. "+euro(t.lohn)+" je Tag",knopf("neu:"+k,euro(t.preis),s.team.length<st.p&&s.geld>=t.preis))).join("")+
-  `<div class="s" style="margin:6px 2px">Dein Team · ${s.team.length}/${st.p} Plätze · Löhne ${euro(lohn())}</div>`+
-  s.team.map((p,i)=>karte(TYPEN[p.typ].i,p.n+" · "+TYPEN[p.typ].n,"„"+EIGEN[p.e][0]+"“: "+EIGEN[p.e][1],`<button data-t="weg:${i}" style="background:var(--karte2);color:var(--leise)">Tschüss</button>`)).join("");}
- if(tab==="shop"){const n=STUFEN[s.stufe+1];
-  return (n?karte("🏗️","Ausbau: "+n.n,"Größere Aufträge, "+n.p+" Plätze im Team",knopf("aus:1",euro(n.k),s.geld>=n.k),`<div class="l"><i style="width:${Math.max(0,Math.min(100,s.geld/n.k*100))}%"></i></div>`,"gold"):karte("👑","Ganz oben","Dein Imperium steht.",""))+
-  Object.entries(ZEUG).map(([k,z])=>karte(z.i,z.n+(s.zeug[k]&&z.max>1?" · Stufe "+s.zeug[k]:""),z.t,s.zeug[k]>=z.max?knopf("x","Max",false):knopf("zeug:"+k,euro(preis(k)),s.geld>=preis(k)))).join("");}
- if(tab==="erfolge")return `<p>🏅 <b>${s.abzeichen.length} von ${ABZEICHEN.length}</b> Abzeichen · ${s.fertig} Aufträge</p>`+
-  ABZEICHEN.map(([i,name,text])=>{
-   const da=s.abzeichen.includes(name);
-   return karte(da?i:"🔒",name,text,da?"✅":"","",da?"gold":"");
-  }).join("");
- const liste=[...RIVALEN,["Deine Firma",s.ruf,1]].sort((a,b)=>b[1]-a[1]);
- return liste.map((r,i)=>karte(i===0?"🥇":i===1?"🥈":i===2?"🥉":"#"+(i+1),r[0],"Ruf "+r[1],"","",r[2]?"ich":"")).join("")+`<p><button data-t="neustart:1" style="background:var(--karte2);color:var(--leise)">${sicher?"Wirklich alles löschen?":"Von vorn anfangen"}</button></p>`;
-}
-let sicher=false;
-function zeigen(){
- abzeichen();
- $("ton").textContent=s.ton?"🔊":"🔇";$("ton").setAttribute("aria-pressed",String(s.ton));
- $("geld").textContent=euro(s.geld);$("geld").style.color=s.geld<0?"var(--schlecht)":"";
- $("ruf").textContent="⭐ "+s.ruf;$("tag").textContent="Tag "+s.tag;
- const z=ZIELE[s.ziel];$("ziel").innerHTML=z?`<span>🎯 ${z[0]} (${Math.min(z[2],z[1](s))}/${z[2]})</span><b style="color:var(--gut)">+${euro(z[3])}</b>`:"<span>🏆 Alle Ziele geschafft</span>";
- const n=STUFEN[s.stufe+1];
- const nav=[["bau","🧰\nBau",!s.laufend.length],["team","👷\nTeam",s.stufe>0&&s.team.length<STUFEN[s.stufe].p&&s.geld>=900],["shop","🛒\nAusbau",n&&s.geld>=n.k],["rang","🏆\nRang",false],["erfolge","🏅\nErfolge",false]].map(([k,t,p])=>`<button data-t="tab:${k}" class="${tab===k?"an":""}">${t}${p&&tab!==k?"<em></em>":""}</button>`).join("");
- if($("nav").dataset.h!==nav){$("nav").dataset.h=nav;$("nav").innerHTML=nav;}
- const h=seite();if(h!==alt){alt=h;$("seite").innerHTML=h;}
- $("volt").firstElementChild.style.width=(s.turbo>0?s.turbo/10*100:s.volt)+"%";
- $("volt").lastElementChild.textContent=s.schock>0?"⚡ STROMSCHLAG "+Math.ceil(s.schock)+" s":s.turbo>0?"TURBO! 3× KRAFT":"SPANNUNG";
- document.body.classList.toggle("turbo",s.turbo>0);
-}
-/* Bedienung */
-function handeln(t){
- const [was,k]=t.split(":");
- if(offen)return;
- if(was==="ton"){s.ton=!s.ton;tonStart();klang(660);sichern();}
- if(was==="tab"){tab=k;window.scrollTo(0,0);}
- if(was==="an")annehmen(+k);
- if(was==="neu"&&s.geld>=TYPEN[k].preis&&s.team.length<STUFEN[s.stufe].p){s.geld-=TYPEN[k].preis;const p=person(k);s.team.push(p);melde(p.n+" ist dabei: "+EIGEN[p.e][0]);}
- if(was==="weg"){const p=s.team.splice(+k,1)[0];if(p)melde(p.n+" packt die Sachen");}
- if(was==="zeug"&&s.zeug[k]<ZEUG[k].max&&s.geld>=preis(k)){s.geld-=preis(k);s.zeug[k]++;}
- if(was==="aus"){const n=STUFEN[s.stufe+1];if(n&&s.geld>=n.k){s.geld-=n.k;s.stufe++;s.angebote=[];fuellen();feuerwerk(120);melde("🎉 Neu: "+n.n);}}
- if(was==="neustart"){if(!sicher){sicher=true;setTimeout(()=>{sicher=false},3000);}else{sicher=false;s={...start(),ton:s.ton};fuellen();tab="bau";einstieg();sichern();}}
- zielpruefen();zeigen();
-}
-document.addEventListener("click",e=>{const b=e.target.closest("[data-t]");if(b)handeln(b.dataset.t);});
-function hau(x,y){
- if(offen||s.schock>0)return;
- if(!s.laufend.length){const beste=s.angebote[0];if(beste&&annehmen(beste.id)){melde("Angenommen: "+beste.n);}return;}
- const krit=Math.random()<.08, m=tipp()*(krit?4:1);
- const g=arbeite(m);if(!g)klang(krit?520:260);
- flieg(g?"+"+euro(g):(krit?"💥 ":"+")+Math.round(m),x,y,g?"#4ee08a":krit?"#ff6b6b":"#ffc21f");
- if(s.turbo<=0){s.volt+=4;if(s.volt>=100){s.volt=0;s.turbo=10;s.turbos++;feuerwerk(50);klang(440,660,880);melde("⚡ TURBO!");}}
- ruckeln(krit?"stark":"leicht");
- zielpruefen();zeigen();
-}
-$("hau").addEventListener("pointerdown",e=>{e.preventDefault();hau(e.clientX,e.clientY);});
-$("hau").addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();const r=$("hau").getBoundingClientRect();hau(r.left+r.width/2,r.top);}});
-$("bild").addEventListener("pointerdown",e=>hau(e.clientX,e.clientY));
-/* Takt */
-function takt(dt){
- if(offen)return;
- if(s.zeug.buero)while(s.laufend.length<plaetze()&&s.angebote.length){const b=s.angebote.reduce((a,c)=>c.geld/c.arbeit>a.geld/a.arbeit?c:a);annehmen(b.id);}
- if(s.schock>0)s.schock-=dt;if(s.laune>0)s.laune-=dt;if(s.turbo>0)s.turbo-=dt;else s.volt=Math.max(0,s.volt-dt*5);
- arbeite(kraft()*dt);
- for(const a of s.angebote)if(a.art==="eil")a.rest-=dt;
- for(const a of s.laufend)if(a.art==="eil"){a.rest-=dt;}
- const vorbei=s.laufend.filter(a=>a.art==="eil"&&a.rest<=0);
- if(vorbei.length){s.ruf=Math.max(0,s.ruf-3*vorbei.length);melde("⌛ Eilauftrag verpasst: −Ruf");s.laufend=s.laufend.filter(a=>!vorbei.includes(a));}
- s.angebote=s.angebote.filter(a=>a.art!=="eil"||a.rest>0);fuellen();
- s.zeit+=dt;if(s.zeit>=DAUER){s.zeit=0;tagesende();}
- s.ereignis-=dt;if(s.ereignis<=0&&s.fertig>=3){s.ereignis=60+Math.random()*30;ereignis();}
- zielpruefen();
-}
-/* Szene */
-const c=$("bild"),x=c.getContext&&c.getContext("2d");let zeit=0;
-function zeichne(){
- if(!x)return;const W=360,H=210,dpr=window.devicePixelRatio||1,b=c.clientWidth||360;
- if(c.width!==Math.round(b*dpr)||c.height!==Math.round(210*dpr)){c.width=Math.round(b*dpr);c.height=Math.round(210*dpr);}
- x.setTransform(c.width/W,0,0,c.height/H,0,0);zeit+=.016;
- const t=s.zeit/DAUER;
- const rect=(f,l,y,w,h)=>{x.fillStyle=f;x.fillRect(l,y,w,h);};
- const kreis=(f,l,y,r)=>{x.fillStyle=f;x.beginPath();x.arc(l,y,r,0,Math.PI*2);x.fill();};
- // Morgengrauen, Mittag, Abendrot und Nacht gehen weich ineinander über.
- const licht=Math.min(1,Math.max(0,(t-.04)*6),Math.max(0,(.91-t)*5)),nacht=1-licht;
- const farbe=(d,n)=>"rgb("+d.map((v,i)=>Math.round(v*licht+n[i]*nacht)).join(",")+")";
- const g=x.createLinearGradient(0,0,0,145);
- g.addColorStop(0,farbe([53,157,236],[16,18,57]));
- g.addColorStop(.76,farbe([180,230,252],[91,69,136]));
- g.addColorStop(1,farbe([255,246,208],[201,116,132]));rect(g,0,0,W,H);
- x.globalAlpha=Math.sin(nacht*Math.PI)*.68;rect("#ff986b",0,0,W,150);
- x.globalAlpha=nacht;
- for(let i=0;i<38;i++)rect("#fff",(i*97)%W,(i*53)%85,1.4,1.4);
- kreis("#fff6d8",165,29,11);
- x.globalAlpha=licht;
- const sx=20+t*320,sy=92-Math.sin(t*Math.PI)*64;
- kreis("#fff8bd48",sx,sy,26);kreis("#ffe988",sx,sy,16);kreis("#fff5bf",sx,sy,13);
- for(let i=0;i<4;i++){
-  const l=(zeit*4+i*116)%460-65,y=26+i*13;
-  kreis("#ffffff",l,y,7);kreis("#ffffff",l+12,y-5,12);kreis("#ffffff",l+26,y,7);rect("#fff",l,y,26,7);
- }
- x.globalAlpha=1;
- const fern=farbe([126,181,207],[55,52,101]),nah=farbe([80,137,178],[33,37,77]);
- for(let i=0;i<21;i++){
-  const l=i*19,y=80+(i*29)%40;
-  rect(fern,l,y,17,150-y);rect(fern,l+4,y-6,9,7);
- }
- for(let i=0;i<14;i++){
-  const l=i*27-4,y=119-(i*37)%30-s.stufe*7;
-  rect(nah,l,y,24,150-y);rect("#121a422d",l+17,y,7,150-y);
-  rect(nah,l+3,y-4,9,5);
-  for(let j=y+5;j<147;j+=9)for(let k=0;k<3;k++)if((j+k+i)%3)
-   rect(nacht>.45?"#ffdb85":"#b9def4",l+3+k*7,j,4,5);
- }
- // Hochbahn hinter der Baumreihe
- for(let l=5;l<W;l+=58)rect("#465371",l,125,7,27);
- rect("#313b5c",0,124,W,5);rect("#98b5ce",0,124,W,2);
- for(let i=0;i<3;i++){
-  const l=390-(zeit*32)%640+i*56;
-  rect("#e7f6ff",l,111,54,13);rect("#ee684d",l,120,54,3);
-  for(let k=0;k<6;k++)rect(nacht>.4?"#ffdc86":"#284c70",l+3+8*k,113,6,6);
- }
- rect("#348874",0,148,W,12);
- const blatt=farbe([63,181,122],[25,88,88]);
- for(let l=8;l<W;l+=46){
-  const y=131+l%11;
-  rect("#504158",l,137,4,17);kreis("#19675c",l+4,y,13);kreis(blatt,l-1,y-5,11);kreis("#ffffff30",l-5,y-9,5);
- }
- rect("#a9bfd2",0,154,W,10);rect("#eff2ef",0,163,W,2);rect("#343b55",0,165,W,45);
- for(let i=0;i<10;i++)rect("#fbe7a3",i*42,186,20,2);
- for(const l of [111,215,351]){
-  rect("#243251",l,121,3,38);rect("#243251",l-10,120,13,3);
-  rect("#ffecab",l-10,123,9,2);x.globalAlpha=nacht*.19;kreis("#ffd66d",l-6,126,17);x.globalAlpha=1;
- }
- /* eigener Betrieb */
- const bw=[58,82,108,140,166,190][s.stufe],bh=[0,44,58,74,92,112][s.stufe],bx=14;
- if(s.stufe===0){
-  // Der erste Firmenwagen mit Dachgepäckträger und Werkzeugkiste
-  rect("#20244066",10,157,91,4);rect("#ffc128",15,126,47,29);
-  rect("#ffc128",62,134,17,21);rect("#ffda43",77,142,8,13);
-  rect("#243251",64,136,12,9);rect("#fff6b8",80,146,5,4);
-  rect("#ce7719",15,150,65,5);rect("#364565",18,122,41,4);
-  rect("#e3edf8",13,120,52,2);x.font="18px serif";x.fillText("⚡",27,146);
-  for(const l of [26,69]){kreis("#19233d",l,155,7);kreis("#a6c1d9",l,155,3);}
-  rect("#26314b",92,144,10,5);rect("#ed5843",86,147,21,12);rect("#982d38",86,151,21,2);rect("#ffdc7f",95,150,3,4);
- }
- else{x.fillStyle=["","#c96b4b","#d9a441","#4a7fd4","#6c5ad1","#1fa89a"][s.stufe];x.fillRect(bx,156-bh,bw,bh);
-  x.fillStyle="rgba(0,0,0,.25)";x.fillRect(bx-4,156-bh-6,bw+8,8);
-  x.fillStyle="#22263a";x.fillRect(bx+8,156-26,28,26);
-  x.fillStyle=nacht>.5||s.laufend.length?"#ffe58a":"#bfe0ff";for(let y=156-bh+22;y<156-30;y+=18)for(let wx=bx+10;wx<bx+bw-14;wx+=22)x.fillRect(wx,y,13,10);
-  rect("#19233d",bx,156-bh,bw,17);
-  x.fillStyle="#ffdb61";x.font="bold 10px system-ui";x.fillText("⚡ MEISTERBUDE",bx+4,168-bh,bw-8);
-  for(let i=0;i<4;i++)rect("#556885",bx+10,132+i*6,24,4);
-  if(s.stufe>=2)for(let l=bx+5;l<bx+bw-24;l+=28){
-   rect("#a5c8e4",l,139-bh,24,12);rect("#275488",l+1,140-bh,22,10);
-   rect("#84c3ec",l+1,144-bh,22,1);rect("#84c3ec",l+11,140-bh,1,10);
+  g.fillStyle = schatten ? '#0b1024' : (an ? '#57475a' : '#3b4068'); g.fillRect(lx, basis - h, w, h);
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(lx + w * 0.7, basis - h, w * 0.3, h);
+  var ue = s * 0.06;
+  g.fillStyle = schatten ? '#080c1c' : ty.dach;
+  g.beginPath(); g.moveTo(lx - ue, basis - h); g.lineTo(mx, basis - h - rh); g.lineTo(lx + w + ue, basis - h); g.closePath(); g.fill();
+  if (!schatten && !an) { g.strokeStyle = 'rgba(190,205,255,.45)'; g.lineWidth = Math.max(1, s * 0.02); g.stroke(); }
+  if (!schatten) {
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.moveTo(mx, basis - h - rh); g.lineTo(lx + w + ue, basis - h); g.lineTo(mx, basis - h); g.fill();
+    g.fillStyle = '#2a2438'; g.fillRect(lx + w * 0.66, basis - h - rh * 0.78, w * 0.11, rh * 0.45);
+    var fe = an ? '#ffd27a' : '#141a30', fw = w * 0.2, fh = h * 0.36, fy = basis - h * 0.8;
+    var fenster = i === 9 ? [[mx - fw / 2, basis - h * 0.85]] : [[lx + w * 0.12, fy], [lx + w * 0.68, fy]];
+    if (Lv >= 10 && i !== 9) fenster.push([mx - fw * 0.4, basis - h - rh * 0.55]);
+    fenster.forEach(function (p, j) {
+      var ww = j === 2 ? fw * 0.8 : fw, hh = j === 2 ? fh * 0.7 : fh;
+      g.fillStyle = fe; g.fillRect(p[0], p[1], ww, hh);
+      g.strokeStyle = 'rgba(40,25,20,.8)'; g.lineWidth = Math.max(1, s * 0.015); g.strokeRect(p[0], p[1], ww, hh);
+      g.beginPath(); g.moveTo(p[0] + ww / 2, p[1]); g.lineTo(p[0] + ww / 2, p[1] + hh); g.stroke();
+    });
+    if (i !== 9) { g.fillStyle = an ? '#6b4a32' : '#1d1c2a'; g.fillRect(mx - w * 0.08, basis - h * 0.55, w * 0.16, h * 0.55); }
+    if (i === 9) { // Glockenturm: Laterne oben
+      g.fillStyle = an ? '#fff0b0' : '#20243a'; g.beginPath(); g.arc(mx, basis - h - rh * 0.35, s * 0.06, 0, 6.3); g.fill();
+    }
+    if (i === 7) { g.fillStyle = an ? '#f3e2b8' : '#3a3d58'; g.beginPath(); g.arc(mx, basis - h - rh * 0.42, s * 0.055, 0, 6.3); g.fill(); g.strokeStyle = '#2a1d14'; g.lineWidth = 1; g.beginPath(); g.moveTo(mx, basis - h - rh * 0.42); g.lineTo(mx, basis - h - rh * 0.42 - s * 0.04); g.stroke(); }
+    if (i === 4) { g.fillStyle = '#c8a050'; g.fillRect(mx - s * 0.03, basis - h - rh - s * 0.08, s * 0.06, s * 0.08); }
+    if (i === 5) { g.strokeStyle = '#6b5a40'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(lx + w, basis - h * 0.9); g.lineTo(lx + w + s * 0.1, basis - h * 0.9); g.stroke(); g.fillStyle = an ? '#ffcf6e' : '#2a2a40'; g.beginPath(); g.arc(lx + w + s * 0.1, basis - h * 0.78, s * 0.04, 0, 6.3); g.fill(); }
+    if (i === 2) { g.strokeStyle = an ? '#e0a860' : '#4a4058'; g.lineWidth = s * 0.025; g.beginPath(); g.arc(lx - s * 0.04, basis - h * 0.6, s * 0.045, 0, 6.3); g.stroke(); }
+    if (Lv >= 25) { // Laterne neben dem Haus
+      var lxp = lx + w + s * 0.1, lyp = basis;
+      g.strokeStyle = '#2b2a3a'; g.lineWidth = s * 0.025; g.beginPath(); g.moveTo(lxp, lyp); g.lineTo(lxp, lyp - s * 0.3); g.stroke();
+      g.fillStyle = an ? '#ffe3a0' : '#2a2c40'; g.beginPath(); g.arc(lxp, lyp - s * 0.32, s * 0.045, 0, 6.3); g.fill();
+    }
+    if (Lv >= 100) { // goldener First und Fahne
+      g.strokeStyle = '#ffd27a'; g.lineWidth = s * 0.03; g.beginPath(); g.moveTo(lx - ue, basis - h); g.lineTo(mx, basis - h - rh); g.lineTo(lx + w + ue, basis - h); g.stroke();
+      g.strokeStyle = '#c9b48a'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(mx, basis - h - rh); g.lineTo(mx, basis - h - rh - s * 0.22); g.stroke();
+      g.fillStyle = '#ff8f5a'; g.beginPath(); g.moveTo(mx, basis - h - rh - s * 0.22); g.lineTo(mx + s * 0.14 + Math.sin(t * 4) * s * 0.02, basis - h - rh - s * 0.18); g.lineTo(mx, basis - h - rh - s * 0.13); g.fill();
+    }
   }
- }
- /* Wagen fahren, Leute laufen */
- x.font="24px serif";const wagen=Math.min(6,s.zeug.wagen);
- for(let i=0;i<wagen;i++){const px=((zeit*(38+i*9)+i*97)%440)-40;x.save();x.translate(px,i%2?204:184);x.scale(-1,1);x.fillText("🚐",-24,0);x.restore();}
- x.font="17px serif";
- s.team.slice(0,14).forEach((p,i)=>{const px=40+((i*53)%270)+Math.sin(zeit*1.3+i*2)*22,py=162+((i*7)%10)-Math.abs(Math.sin(zeit*7+i))*(s.laufend.length?4:0);x.fillText(TYPEN[p.typ].i,px,py);});
- /* Baustellen rechts */
- s.laufend.slice(0,3).forEach((a,i)=>{const px=318-i*38,p=Math.min(1,a.fertig/a.arbeit);x.fillStyle="#cfd6e6";x.fillRect(px,156-40*p-4,34,40*p+4);x.strokeStyle="#ff9f1c";x.lineWidth=2;x.strokeRect(px,112,34,44);x.font="20px serif";x.fillText(a.i,px+6,108);if(Math.random()<.25){x.fillStyle="#fff59d";x.fillRect(px+Math.random()*34,156-40*p-6-Math.random()*8,3,3);}});
- if(s.turbo>0){x.strokeStyle="#61deff";x.lineWidth=4;x.strokeRect(2,2,W-4,H-4);}
- konfetti=konfetti.filter(k=>k.t-->0);for(const k of konfetti){k.x+=k.vx;k.y+=k.vy;k.vy+=.12;x.fillStyle=k.f;x.fillRect(k.x,k.y,5,5);}
- x.fillStyle="rgba(0,0,0,.45)";x.fillRect(W-132,6,126,18);x.fillStyle="#fff";x.font="bold 11px system-ui";x.fillText(STUFEN[s.stufe].n,W-126,19);
+  if (an && kosmetik('hausschmuck')) { // Kosmetik „Girlande“: Lichterbogen unter der Traufe, nur Optik
+    for (var gi = 0; gi < 6; gi++) {
+      var gq = gi / 5, gx = lx + w * gq, gy = basis - h + s * 0.03 + Math.sin(gq * Math.PI) * s * 0.06;
+      g.fillStyle = KETTE[gi % 3]; g.globalAlpha = 0.65 + 0.35 * Math.sin(t * 3 + gi); g.beginPath(); g.arc(gx, gy, s * 0.028, 0, 6.3); g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+  g.restore();
 }
-fuellen();if(s.einstieg)einstieg();zeigen();
-let zuletzt=Date.now();
-setInterval(()=>{const j=Date.now(),dt=Math.min(.5,(j-zuletzt)/1000);zuletzt=j;if(document.hidden)return;takt(dt);zeigen();sichern();},200);
-document.addEventListener("visibilitychange",()=>{if(document.hidden)sichern();});
-(function bild(){zeichne();requestAnimationFrame(bild);})();
+
+// ---------- Effekte ----------
+var teilchen = [], texte = [], letzterEffekt = 0;
+function funkenRegen(x, y, n, farbe, kraft) {
+  letzterEffekt = performance.now();
+  for (var j = 0; j < n; j++) { var a = Math.random() * 6.28, v = (0.4 + Math.random()) * (kraft || 1) * S * 2.2; teilchen.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - S, l: 0, m: 0.6 + Math.random() * 0.7, f: farbe || '#ffd27a', r: 1 + Math.random() * 2 }); }
+  if (teilchen.length > 400) teilchen.splice(0, teilchen.length - 400);
+}
+function schwebText(x, y, s, farbe) { texte.push({ x: x, y: Math.max(y, OY + S * 0.9), s: s, l: 0, f: farbe || '#ffe39c' }); }
+var toastZeit = 0;
+function toast(s) { var el = $('toast'); el.textContent = s; el.classList.add('zeigen'); clearTimeout(toastZeit); toastZeit = setTimeout(function () { el.classList.remove('zeigen'); }, 1900); }
+
+// ---------- Zeichnen ----------
+function zustandHaus(i, n) {
+  if (n.hausW[i] != null) return 'an';
+  if (z.haeuser[i].L > 0) return 'aus';
+  return i === L.naechstes(z) ? 'dunkel' : 'schatten';
+}
+function blasePos(i, k, t) {
+  var h = karte.haus[i], m = mitte(h[0], h[1]);
+  return { x: m.x + (k - 1) * S * 0.3, y: m.y - S * 0.72 - Math.sin(t * 2 + i + k * 1.7) * S * 0.05 - (k === 1 ? S * 0.1 : 0) };
+}
+function etaFarbe(e) {
+  var q = Math.max(0, Math.min(1, (e - 0.6) / 0.4));
+  // Farbenblind-Modus: Verlust als Helligkeit (dunkelblau = viel Verlust, weiß = wenig), nicht als Rot/Gelb
+  if (z.einstellungen.farbenblind) return 'rgb(' + Math.round(60 + 195 * q) + ',' + Math.round(110 + 145 * q) + ',255)';
+  return 'rgb(255,' + Math.round(110 + 100 * q) + ',' + Math.round(60 + 60 * q) + ')';
+}
+function pfadPunkte(kb) {
+  var pts = [mitte(kb.start[0], kb.start[1])];
+  kb.pfad.forEach(function (p) { pts.push(mitte(p[0], p[1])); });
+  var h = karte.haus[kb.ziel]; if (h) pts.push(mitte(h[0], h[1]));
+  return pts;
+}
+function strich(pts, farbe, breite) { ctx.strokeStyle = farbe; ctx.lineWidth = breite; ctx.beginPath(); pts.forEach(function (p, j) { if (j) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); }); ctx.stroke(); }
+function bruecke(p, vorher, nachher) {
+  var m = mitte(p[0], p[1]), waag = vorher[1] === nachher[1];
+  ctx.save(); ctx.translate(m.x, m.y); if (!waag) ctx.rotate(Math.PI / 2);
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(-S * 0.52, -S * 0.16, S * 1.04, S * 0.38);
+  ctx.fillStyle = '#5c4030'; ctx.fillRect(-S * 0.52, -S * 0.2, S * 1.04, S * 0.4);
+  ctx.strokeStyle = '#3a281e'; ctx.lineWidth = 1;
+  for (var j = -4; j <= 4; j++) { ctx.beginPath(); ctx.moveTo(j * S * 0.11, -S * 0.2); ctx.lineTo(j * S * 0.11, S * 0.2); ctx.stroke(); }
+  ctx.fillStyle = '#8a6448'; ctx.fillRect(-S * 0.52, -S * 0.22, S * 1.04, S * 0.05); ctx.fillRect(-S * 0.52, S * 0.17, S * 1.04, S * 0.05);
+  ctx.restore();
+}
+function kabelZeichnen(t, n) {
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  var kette = kosmetik('kabelstil');
+  z.kabel.forEach(function (kb) {
+    var pts = pfadPunkte(kb);
+    kb.pfad.forEach(function (p, j) { if (p[2]) bruecke(p, j ? kb.pfad[j - 1] : kb.start, j < kb.pfad.length - 1 ? kb.pfad[j + 1] : karte.haus[kb.ziel]); });
+    var e = L.wirkungsgradZ(z, n.hausW[kb.ziel] || 0);
+    strich(pts, '#05081a', S * 0.18);
+    ctx.globalCompositeOperation = 'lighter'; strich(pts, 'rgba(255,170,80,.10)', S * 0.38); ctx.globalCompositeOperation = 'source-over';
+    strich(pts, etaFarbe(e), S * 0.075);
+    if (kette) { // Kosmetik „Lichterkette“: bunte Punkte statt heller Striche, nur Optik
+      for (var f = 0; f < 3; f++) { ctx.setLineDash([S * 0.02, S * 0.43]); ctx.lineDashOffset = -t * S * 1.8 - f * S * 0.15; strich(pts, KETTE[f], S * 0.09); }
+    } else { ctx.setLineDash([S * 0.1, S * 0.55]); ctx.lineDashOffset = -t * S * 1.8; strich(pts, 'rgba(255,248,215,.95)', S * 0.05); }
+    ctx.setLineDash([]);
+  });
+}
+function umspannerZeichnen(t) {
+  z.umspanner.forEach(function (u, j) {
+    var m = mitte(u.x, u.y), p = 0.5 + 0.5 * Math.sin(t * 3 + j);
+    ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(m.x - S * 0.2, m.y - S * 0.12, S * 0.44, S * 0.36);
+    ctx.fillStyle = '#3d4a6b'; rundRect(ctx, m.x - S * 0.22, m.y - S * 0.2, S * 0.44, S * 0.38, S * 0.06); ctx.fill();
+    ctx.strokeStyle = 'rgba(160,220,255,' + (0.5 + p * 0.5) + ')'; ctx.lineWidth = S * 0.04;
+    ctx.beginPath(); ctx.arc(m.x - S * 0.07, m.y, S * 0.07, 0, 6.3); ctx.stroke(); ctx.beginPath(); ctx.arc(m.x + S * 0.07, m.y, S * 0.07, 0, 6.3); ctx.stroke();
+  });
+}
+function kraftwerk(t) {
+  var m = mitte(karte.kw[0], karte.kw[1]), p = 0.5 + 0.5 * Math.sin(t * 2.4);
+  ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(m.x + S * 0.05, m.y + S * 0.33, S * 0.42, S * 0.11, 0, 0, 6.3); ctx.fill();
+  ctx.fillStyle = '#2d2b4a'; rundRect(ctx, m.x - S * 0.38, m.y - S * 0.12, S * 0.76, S * 0.44, S * 0.06); ctx.fill();
+  ctx.fillStyle = '#3c3962'; ctx.fillRect(m.x - S * 0.38, m.y - S * 0.12, S * 0.76, S * 0.08);
+  ctx.fillStyle = '#25233d'; ctx.fillRect(m.x + S * 0.16, m.y - S * 0.42, S * 0.12, S * 0.32);
+  var gr = ctx.createRadialGradient(m.x - S * 0.06, m.y - S * 0.2, 0, m.x - S * 0.06, m.y - S * 0.2, S * (0.42 + p * 0.08));
+  gr.addColorStop(0, 'rgba(255,250,220,1)'); gr.addColorStop(0.25, 'rgba(255,200,100,.9)'); gr.addColorStop(1, 'rgba(255,140,40,0)');
+  ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = gr; ctx.fillRect(m.x - S, m.y - S, S * 2, S * 2); ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#2a1806'; ctx.beginPath();
+  var bx = m.x - S * 0.06, by = m.y + S * 0.1;
+  ctx.moveTo(bx + S * 0.03, by - S * 0.16); ctx.lineTo(bx - S * 0.07, by + S * 0.02); ctx.lineTo(bx, by + S * 0.02); ctx.lineTo(bx - S * 0.03, by + S * 0.15); ctx.lineTo(bx + S * 0.08, by - S * 0.03); ctx.lineTo(bx + S * 0.01, by - S * 0.03); ctx.closePath();
+  ctx.fillStyle = L.hat(z, 660) ? '#ffe9a8' : '#ffd27a'; ctx.fill();
+  if (L.hat(z, 660)) { ctx.strokeStyle = 'rgba(255,215,90,' + (0.5 + p * 0.4) + ')'; ctx.lineWidth = 3; ctx.strokeRect(m.x - S * 0.4, m.y - S * 0.14, S * 0.8, S * 0.48); }
+  if (!z.kabel.length || z.tutorial === 0) { ctx.strokeStyle = 'rgba(255,210,122,' + (0.25 + p * 0.5) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(m.x, m.y, S * (0.5 + p * 0.12), 0, 6.3); ctx.stroke(); }
+}
+function windrad(t) {
+  for (var y = 0; y < 11; y++) for (var x = 0; x < 7; x++) if (karte.feld[y][x] === 'M') {
+    var m = mitte(x, y), wf = L.windFaktor(z, z.spielzeit);
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(m.x + S * 0.05, m.y + S * 0.38, S * 0.2, S * 0.07, 0, 0, 6.3); ctx.fill();
+    ctx.fillStyle = '#5a5470'; ctx.beginPath(); ctx.moveTo(m.x - S * 0.1, m.y + S * 0.38); ctx.lineTo(m.x - S * 0.04, m.y - S * 0.25); ctx.lineTo(m.x + S * 0.04, m.y - S * 0.25); ctx.lineTo(m.x + S * 0.1, m.y + S * 0.38); ctx.fill();
+    ctx.strokeStyle = '#d8d0e8'; ctx.lineWidth = S * 0.05; var rot = t * 2.2 * wf;
+    for (var f = 0; f < 3; f++) { var a = rot + f * 2.094; ctx.beginPath(); ctx.moveTo(m.x, m.y - S * 0.27); ctx.lineTo(m.x + Math.cos(a) * S * 0.42, m.y - S * 0.27 + Math.sin(a) * S * 0.42); ctx.stroke(); }
+  }
+}
+function wasserGlanz(t) {
+  ctx.strokeStyle = 'rgba(140,200,255,.18)'; ctx.lineWidth = 1.3;
+  for (var y = 0; y < 11; y++) for (var x = 0; x < 7; x++) if (karte.feld[y][x] === 'W') {
+    for (var j = 0; j < 2; j++) { var px = OX + x * S + ((zufall(x, y, j) * S + t * 8) % S), py = OY + y * S + S * (0.35 + j * 0.3); ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(Math.min(px + S * 0.18, OX + (x + 1) * S), py); ctx.stroke(); }
+  }
+}
+function lichtSchicht(n, p, t) {
+  lctx.setTransform(0.5, 0, 0, 0.5, 0, 0);
+  lctx.globalCompositeOperation = 'source-over'; lctx.clearRect(0, 0, W, H);
+  lctx.fillStyle = 'rgba(3,5,20,' + (0.5 - 0.28 * p) + ')'; lctx.fillRect(0, 0, W, H);
+  lctx.globalCompositeOperation = 'destination-out';
+  function loch(x, y, r, st) { var g = lctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(0,0,0,' + st + ')'); g.addColorStop(0.55, 'rgba(0,0,0,' + st * 0.55 + ')'); g.addColorStop(1, 'rgba(0,0,0,0)'); lctx.fillStyle = g; lctx.fillRect(x - r, y - r, r * 2, r * 2); }
+  var k = mitte(karte.kw[0], karte.kw[1]); loch(k.x, k.y, S * 1.2, 1);
+  for (var i = 0; i < 10; i++) if (n.hausW[i] != null) { var h = mitte(karte.haus[i][0], karte.haus[i][1]); loch(h.x, h.y, S * (1.15 + 0.28 * Math.log10(1 + z.haeuser[i].L)) * (1 + 0.03 * Math.sin(t * 3 + i)), 1); }
+  n.zellen.forEach(function (e, key) { var q = key.split(','), m = mitte(+q[0], +q[1]); loch(m.x, m.y, S * 0.5, 0.5); });
+  z.umspanner.forEach(function (u) { var m = mitte(u.x, u.y); loch(m.x, m.y, S * 0.7, 0.8); });
+  for (i = 0; i < 10; i++) if (n.hausW[i] == null && L.sichtbar(z, i)) { var dh = mitte(karte.haus[i][0], karte.haus[i][1]); loch(dh.x, dh.y, S * 0.85, 0.55); }
+  ctx.drawImage(licht, 0, 0, W, H);
+}
+// Tag-Nacht-Stimmung nach der Uhr des Geräts (nur Farbe, keine Spielwirkung); Verlauf wird je Viertelstunde einmal gebaut
+var stimmung = { k: '', g: null, sterne: 1 };
+function himmelStimmung() {
+  var d = new Date(), h = d.getHours() + d.getMinutes() / 60, k = Math.floor(h * 4) + ':' + W + ':' + H;
+  if (stimmung.k !== k) {
+    var f, st;
+    if (h >= 5 && h < 8) { f = ['rgba(255,140,120,.20)', 'rgba(255,170,110,.10)', 'rgba(0,0,0,0)']; st = 0.55; }          // Morgenrot
+    else if (h >= 8 && h < 17) { f = ['rgba(120,170,255,.20)', 'rgba(110,160,240,.10)', 'rgba(90,130,220,.06)']; st = 0.4; } // Tag: blaue Stunde
+    else if (h >= 17 && h < 21) { f = ['rgba(170,90,190,.18)', 'rgba(255,140,80,.12)', 'rgba(0,0,0,0)']; st = 0.75; }      // Abendrot
+    else { f = ['rgba(0,0,0,0)', 'rgba(30,50,130,.08)', 'rgba(0,0,0,.10)']; st = 1; }                                       // Nacht
+    var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, f[0]); g.addColorStop(0.35, f[1]); g.addColorStop(1, f[2]);
+    stimmung = { k: k, g: g, sterne: st };
+  }
+  ctx.fillStyle = stimmung.g; ctx.fillRect(0, 0, W, H);
+}
+// Vorgemalte Bilder (Leuchthof, Blase): einmal je Feldgröße gemalt, danach nur kopiert (spart Rechenzeit je Bild, T7)
+var vorrat = {};
+function bildVorrat(name, groesse, malen) {
+  var k = name + ':' + S + ':' + DPR;
+  if (!vorrat[k]) { var c = document.createElement('canvas'), px = Math.max(8, Math.ceil(groesse * DPR)); c.width = c.height = px; malen(c.getContext('2d'), px); vorrat[k] = c; }
+  return vorrat[k];
+}
+var zug = null, umspModus = false, tutEnde = 0;
+function zeichnen(t, dt) {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (!bg) hintergrund();
+  ctx.drawImage(bg, 0, 0, W, H);
+  himmelStimmung();
+  var n = L.netz(z), p = L.glanz(z);
+  var anz = Math.round((25 + p * 145) * stimmung.sterne);
+  ctx.fillStyle = '#fff5dc';
+  for (var j = 0; j < anz; j++) { var st = sterne[j], a = 0.35 + 0.45 * Math.sin(t * st.sw + st.ph); if (a <= 0) continue; ctx.globalAlpha = a; var d2 = st.r * 1.7; ctx.fillRect(st.x * W - d2 / 2, st.y * (OY - 12) - d2 / 2, d2, d2); }
+  ctx.globalAlpha = 1;
+  wasserGlanz(t);
+  kabelZeichnen(t, n);
+  if (zug && zug.art === 'kabel' && (zug.pfad.length || zug.ziel != null)) {
+    var vk = { start: zug.start, pfad: zug.pfad.map(function (q) { return [q[0], q[1], L.feldArt(z, n, q[0], q[1]) === 2 ? 1 : 0]; }), ziel: zug.ziel };
+    var pts = pfadPunkte(vk); if (zug.ziel == null) pts.pop();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    vk.pfad.forEach(function (q, jj) { if (q[2]) bruecke(q, jj ? vk.pfad[jj - 1] : vk.start, jj < vk.pfad.length - 1 ? vk.pfad[jj + 1] : q); });
+    strich(pts, 'rgba(5,8,26,.8)', S * 0.16); strich(pts, zug.ziel != null ? '#ffe7a6' : 'rgba(255,220,150,.75)', S * 0.07);
+    pts.forEach(function (q) { ctx.fillStyle = 'rgba(255,230,170,.35)'; ctx.beginPath(); ctx.arc(q.x, q.y, S * 0.08, 0, 6.3); ctx.fill(); });
+  }
+  umspannerZeichnen(t);
+  windrad(t);
+  karte.leucht.forEach(function (l) {
+    if (!L.netz(z).leuchtturm) return;
+    var m = mitte(l[0], l[1]), a = t * 1.3;
+    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,240,180,.18)'; ctx.beginPath(); ctx.moveTo(m.x, m.y - S * 0.33);
+    ctx.arc(m.x, m.y - S * 0.33, S * 2.2, a - 0.25, a + 0.25); ctx.closePath(); ctx.fill(); ctx.globalCompositeOperation = 'source-over';
+  });
+  kraftwerk(t);
+  var reihe = []; for (var i = 0; i < 10; i++) reihe.push(i);
+  reihe.sort(function (a, b) { return karte.haus[a][1] - karte.haus[b][1]; });
+  reihe.forEach(function (i) {
+    var h = karte.haus[i], m = mitte(h[0], h[1]), zs = zustandHaus(i, n);
+    if (zs === 'dunkel' || zs === 'aus') { var pu = 0.5 + 0.5 * Math.sin(t * 3); ctx.strokeStyle = zs === 'aus' ? 'rgba(140,180,255,' + (0.3 + pu * 0.4) + ')' : 'rgba(255,210,122,' + (0.25 + pu * 0.45) + ')'; ctx.lineWidth = 2; ctx.setLineDash([4, 5]); ctx.beginPath(); ctx.ellipse(m.x, m.y + S * 0.26, S * 0.44, S * 0.16, 0, 0, 6.3); ctx.stroke(); ctx.setLineDash([]); }
+    hausZeichnen(ctx, i, m.x, m.y, S, zs, z.haeuser[i].L, t);
+  });
+  lichtSchicht(n, p, t);
+  var mond = kosmetik('lichtfarbe'), HOF = mond ? '170,205,255' : '255,175,80'; // Kosmetik „Mondschein“
+  ctx.globalCompositeOperation = 'lighter';
+  reihe.forEach(function (i) {
+    if (n.hausW[i] == null) return;
+    var m = mitte(karte.haus[i][0], karte.haus[i][1]);
+    ctx.drawImage(bildVorrat(mond ? 'hof2' : 'hof', S * 2.6, function (g, px) { var r = px / 2, gr = g.createRadialGradient(r, r, 0, r, r, px * 1.25 / 2.6); gr.addColorStop(0, 'rgba(' + HOF + ',.26)'); gr.addColorStop(1, 'rgba(' + HOF + ',0)'); g.fillStyle = gr; g.fillRect(0, 0, px, px); }), m.x - S * 1.3, m.y - S * 1.3, S * 2.6, S * 2.6);
+    if (Math.random() < dt * (0.6 + Math.log10(1 + z.haeuser[i].L))) teilchen.push({ x: m.x + (Math.random() - 0.5) * S * 0.5, y: m.y - S * 0.2, vx: (Math.random() - 0.5) * 8, vy: -S * (0.4 + Math.random() * 0.4), l: 0, m: 1.6, f: '#ffcf70', r: 1 + Math.random() });
+  });
+  var fl = Math.round(3 + p * 16);
+  for (j = 0; j < fl; j++) { var fx = OX + ((Math.sin(t * 0.13 * (1 + j % 5) + j * 7.1) * 0.5 + 0.5) * S * 7), fy = OY + ((Math.cos(t * 0.11 * (1 + j % 3) + j * 3.3) * 0.5 + 0.5) * S * 11), fa = 0.3 + 0.3 * Math.sin(t * 3 + j); ctx.fillStyle = 'rgba(230,255,160,' + fa + ')'; ctx.beginPath(); ctx.arc(fx, fy, 1.6, 0, 6.3); ctx.fill(); }
+  ctx.globalCompositeOperation = 'source-over';
+  // Blasen (B3.3)
+  for (i = 0; i < 10; i++) for (var k = 0; k < z.blasen[i].n; k++) {
+    var b = blasePos(i, k, t), r = S * 0.15;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(bildVorrat('blase', r * 3.2, function (g, px) { var m2 = px / 2, rr = px / 3.2, gr = g.createRadialGradient(m2 - rr * 0.3, m2 - rr * 0.3, 0, m2, m2, rr * 1.6); gr.addColorStop(0, 'rgba(255,255,235,.95)'); gr.addColorStop(0.4, 'rgba(255,200,100,.7)'); gr.addColorStop(1, 'rgba(255,150,50,0)'); g.fillStyle = gr; g.beginPath(); g.arc(m2, m2, rr * 1.6, 0, 6.3); g.fill(); }), b.x - r * 1.6, b.y - r * 1.6, r * 3.2, r * 3.2);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = 'rgba(255,240,200,.85)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, 6.3); ctx.stroke();
+  }
+  // Teilchen und Texte
+  ctx.globalCompositeOperation = 'lighter';
+  for (j = teilchen.length - 1; j >= 0; j--) {
+    var q = teilchen[j]; q.l += dt; if (q.l > q.m) { teilchen.splice(j, 1); continue; }
+    if (q.zx != null) { var kk = Math.min(1, q.l / q.m); q.x += (q.zx - q.x) * kk * 0.25; q.y += (q.zy - q.y) * kk * 0.25; }
+    else { q.x += q.vx * dt; q.y += q.vy * dt; q.vy += S * 0.8 * dt; q.vx *= 0.98; }
+    ctx.globalAlpha = 1 - q.l / q.m; ctx.fillStyle = q.f; ctx.fillRect(q.x - q.r, q.y - q.r, q.r * 2, q.r * 2);
+  }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  ctx.textAlign = 'center'; ctx.font = '800 ' + Math.round(S * 0.3) + 'px ui-rounded,system-ui,sans-serif';
+  for (j = texte.length - 1; j >= 0; j--) { var tx = texte[j]; tx.l += dt; if (tx.l > 1.3) { texte.splice(j, 1); continue; } ctx.globalAlpha = 1 - tx.l / 1.3; ctx.fillStyle = tx.f; ctx.fillText(tx.s, tx.x, tx.y - tx.l * S * 0.8); }
+  ctx.globalAlpha = 1;
+  // Stufen-Plaketten
+  ctx.font = '700 ' + Math.round(S * 0.19) + 'px ui-rounded,system-ui,sans-serif';
+  for (i = 0; i < 10; i++) if (z.haeuser[i].L > 0) {
+    var hm = mitte(karte.haus[i][0], karte.haus[i][1]), lab = String(z.haeuser[i].L), bw = ctx.measureText(lab).width + S * 0.18;
+    ctx.fillStyle = n.hausW[i] != null ? 'rgba(20,14,40,.8)' : 'rgba(30,40,70,.8)'; rundRect(ctx, hm.x - bw / 2, hm.y + S * 0.33, bw, S * 0.24, S * 0.12); ctx.fill();
+    ctx.fillStyle = n.hausW[i] != null ? '#ffd27a' : '#9fb6ff'; ctx.fillText(lab, hm.x, hm.y + S * 0.51);
+  }
+  // Zugspitze mit Kosten (B5)
+  if (zug && zug.art === 'kabel' && zug.bewegt) {
+    var tip = { x: zug.fx, y: zug.fy - Math.min(40, Math.hypot(zug.fx - zug.sx, zug.fy - zug.sy)) };
+    var kosten = zugKosten(n), genug = z.funken >= kosten;
+    ctx.fillStyle = 'rgba(255,230,170,.25)'; ctx.beginPath(); ctx.arc(tip.x, tip.y, S * 0.3, 0, 6.3); ctx.fill();
+    ctx.strokeStyle = genug ? '#ffd27a' : (z.einstellungen.farbenblind ? '#6ab8ff' : '#ff7a6a'); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(tip.x, tip.y, S * 0.22, 0, 6.3); ctx.stroke();
+    if (!genug) { var kr = S * 0.12; ctx.beginPath(); ctx.moveTo(tip.x - kr, tip.y - kr); ctx.lineTo(tip.x + kr, tip.y + kr); ctx.moveTo(tip.x + kr, tip.y - kr); ctx.lineTo(tip.x - kr, tip.y + kr); ctx.stroke(); }
+    if (kosten > 0) { var lt = T('kosten', { n: zahl(kosten) }); ctx.font = '800 ' + Math.round(S * 0.27) + 'px ui-rounded,system-ui,sans-serif'; var lw = ctx.measureText(lt).width + 16; ctx.fillStyle = 'rgba(12,10,30,.9)'; rundRect(ctx, tip.x - lw / 2, tip.y - S * 0.85, lw, S * 0.42, S * 0.2); ctx.fill(); ctx.fillStyle = genug ? '#ffd27a' : '#ff8a7a'; ctx.fillText(lt, tip.x, tip.y - S * 0.55); }
+  }
+  // Tutorial-Hand (B7)
+  if (z.tutorial === 0 || z.tutorial === 2) {
+    var ziH = z.tutorial === 0 ? 0 : 1;
+    if (n.hausW[ziH] == null && !zug) {
+      var weg = handWeg(ziH);
+      if (weg) {
+        var hp = [mitte(weg.start[0], weg.start[1])]; weg.pfad.forEach(function (q) { hp.push(mitte(q[0], q[1])); }); hp.push(mitte(karte.haus[ziH][0], karte.haus[ziH][1]));
+        var u = (t % 2.4) / 1.9; if (u <= 1) { var f2 = u * (hp.length - 1), a0 = Math.floor(f2), a1 = Math.min(hp.length - 1, a0 + 1), fr = f2 - a0, hx = hp[a0].x + (hp[a1].x - hp[a0].x) * fr, hy = hp[a0].y + (hp[a1].y - hp[a0].y) * fr; hand(hx, hy, 1 - Math.max(0, u - 0.85) * 6); }
+      }
+    }
+  } else if (z.tutorial === 1 && !$('blatt').classList.contains('offen')) { var h0 = mitte(karte.haus[0][0], karte.haus[0][1]); hand(h0.x, h0.y + Math.sin(t * 6) * 4, 1); }
+  else if (z.tutorial === 3 && z.blasen[0].n > 0) { var bp = blasePos(0, 0, t), su = (t % 1.6) / 1.6; hand(bp.x - S * 0.6 + su * S * 1.2, bp.y + S * 0.1, 1 - su * 0.5); }
+}
+var handCache = { k: '', w: null };
+function handWeg(i) { var k = z.rev + ':' + i + ':' + z.dorf; if (handCache.k !== k) { handCache.k = k; handCache.w = L.wegSuchen(z, i); } return handCache.w; }
+function hand(x, y, a) {
+  ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, a));
+  var g = ctx.createRadialGradient(x, y, 0, x, y, S * 0.5); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(0.3, 'rgba(255,220,140,.5)'); g.addColorStop(1, 'rgba(255,200,100,0)');
+  ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, S * 0.5, 0, 6.3); ctx.fill();
+  ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(x, y, S * 0.2, 0, 6.3); ctx.stroke();
+  ctx.restore();
+}
+function zugKosten(n) {
+  var zi = zug.ziel != null ? zug.ziel : L.naechstes(z); if (zi == null) zi = 0;
+  var zellen = zug.pfad.map(function (q) { return [q[0], q[1], L.feldArt(z, n, q[0], q[1]) === 2 ? 1 : 0]; });
+  return L.kabelPreis(z, zi, zellen) + (zug.ziel != null && z.haeuser[zug.ziel].L === 0 ? L.anschlussPreis(zug.ziel) : 0);
+}
+
+// ---------- Eingabe (B5) ----------
+function gleich(a, b) { return a && b && a[0] === b[0] && a[1] === b[1]; }
+function blaseBei(px, py) {
+  var t = performance.now() / 1000;
+  for (var i = 0; i < 10; i++) for (var k = z.blasen[i].n - 1; k >= 0; k--) { var b = blasePos(i, k, t); if (Math.hypot(b.x - px, b.y - py) < S * 0.34) return { i: i, b: b }; }
+  return null;
+}
+function blaseSammelnBei(px, py) {
+  var tr = blaseBei(px, py); if (!tr) return false;
+  var wert = L.blaseSammeln(z, tr.i);
+  zug && (zug.kombo = (zug.kombo || 0) + 1);
+  Ton.plopp(zug ? zug.kombo : 0); ruckeln('leicht');
+  schwebText(tr.b.x, tr.b.y, T('plus', { n: zahl(wert) }));
+  var ziel = $('funken').getBoundingClientRect();
+  for (var j = 0; j < 10; j++) teilchen.push({ x: tr.b.x, y: tr.b.y, zx: ziel.left + 30, zy: ziel.top + 15, l: Math.random() * 0.1, m: 0.7 + Math.random() * 0.3, f: '#ffe08a', r: 2 });
+  return true;
+}
+function kabelFolgen(c) {
+  var pf = zug.pfad, n = L.netz(z), letzt = pf.length ? pf[pf.length - 1] : zug.start;
+  if (gleich(c, letzt)) return;
+  if (zug.ziel != null) { if (gleich(c, karte.haus[zug.ziel])) return; zug.ziel = null; }
+  if (gleich(c, zug.start)) { pf.length = 0; return; }
+  var idx = -1; pf.forEach(function (q, j) { if (gleich(q, c)) idx = j; });
+  if (idx >= 0) { pf.length = idx + 1; return; }
+  for (var s = 0; s < 12; s++) {
+    var a = pf.length ? pf[pf.length - 1] : zug.start; if (gleich(a, c)) break;
+    var dx = Math.sign(c[0] - a[0]), dy = Math.sign(c[1] - a[1]);
+    var vers = Math.abs(c[0] - a[0]) >= Math.abs(c[1] - a[1]) ? [[dx, 0], [0, dy]] : [[0, dy], [dx, 0]], gemacht = false;
+    for (var v = 0; v < 2; v++) {
+      var vx = vers[v][0], vy = vers[v][1]; if (!vx && !vy) continue;
+      var nx = a[0] + vx, ny = a[1] + vy, hi = karte.hausBei[nx + ',' + ny];
+      if (hi != null) { if (L.sichtbar(z, hi) && n.hausW[hi] == null && L.kanteOk(z, a, [nx, ny])) { zug.ziel = hi; Ton.tick(pf.length + 1); ruckeln('leicht'); return; } continue; }
+      if (gleich([nx, ny], zug.start) || pf.some(function (q) { return q[0] === nx && q[1] === ny; })) continue;
+      if (!L.feldArt(z, n, nx, ny) || !L.kanteOk(z, a, [nx, ny])) continue;
+      pf.push([nx, ny]); Ton.tick(pf.length); gemacht = true; break;
+    }
+    if (!gemacht) break;
+  }
+}
+function verbinden() {
+  var r = L.anschliessen(z, zug.start, zug.pfad, zug.ziel), h = karte.haus[zug.ziel], m = mitte(h[0], h[1]);
+  if (r.ok) {
+    Ton.akkord(); ruckeln('mittel'); funkenRegen(m.x, m.y - S * 0.2, 40, '#ffd27a', 1.2);
+    schwebText(m.x, m.y - S * 0.6, T('kosten', { n: zahl(r.kosten) }), '#ffb38a');
+    if (!z.hinweise.abreissen && L.leuchtend(z) === 3) { z.hinweise.abreissen = 1; toast(T('hint.abreissen')); }
+    sichern();
+  } else { Ton.fehler(); ruckeln('leicht'); toast(T('fehler.' + (r.grund === 'geld' ? 'geld' : r.grund === 'start' ? 'start' : 'weg'))); }
+}
+function langDruck(c) {
+  if (!zug || zug.bewegt) return;
+  var ci = L.kabelBei(z, c[0], c[1]); if (ci < 0) return;
+  var r = L.kabelEntfernen(z, ci);
+  if (r.ok) { Ton.abriss(); ruckeln('mittel'); var m = mitte(c[0], c[1]); funkenRegen(m.x, m.y, 14, '#9fb6ff', 0.6); toast(T('kabel.weg', { n: zahl(r.erstattet) })); sichern(); }
+  else { Ton.fehler(); toast(T('fehler.' + r.grund)); }
+  zug = null;
+}
+cv.addEventListener('pointerdown', function (e) {
+  e.preventDefault(); Ton.start();
+  if (zug) return;
+  var px = e.clientX, py = e.clientY, c = zelleBei(px, py);
+  zug = { id: e.pointerId, sx: px, sy: py, fx: px, fy: py, bewegt: false, pfad: [], ziel: null, kombo: 0, art: 'wischen' };
+  try { cv.setPointerCapture(e.pointerId); } catch (er) { }
+  if (umspModus) { zug.art = 'umspanner'; return; }
+  if (blaseSammelnBei(px, py)) return;
+  if (!c) return;
+  var n = L.netz(z), hi = karte.hausBei[c[0] + ',' + c[1]];
+  if (hi != null) { zug.art = 'haus'; zug.haus = hi; if (n.hausW[hi] != null) zug.start = c; return; }
+  if (L.istNetzpunkt(z, c[0], c[1])) {
+    zug.art = 'kabel'; zug.start = c;
+    if (n.zellen.has(c[0] + ',' + c[1])) zug.lang = setTimeout(function () { langDruck(c); }, 550);
+  }
+});
+window.addEventListener('pointermove', function (e) {
+  if (!zug || e.pointerId !== zug.id) return;
+  zug.fx = e.clientX; zug.fy = e.clientY;
+  var d = Math.hypot(zug.fx - zug.sx, zug.fy - zug.sy);
+  if (d > 10 && !zug.bewegt) { zug.bewegt = true; clearTimeout(zug.lang); if (zug.art === 'haus') zug.art = zug.start ? 'kabel' : 'wischen'; }
+  if (zug.art === 'kabel' && zug.bewegt) { var c = zelleBei(zug.fx, zug.fy - Math.min(40, d)); if (c) kabelFolgen(c); }
+  else if (zug.art === 'wischen') blaseSammelnBei(zug.fx, zug.fy);
+});
+function zugEnde(e) {
+  if (!zug || e.pointerId !== zug.id) return;
+  clearTimeout(zug.lang);
+  var c = zelleBei(zug.fx, zug.fy);
+  if (zug.art === 'kabel' && zug.ziel != null && e.type === 'pointerup') verbinden();
+  else if (zug.art === 'kabel' && !zug.bewegt && gleich(zug.start, karte.kw)) toast(T('kraftwerk'));
+  else if (zug.art === 'haus' && !zug.bewegt) blattAuf(zug.haus);
+  else if (zug.art === 'umspanner' && c) {
+    var r = L.umspannerSetzen(z, c[0], c[1]);
+    if (r.ok) { Ton.glocken(); ruckeln('mittel'); var m = mitte(c[0], c[1]); funkenRegen(m.x, m.y, 30, '#a8dcff', 1); toast(T('umspanner.gesetzt')); sichern(); }
+    else { Ton.fehler(); toast(T('fehler.' + r.grund, { n: L.umspannerMax(z) })); }
+    umspModus = false;
+  }
+  zug = null;
+}
+window.addEventListener('pointerup', zugEnde);
+window.addEventListener('pointercancel', zugEnde);
+
+// ---------- Hauskarte (B4.2) ----------
+var blattHaus = -1;
+function blattAuf(i) { if (!L.sichtbar(z, i)) return; blattHaus = i; $('blatt').classList.add('offen'); blattFuellen(); Ton.kauf(); }
+function blattZu() { $('blatt').classList.remove('offen'); blattHaus = -1; }
+$('bZu').addEventListener('click', blattZu);
+function kaufAnzahl(art) { var Lv = z.haeuser[blattHaus].L; return art === 'x1' ? 1 : art === 'x10' ? 10 : art === 'max' ? Math.max(1, L.maxAnzahl(z, blattHaus)) : L.bisMeilenstein(Lv); }
+function kaufen(art) {
+  var i = blattHaus; if (i < 0) return;
+  var Lv = z.haeuser[i].L, k = kaufAnzahl(art);
+  if (L.stufenKaufen(z, i, k)) {
+    var m = mitte(karte.haus[i][0], karte.haus[i][1]);
+    if (L.meilensteinZahl(Lv + k) > L.meilensteinZahl(Lv)) { Ton.glocken(); ruckeln('erfolg'); funkenRegen(m.x, m.y - S * 0.3, 50, '#fff0b0', 1.4); toast(T('meilenstein')); }
+    else { Ton.kauf(); ruckeln('leicht'); funkenRegen(m.x, m.y - S * 0.3, 10, '#ffd27a', 0.6); }
+    blattFuellen(); sichern();
+  } else { Ton.fehler(); }
+}
+['x1', 'x10', 'ms', 'max'].forEach(function (a) { $(a === 'ms' ? 'kms' : 'k' + a).addEventListener('click', function () { Ton.start(); kaufen(a); }); });
+function blattFuellen() {
+  var i = blattHaus; if (i < 0) return;
+  var Lv = z.haeuser[i].L, n = L.netz(z), w = n.hausW[i];
+  $('bName').textContent = T('haus.' + i);
+  $('bStufe').textContent = Lv ? T('karte.stufe', { n: Lv }) : T('karte.dunkel');
+  $('bErtrag').textContent = T('karte.ertrag', { n: zahl(L.hausErtrag(z, i)) });
+  $('bEta').textContent = w != null ? T('karte.wirkung', { p: Math.round(L.wirkungsgradZ(z, w) * 100) }) : '–';
+  var ms = L.naechsterMeilenstein(Lv), vorher = 0;
+  L.MEILENSTEINE.forEach(function (m) { if (m <= Lv) vorher = m; });
+  $('bMsFuell').style.width = (ms ? Math.round((Lv - vorher) / (ms - vorher) * 100) : 100) + '%';
+  $('bMsText').textContent = ms ? T('karte.meilenstein', { n: ms }) : T('karte.meilensteinAlle');
+  $('bKnoepfe').style.display = Lv ? 'flex' : 'none';
+  if (Lv) {
+    $('kmax').style.display = L.hat(z, 150) ? '' : 'none';
+    [['x1', 'kx1p', 'kx1'], ['x10', 'kx10p', 'kx10'], ['ms', 'kmsp', 'kms'], ['max', 'kmaxp', 'kmax']].forEach(function (a) {
+      var p = L.kaufPreis(i, Lv, kaufAnzahl(a[0])); $(a[1]).textContent = zahl(p) + ' ' + T('einheit'); $(a[2]).disabled = z.funken < p;
+    });
+    $('kmsT').textContent = T('knopf.ms', { n: ms || Lv + 10 });
+  }
+  $('bInfo').textContent = w != null ? T('karte.weg', { w: w }) : (Lv ? T('karte.getrennt') : T('karte.anschluss', { n: zahl(L.anschlussPreis(i)) }));
+  var g = $('bBild').getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 72, 72);
+  hausZeichnen(g, i, 36, 36, 56, w != null ? 'an' : 'dunkel', Lv, performance.now() / 1000);
+}
+
+// ---------- Reiter, Tafeln, Einstellungen (B4) ----------
+function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+var reiterJetzt = 'dorf', loeschStufe = 0;
+document.querySelectorAll('#reiter button').forEach(function (b) { b.addEventListener('click', function () { Ton.start(); Ton.kauf(); reiterWahl(b.dataset.r); }); });
+function reiterWahl(r) {
+  reiterJetzt = r; blattZu();
+  var knopfR = { tages: 'karte', erfolge: 'mehr', laden: 'mehr' }[r] || r;
+  document.querySelectorAll('#reiter button').forEach(function (b) { b.classList.toggle('aktiv', b.dataset.r === knopfR); });
+  var tf = $('tafel'); tf.innerHTML = '';
+  if (r === 'dorf') { tf.classList.remove('offen'); return; }
+  tf.classList.add('offen');
+  if (r === 'stern') {
+    tf.appendChild(el('h2', '', T('stern.titel')));
+    tf.appendChild(el('p', 'leise', T('stern.text', { s: z.splitter, p: Math.round(z.splitter * 5) })));
+    var c = el('canvas'); c.width = 680; c.height = 360; c.style.width = '100%'; tf.appendChild(c);
+    var g = c.getContext('2d'), K = [10, 30, 60, 100, 150, 210, 280, 360, 450, 550, 660];
+    var P = [[60, 300], [140, 250], [210, 290], [280, 210], [360, 240], [420, 160], [500, 190], [560, 110], [620, 150], [600, 50], [470, 60]];
+    g.strokeStyle = 'rgba(255,210,122,.3)'; g.lineWidth = 2; g.beginPath(); P.forEach(function (p, j) { if (j) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); }); g.stroke();
+    P.forEach(function (p, j) { var frei = z.splitter >= K[j]; g.fillStyle = frei ? '#ffe39c' : '#3a3a66'; g.shadowColor = '#ffc861'; g.shadowBlur = frei ? 18 : 0; g.beginPath(); g.arc(p[0], p[1], frei ? 11 : 7, 0, 6.3); g.fill(); });
+    g.shadowBlur = 0;
+    tf.appendChild(el('p', 'leise', T('stern.hinweis')));
+    K.forEach(function (k) { var e = el('div', 'eintrag' + (z.splitter >= k ? ' frei' : '')); e.appendChild(el('span', 'punkt', '★')); e.appendChild(el('span', '', T('stern.k' + k))); e.appendChild(el('span', 'rechts', T('stern.ab', { n: k }))); tf.appendChild(e); });
+  } else if (r === 'karte') {
+    tf.appendChild(el('h2', '', T('lk.titel')));
+    if (z.vollendet.indexOf(z.dorf) >= 0 && z.dorf < L.freiBis(z)) {
+      var bwd = el('button', 'knopf gold', T('voll.weiter')); bwd.id = 'kWeiterDorf'; bwd.style.width = '100%'; bwd.style.margin = '6px 0 10px';
+      bwd.addEventListener('click', function () { Ton.start(); naechstesDorf(); }); tf.appendChild(bwd);
+    }
+    var trFrei = L.raetselFrei(z), heute = L.tagNummer(new Date());
+    var te = el('button', 'eintrag' + (trFrei ? ' frei' : '')); te.style.width = '100%';
+    te.appendChild(el('span', 'punkt', '◆')); te.appendChild(el('span', '', T('tr.eintrag')));
+    te.appendChild(el('span', 'rechts', !trFrei ? T('tr.eintragZu') : z.tage[heute] ? T('tr.eintragOk') : T('tr.eintragOffen')));
+    te.addEventListener('click', function () { Ton.kauf(); tr = null; reiterWahl('tages'); }); tf.appendChild(te);
+    for (var d = 1; d <= 12; d++) {
+      var fertig = z.vollendet.indexOf(d) >= 0, frei = d <= L.freiBis(z);
+      var e = el('div', 'eintrag' + (fertig || d === z.dorf ? ' frei' : '') + (d === z.dorf ? ' jetzt' : ''));
+      e.appendChild(el('span', 'punkt', String(d))); e.appendChild(el('span', '', T('dorf.' + d)));
+      e.appendChild(el('span', 'rechts', fertig ? '★★★'.slice(0, (z.sterne || {})[d] || 1) + ' ' + T('lk.hell') : d === z.dorf ? T('lk.jetzt') : frei ? T('lk.frei') : T('lk.voll')));
+      tf.appendChild(e);
+    }
+  } else if (r === 'tages') {
+    trZeigen(tf);
+  } else if (r === 'erfolge') {
+    tf.appendChild(el('h2', '', T('erf.titel'))); tf.appendChild(el('p', 'leise', T('erf.text')));
+    L.ERFOLGE.forEach(function (id) {
+      var ok = !!z.erfolge[id], e = el('div', 'eintrag' + (ok ? ' frei' : '')), tx = el('span');
+      e.appendChild(el('span', 'punkt', ok ? '✓' : '·'));
+      tx.appendChild(el('b', '', T('erf.' + id))); tx.appendChild(el('br')); tx.appendChild(el('small', 'leise', T('erf.' + id + '.t'))); e.appendChild(tx);
+      e.appendChild(el('span', 'rechts', T(ok ? 'erf.erreicht' : 'erf.offen'))); tf.appendChild(e);
+    });
+  } else if (r === 'laden') {
+    tf.appendChild(el('h2', '', T('laden.titel')));
+    tf.appendChild(el('p', '', T('laden.text')));
+    if (!APP_KAUF) tf.appendChild(el('p', 'leise', T('laden.nurApp')));
+    else if (!ladenStand.antwort) tf.appendChild(el('p', 'leise', T('laden.laedt')));
+    ['voll'].concat(KOSMETIK).forEach(function (was) {
+      var hat = was === 'voll' ? !!z.vollversion : kosmetikGekauft(was), e = el('div', 'eintrag' + (hat ? ' frei' : '')), tx = el('span');
+      e.appendChild(el('span', 'punkt', hat ? '✓' : was === 'voll' ? '★' : '◆'));
+      tx.appendChild(el('b', '', T('laden.' + was))); tx.appendChild(el('br')); tx.appendChild(el('small', 'leise', T('laden.' + was + '.t'))); e.appendChild(tx);
+      e.appendChild(el('span', 'rechts', hat ? T('laden.gekauft') : '')); tf.appendChild(e);
+      if (hat && was !== 'voll') {
+        var an = z.einstellungen['k_' + was] !== false, b = el('button', 'eintrag schalter'), s = el('span', '', T(an ? 'an' : 'aus'));
+        b.appendChild(el('span', '', T('laden.zeigen'))); b.appendChild(s); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', String(an)); b.dataset.kosmetik = was;
+        b.addEventListener('click', function () { z.einstellungen['k_' + was] = !an; Ton.start(); Ton.kauf(); sichern(); reiterWahl('laden'); });
+        tf.appendChild(b);
+      } else if (!hat) {
+        var preis = ladenStand.preise[was], kb = el('button', 'knopf' + (was === 'voll' ? ' gold' : ''), preis ? T('laden.kaufen', { p: preis }) : T('laden.keinPreis'));
+        kb.style.width = '100%'; kb.style.margin = '4px 0 12px'; kb.dataset.kauf = was; kb.disabled = !APP_KAUF || !preis || ladenStand.wartet;
+        kb.addEventListener('click', function () { Ton.start(); Ton.kauf(); ladenFragen('kaufen', was); reiterWahl('laden'); });
+        tf.appendChild(kb);
+      }
+    });
+    var bwh = el('button', 'knopf', T('laden.wiederherstellen')); bwh.id = 'kWieder'; bwh.style.width = '100%'; bwh.style.margin = '8px 0';
+    bwh.disabled = !APP_KAUF || ladenStand.wartet;
+    bwh.addEventListener('click', function () { Ton.start(); Ton.kauf(); ladenFragen('wiederherstellen'); toast(T('laden.frage')); reiterWahl('laden'); });
+    tf.appendChild(bwh);
+    tf.appendChild(el('p', 'leise', T('laden.netz')));
+    tf.appendChild(el('p', 'leise', T('laden.ehrlich')));
+  } else if (r === 'mehr') {
+    tf.appendChild(el('h2', '', T('mehr.titel')));
+    ['ton', 'musik', 'haptik', 'farbenblind', 'gross'].forEach(function (k) {
+      var b = el('button', 'eintrag schalter'); var a = el('span', '', T('mehr.' + k)), s = el('span', '', T(z.einstellungen[k] ? 'an' : 'aus'));
+      b.appendChild(a); b.appendChild(s); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', String(!!z.einstellungen[k]));
+      b.addEventListener('click', function () {
+        z.einstellungen[k] = !z.einstellungen[k]; s.textContent = T(z.einstellungen[k] ? 'an' : 'aus'); b.setAttribute('aria-checked', String(!!z.einstellungen[k]));
+        einstellungenAnwenden(); Ton.start(); Ton.kauf(); sichern();
+      });
+      tf.appendChild(b);
+    });
+    var spr = el('div', 'eintrag schalter'); spr.appendChild(el('span', '', T('mehr.sprache'))); spr.appendChild(el('span', '', T('sprache.' + (z.einstellungen.sprache || 'de')))); tf.appendChild(spr);
+    [['mehr.laden', function () { ladenFragen('stand'); reiterWahl('laden'); }], ['mehr.anleitung', function () { anleitung(0); }], ['mehr.raetsel', function () { tr = null; reiterWahl('tages'); }], ['mehr.erfolge', function () { reiterWahl('erfolge'); }]].forEach(function (a) {
+      var b = el('button', 'knopf', T(a[0], { n: Object.keys(z.erfolge).length, m: L.ERFOLGE.length })); b.style.width = '100%'; b.style.margin = '8px 0';
+      b.addEventListener('click', function () { Ton.start(); Ton.kauf(); a[1](); }); tf.appendChild(b);
+    });
+    tf.appendChild(el('p', 'leise', T('mehr.export')));
+    var ta = el('textarea'); ta.readOnly = true; tf.appendChild(ta);
+    var bx = el('button', 'knopf', T('mehr.exportKnopf')); bx.style.width = '100%'; bx.style.margin = '8px 0';
+    bx.addEventListener('click', function () { ta.value = L.textExport(z); ta.select(); try { navigator.clipboard && navigator.clipboard.writeText(ta.value); } catch (er) { } });
+    tf.appendChild(bx);
+    tf.appendChild(el('p', 'leise', T('mehr.import')));
+    var ti = el('textarea'); tf.appendChild(ti);
+    var bi = el('button', 'knopf', T('mehr.importKnopf')); bi.style.width = '100%'; bi.style.margin = '8px 0';
+    bi.addEventListener('click', function () { var nz = L.textImport(ti.value); if (nz) { nz.kaeufe = z.kaeufe; z = nz; kaeufeAnwenden(); tr = null; neuesDorfBild(); sichern(); toast(T('mehr.importOk')); reiterWahl('dorf'); } else { Ton.fehler(); toast(T('mehr.importFehler')); } });
+    tf.appendChild(bi);
+    var bl = el('button', 'knopf', T('mehr.loeschen')); bl.style.width = '100%'; bl.style.margin = '14px 0'; bl.style.background = '#5a2a3a';
+    bl.addEventListener('click', function () {
+      if (loeschStufe === 0) { loeschStufe = 1; bl.textContent = T('mehr.loeschenFrage'); setTimeout(function () { loeschStufe = 0; bl.textContent = T('mehr.loeschen'); }, 4000); return; }
+      L.loeschen(speicher); var kf = z.kaeufe; z = L.neuerZustand(Date.now()); z.kaeufe = kf; kaeufeAnwenden(); neuesDorfBild(); sichern(); toast(T('mehr.geloescht')); loeschStufe = 0; reiterWahl('dorf');
+    });
+    tf.appendChild(bl);
+    tf.appendChild(el('p', 'leise', T('mehr.datenschutz')));
+    tf.appendChild(el('p', 'leise', T('mehr.mitwirkende')));
+  }
+}
+function neuesDorfBild() { karte = L.karte(z.dorf); bg = null; handCache.k = ''; vorleseKey = ''; blattZu(); einstellungenAnwenden(); }
+
+// ---------- Laden (B9, P4): bezahlt wird nur über Apple in der App; das Spiel zeigt an und fragt nach ----------
+function kosmetikGekauft(k) { return APP_KAUF ? !!z.kaeufe[k] : TESTKOSMETIK; }
+function naechstesDorf() { if (z.vollendet.indexOf(z.dorf) < 0 || z.dorf >= L.freiBis(z)) return; L.dorfWechseln(z); neuesDorfBild(); sichern(); reiterWahl('dorf'); }
+var ladenUhr = null;
+function ladenFragen(art, was) {
+  if (!APP_KAUF || (ladenStand.wartet && art !== 'stand')) return;
+  if (art !== 'stand') { ladenStand.wartet = true; clearTimeout(ladenUhr); ladenUhr = setTimeout(function () { ladenStand.wartet = false; if (reiterJetzt === 'laden') reiterWahl('laden'); }, 120000); }
+  appSenden('laden', was ? { art: art, was: was } : { art: art });
+}
+var MELDUNGEN = ['gekauft', 'abgebrochen', 'ausstehend', 'fehler', 'wiederhergestellt', 'nichtsGefunden', 'nichtErreichbar'];
+// Antwort der App: { gekauft: ['voll', …] (nur verifizierte, nicht widerrufene Käufe), preise: { voll: '4,99 €', … }, meldung }
+window.ladenAntwort = function (d) {
+  if (!d || typeof d !== 'object') return;
+  var vorher = !!z.vollversion;
+  if (Array.isArray(d.gekauft)) { var k = {}; d.gekauft.forEach(function (x) { if (x === 'voll' || KOSMETIK.indexOf(x) >= 0) k[x] = true; }); z.kaeufe = k; }
+  if (d.preise && typeof d.preise === 'object') ladenStand.preise = d.preise;
+  ladenStand.antwort = true; ladenStand.wartet = false; clearTimeout(ladenUhr);
+  kaeufeAnwenden(); sichern();
+  if (MELDUNGEN.indexOf(d.meldung) >= 0) toast(T('laden.m.' + d.meldung));
+  if (reiterJetzt === 'laden' || reiterJetzt === 'karte') reiterWahl(reiterJetzt);
+  if (!vorher && z.vollversion && z.vollendet.indexOf(z.dorf) >= 0 && z.dorf < L.freiBis(z) && !vollOffen)
+    schicht(T('laden.dankeTitel'), '', T('laden.dankeText'), [{ t: T('voll.weiter'), gold: true, f: naechstesDorf }, { t: T('laden.spaeter'), f: null }]);
+};
+
+// ---------- Anleitung zum Nachlesen (Mehr → Anleitung ansehen) ----------
+function anleitung(i) {
+  var n = 5, letzte = i >= n - 1, kn = [{ t: T(letzte ? 'anl.fertig' : 'anl.weiter'), gold: true, f: letzte ? null : function () { anleitung(i + 1); } }];
+  if (!letzte) kn.push({ t: T('anl.zu'), f: null });
+  schicht(T('anl.titel', { i: i + 1, n: n }), '', T('anl.' + (i + 1)), kn);
+}
+
+// ---------- Tagesrätsel (B3.9) ----------
+var tr = null;
+function trZeigen(tf) {
+  var heute = L.tagNummer(new Date());
+  tf.appendChild(el('h2', '', T('tr.titel')));
+  if (!L.raetselFrei(z)) { tf.appendChild(el('p', '', T('tr.gesperrt'))); return; }
+  if (!tr) tr = { tag: heute, r: L.tagesRaetsel(heute), zellen: [], fertig: false };
+  var r = tr.r, GR = 56, datum = new Date(2026, 0, 1 + tr.tag);
+  tf.appendChild(el('p', 'leise', T('tr.nr', { n: r.nr + 1, d: datum.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) })));
+  tf.appendChild(el('p', '', T('tr.aufgabe', { n: r.N })));
+  var c = el('canvas', 'trFeld'); c.width = r.b * GR * 2; c.height = r.h * GR * 2; c.style.width = r.b * GR + 'px'; c.style.height = r.h * GR + 'px'; c.setAttribute('role', 'img');
+  var zaehler = el('p', 'trZaehler', ''); zaehler.setAttribute('aria-live', 'polite');
+  tf.appendChild(c); tf.appendChild(zaehler);
+  var mitteT = function (v) { return [(v % r.b + 0.5) * GR, (Math.floor(v / r.b) + 0.5) * GR]; };
+  var zeichneTr = function () {
+    var g = c.getContext('2d'), pr = L.raetselPruefen(r, tr.zellen), set = {}, v, m;
+    tr.zellen.forEach(function (q) { set[q] = 1; });
+    g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, r.b * GR, r.h * GR);
+    for (v = 0; v < r.b * r.h; v++) {
+      var x = (v % r.b) * GR, y = Math.floor(v / r.b) * GR, f = r.feld[v]; m = mitteT(v);
+      g.fillStyle = (v % r.b + Math.floor(v / r.b)) % 2 ? '#15283b' : '#1a3045'; g.fillRect(x, y, GR, GR);
+      if (f === 'T') { g.fillStyle = '#1f5a3e'; g.beginPath(); g.arc(m[0], m[1] - 4, GR * 0.3, 0, 6.3); g.fill(); g.fillStyle = '#2f7a55'; g.beginPath(); g.arc(m[0] - 5, m[1] - 9, GR * 0.15, 0, 6.3); g.fill(); g.fillStyle = '#5a3a22'; g.fillRect(m[0] - 3, m[1] + 8, 6, 10); }
+      else if (f === 'S') { g.fillStyle = '#6d7488'; g.beginPath(); g.ellipse(m[0], m[1] + 4, GR * 0.3, GR * 0.2, 0, 0, 6.3); g.fill(); g.fillStyle = '#8b93a8'; g.beginPath(); g.ellipse(m[0] - 4, m[1], GR * 0.14, GR * 0.08, 0, 0, 6.3); g.fill(); }
+    }
+    g.lineCap = 'round';
+    tr.zellen.forEach(function (q) {
+      var a = mitteT(q), farbe = pr.erreicht[q] ? '#ffd27a' : '#7f8db8';
+      [q + 1, q + r.b, q - 1, q - r.b].forEach(function (u) {
+        if (u < 0 || u >= r.b * r.h || (Math.abs(u - q) === 1 && Math.floor(u / r.b) !== Math.floor(q / r.b))) return;
+        if (set[u] || u === r.kw || r.feld[u] === 'H') { var b2 = mitteT(u); g.strokeStyle = farbe; g.lineWidth = 7; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo((a[0] + b2[0]) / 2, (a[1] + b2[1]) / 2); g.stroke(); }
+      });
+      g.fillStyle = farbe; g.beginPath(); g.arc(a[0], a[1], 7, 0, 6.3); g.fill();
+    });
+    m = mitteT(r.kw); var kg = g.createRadialGradient(m[0], m[1], 2, m[0], m[1], GR * 0.45); kg.addColorStop(0, '#fff3c9'); kg.addColorStop(0.5, '#ffc861'); kg.addColorStop(1, 'rgba(255,200,97,0)');
+    g.fillStyle = kg; g.beginPath(); g.arc(m[0], m[1], GR * 0.45, 0, 6.3); g.fill();
+    g.fillStyle = '#2b1906'; g.beginPath(); g.moveTo(m[0] + 3, m[1] - 13); g.lineTo(m[0] - 7, m[1] + 2); g.lineTo(m[0], m[1] + 2); g.lineTo(m[0] - 3, m[1] + 13); g.lineTo(m[0] + 7, m[1] - 2); g.lineTo(m[0], m[1] - 2); g.closePath(); g.fill();
+    r.haeuser.forEach(function (hv, j) {
+      var a = mitteT(hv), an = pr.an[j];
+      if (an) { var hg = g.createRadialGradient(a[0], a[1], 2, a[0], a[1], GR * 0.6); hg.addColorStop(0, 'rgba(255,200,100,.55)'); hg.addColorStop(1, 'rgba(255,200,100,0)'); g.fillStyle = hg; g.fillRect(a[0] - GR / 2, a[1] - GR / 2, GR, GR); }
+      g.fillStyle = an ? '#ffd27a' : '#55607f'; g.beginPath(); g.moveTo(a[0] - 15, a[1] - 2); g.lineTo(a[0], a[1] - 17); g.lineTo(a[0] + 15, a[1] - 2); g.closePath(); g.fill();
+      g.fillRect(a[0] - 11, a[1] - 3, 22, 18); g.fillStyle = an ? '#fff6d0' : '#2b3350'; g.fillRect(a[0] - 4, a[1] + 2, 8, 8);
+    });
+    zaehler.textContent = T('tr.zaehler', { f: pr.felder, n: r.N, h: pr.an.filter(Boolean).length, a: r.haeuser.length }) + (pr.alle && !pr.geloest ? ' · ' + T('tr.zuViele') : '');
+    c.setAttribute('aria-label', T('a11y.raetsel', { t: zaehler.textContent }));
+    if (pr.geloest && !tr.fertig) {
+      tr.fertig = true;
+      if (L.raetselBelohnen(z, tr.tag)) { Ton.melodie(); ruckeln('erfolg'); toast(T('tr.geloest')); sichern(); } else { Ton.glocken(); toast(T('tr.schonGeloest')); }
+      kalender();
+    }
+  };
+  var malModus = null;
+  var zelleAus = function (e) { var b = c.getBoundingClientRect(), x = Math.floor((e.clientX - b.left) / (b.width / r.b)), y = Math.floor((e.clientY - b.top) / (b.height / r.h)); return x >= 0 && y >= 0 && x < r.b && y < r.h ? y * r.b + x : -1; };
+  var setze = function (v) {
+    if (v < 0 || r.feld[v] !== '.') return;
+    var i = tr.zellen.indexOf(v);
+    if (malModus === 'an' && i < 0) { tr.zellen.push(v); Ton.tick(tr.zellen.length); ruckeln('leicht'); }
+    else if (malModus === 'aus' && i >= 0) { tr.zellen.splice(i, 1); Ton.abriss(); }
+    zeichneTr();
+  };
+  c.addEventListener('pointerdown', function (e) {
+    e.preventDefault(); e.stopPropagation(); Ton.start();
+    var v = zelleAus(e); if (v < 0) return;
+    if (r.feld[v] === 'T' || r.feld[v] === 'S') { Ton.fehler(); toast(T('tr.besetzt')); return; }
+    if (r.feld[v] !== '.') return;
+    malModus = tr.zellen.indexOf(v) < 0 ? 'an' : 'aus'; try { c.setPointerCapture(e.pointerId); } catch (er) { }
+    setze(v);
+  });
+  c.addEventListener('pointermove', function (e) { if (malModus) setze(zelleAus(e)); });
+  c.addEventListener('pointerup', function () { malModus = null; });
+  c.addEventListener('pointercancel', function () { malModus = null; });
+  var reihe = el('div', 'reihe'), bNeu = el('button', 'knopf', T('tr.neu')), bTipp = el('button', 'knopf gold', T('tr.tipp'));
+  bNeu.addEventListener('click', function () { tr.zellen = []; tr.fertig = false; zeichneTr(); });
+  bTipp.addEventListener('click', function () {
+    var falsch = tr.zellen.filter(function (q) { return r.loesung.indexOf(q) < 0; });
+    if (falsch.length) tr.zellen.splice(tr.zellen.indexOf(falsch[0]), 1);
+    else { var fehlt = r.loesung.filter(function (q) { return tr.zellen.indexOf(q) < 0; }); if (fehlt.length) tr.zellen.push(fehlt[0]); }
+    Ton.kauf(); zeichneTr();
+  });
+  reihe.appendChild(bNeu); reihe.appendChild(bTipp); tf.appendChild(reihe);
+  tf.appendChild(el('h3', '', T('tr.kalender')));
+  var kal = el('div', 'kalender'); tf.appendChild(kal);
+  var archiv = el('p', 'leise', T('tr.archiv')); tf.appendChild(archiv);
+  function kalender() {
+    kal.innerHTML = '';
+    var jetzt = new Date(), y = jetzt.getFullYear(), mo = jetzt.getMonth(), tage = new Date(y, mo + 1, 0).getDate(), erster = (new Date(y, mo, 1).getDay() + 6) % 7, i;
+    T('tr.wochentage').split(',').forEach(function (w) { kal.appendChild(el('span', '', w)); });
+    for (i = 0; i < erster; i++) kal.appendChild(el('span', '', ''));
+    for (var d = 1; d <= tage; d++) (function (d) {
+      var tn = L.tagNummer(new Date(y, mo, d)), b = el('button', 'tag' + (z.tage[tn] ? ' stempel' : '') + (tn === heute ? ' heute' : '') + (tn === tr.tag ? ' gewaehlt' : ''), String(d));
+      b.disabled = tn > heute || (tn !== heute && !z.vollversion);
+      b.setAttribute('aria-label', T(z.tage[tn] ? 'tr.tagGeloest' : 'tr.tag', { d: d }));
+      b.addEventListener('click', function () { tr = { tag: tn, r: L.tagesRaetsel(tn), zellen: [], fertig: false }; reiterWahl('tages'); });
+      kal.appendChild(b);
+    })(d);
+  }
+  zeichneTr(); kalender();
+}
+
+// ---------- Overlays ----------
+function schicht(titel, gross, text, knoepfe) {
+  var s = $('schicht'); s.innerHTML = ''; var k = el('div', 'karte');
+  k.appendChild(el('h2', '', titel)); if (gross) k.appendChild(el('div', 'gross', gross)); if (text) k.appendChild(el('p', '', text));
+  knoepfe.forEach(function (kb) { var b = el('button', 'knopf ' + (kb.gold ? 'gold' : ''), kb.t); b.style.width = '100%'; b.style.marginTop = '8px'; b.addEventListener('click', function () { Ton.start(); s.classList.remove('offen'); kb.f && kb.f(); }); k.appendChild(b); });
+  s.appendChild(k); s.classList.add('offen');
+}
+function zeigeOffline(o) {
+  if (!o || !(o.betrag > 0) || o.abwesend < 60) return;
+  schicht(T('zurueck.titel'), '+' + zahl(o.betrag) + ' ' + T('einheit'), T('zurueck.text', { z: dauer(o.abwesend) }), [{ t: T('zurueck.knopf'), gold: true, f: function () { Ton.akkord(); ruckeln('mittel'); } }]);
+}
+var vollOffen = false;
+function dorfPruefen() {
+  if (vollOffen || !L.dorfFertig(z)) return;
+  vollOffen = true; Ton.melodie(); ruckeln('erfolg'); blattZu();
+  for (var i = 0; i < 10; i++) (function (i) { setTimeout(function () { var m = mitte(karte.haus[i][0], karte.haus[i][1]); funkenRegen(m.x, m.y, 30, '#fff0b0', 1.3); Ton.tick(i); }, i * 140); })(i);
+  var d = z.dorf, weiter = d < L.freiBis(z), bel = L.belohnung(z), s = bel.s;
+  var sterneText = T('voll.sterne', { s: '★★★'.slice(0, bel.sterne) + '☆☆☆'.slice(bel.sterne), e: Math.round(bel.st.eta * 100), f: bel.st.felder, n: bel.st.N });
+  setTimeout(function () {
+    schicht(T('voll.titel', { name: T('dorf.' + d) }), '+' + s + ' ★', T('voll.text', { n: s, p: Math.round((z.splitter + s) * 5) }) + ' ' + sterneText + (weiter ? '' : ' ' + T(d >= L.DOERFER ? 'voll.abspann' : 'voll.ende')),
+      [{ t: weiter ? T('voll.weiter') : T('voll.bleiben'), gold: true, f: function () { L.dorfVollenden(z, weiter); vollOffen = false; if (weiter) neuesDorfBild(); sichern(); } }]
+        .concat(weiter || d >= L.DOERFER ? [] : [{ t: T('laden.ansehen'), f: function () { L.dorfVollenden(z, false); vollOffen = false; sichern(); ladenFragen('stand'); reiterWahl('laden'); } }]));
+  }, 1500);
+}
+
+// ---------- Tutorial (B7) und Hinweise ----------
+$('tutWeg').addEventListener('click', function () { z.tutorial = 5; sichern(); });
+function tutorialPruefen() {
+  var s = z.tutorial; if (s >= 5) return;
+  if (s === 0 && L.leuchtet(z, 0)) z.tutorial = 1;
+  else if (s === 1 && z.haeuser[0].L >= 4) z.tutorial = 2;
+  else if (s === 2 && L.leuchtet(z, 1)) { z.tutorial = 3; z.blasen[0].n = Math.max(1, z.blasen[0].n); }
+  else if (s === 3 && z.statistik.blasen > 0) { z.tutorial = 4; tutEnde = performance.now() + 7000; }
+  else if (s === 4 && (tutEnde === 0 || performance.now() > tutEnde)) z.tutorial = 5;
+}
+function tutText() {
+  var s = z.tutorial;
+  if (s === 1 && blattHaus === 0) return 'tut.1b';
+  if (s === 2 && !L.leuchtet(z, 1) && z.funken < L.anschlussPreis(1) + 8) return 'tut.2warten';
+  return 'tut.' + s;
+}
+var letzterHinweis = '', bTutPlatz = false;
+function hinweisSetzen() {
+  var text = '', weg = false;
+  if (z.tutorial < 5) { text = T(tutText()); weg = true; }
+  else if (umspModus) text = T('umspanner.modus');
+  else if (karte.regel === 'fluss' && !z.hinweise.fluss) { text = T('hint.fluss'); if (L.leuchtend(z) >= 5) z.hinweise.fluss = 1; }
+  else if (karte.regel === 'wind' && !z.hinweise.wind) { text = T('hint.wind') + ' ' + T('wind', { p: Math.round(L.windFaktor(z, z.spielzeit) * 100) }); if (L.leuchtend(z) >= 4) z.hinweise.wind = 1; }
+  else if (TEXTE['hint.' + karte.regel] && karte.regel !== 'lernen' && !z.hinweise[karte.regel]) { text = T('hint.' + karte.regel); if (L.leuchtend(z) >= 4) z.hinweise[karte.regel] = 1; }
+  else if (L.leuchtend(z) >= 4 && !z.hinweise.umsp && z.dorf === 1) { text = T('hint.umspanner'); if (z.umspanner.length) z.hinweise.umsp = 1; }
+  var k = text + weg;
+  if (k !== letzterHinweis) { letzterHinweis = k; $('hinweisText').textContent = text; $('tutWeg').style.display = weg ? '' : 'none'; $('hinweis').classList.toggle('zeigen', !!text); }
+  var imBlatt = z.tutorial === 1 && blattHaus === 0;
+  $('kx1').classList.toggle('puls', imBlatt);
+  // Layout stabil halten: Verschwindet der Blatt-Hinweis (nach der 4. Stufe), bleibt sein Platz leer, solange das Blatt offen ist.
+  // Sonst springt das Blatt um ~46 px nach unten, mitten im Druck auf „×“ oder einen Kaufknopf (Tippen ginge ins Leere).
+  if (imBlatt) bTutPlatz = true; else if (blattHaus < 0) bTutPlatz = false;
+  var bt = $('bTut');
+  if (bt.classList.contains('zeigen') !== imBlatt) { bt.classList.toggle('zeigen', imBlatt); if (imBlatt) bt.textContent = T('tut.1b'); }
+  if (bt.classList.contains('platz') !== (!imBlatt && bTutPlatz)) { bt.classList.toggle('platz', !imBlatt && bTutPlatz); if (!imBlatt && !bTutPlatz) bt.textContent = ''; }
+}
+$('umsp').addEventListener('click', function () { Ton.start(); umspModus = !umspModus; Ton.kauf(); });
+
+// ---------- Anzeige ----------
+var anzeigeZeit = 0, sekZeit = 0;
+function anzeige(jetzt) {
+  if (jetzt - anzeigeZeit < 100) return; anzeigeZeit = jetzt;
+  var r = L.ertragProSek(z), p = L.glanz(z);
+  $('funken').innerHTML = ''; $('funken').appendChild(document.createTextNode(zahl(z.funken))); $('funken').appendChild(el('small', '', T('einheit')));
+  $('rate').textContent = T('rate', { n: zahl(r * L.windFaktor(z, z.spielzeit) / (karte.regel === 'wind' ? 1.1 : 1)) }) + (karte.regel === 'wind' ? ' · ' + T('wind', { p: Math.round(L.windFaktor(z, z.spielzeit) * 100) }) : '');
+  $('dorfname').innerHTML = ''; $('dorfname').appendChild(el('b', '', T('dorf.' + z.dorf))); $('dorfname').appendChild(document.createTextNode(T('dorf.name', { n: z.dorf })));
+  $('glanzFuell').style.width = (p * 100).toFixed(1) + '%';
+  $('glanzP').textContent = T('glanz', { p: Math.floor(p * 100) });
+  var st = L.sterne(z);
+  $('glanzZiel').textContent = T('ziel', { n: zahl(L.ziel(z.dorf)) }) + (z.tutorial >= 5 && (L.leuchtend(z) >= 5 || z.dorf > 1) ? ' · ' + T('raetsel', { s: '★' + (st.s2 ? '★' : '☆') + (st.s3 ? '★' : '☆'), e: Math.round(st.eta * 100), f: st.felder, n: st.N }) : '');
+  var hs = L.himmelStufe(z);
+  if (hs > (z.himmel || 0)) {
+    if (hs >= L.HIMMEL_AB) { Ton.glocken(); ruckeln('leicht'); toast(T('himmel', { p: hs * L.HIMMEL_SCHRITT })); funkenRegen(W * (0.2 + 0.6 * zufall(hs, z.dorf, 1)), OY * 0.6, 26, '#fff6d0', 0.9); }
+    z.himmel = hs;
+  }
+  var zeig = L.leuchtend(z) >= 4 || z.umspanner.length > 0;
+  $('umsp').classList.toggle('zeigen', zeig && reiterJetzt === 'dorf');
+  $('umsp').classList.toggle('aktiv', umspModus);
+  if (zeig) $('umsp').textContent = z.umspanner.length >= L.umspannerMax(z) ? T('fehler.umspannerMax', { n: L.umspannerMax(z) }) : T('umspanner.knopf', { n: zahl(L.umspannerPreis(z)) });
+  if (blattHaus >= 0) blattFuellen();
+  hinweisSetzen();
+  if (jetzt - sekZeit >= 1000) { sekZeit = jetzt; sekundlich(); }
+}
+// Einmal je Sekunde: Erfolge prüfen, Beschreibung für VoiceOver auffrischen
+function sekundlich() {
+  var neu = L.erfolgeNeu(z);
+  if (neu.length) { Ton.glocken(); ruckeln('erfolg'); toast(T('erf.neu', { name: T('erf.' + neu[0]) })); sichern(); }
+  vorlesen();
+}
+var vorleseKey = '';
+function vorlesen() {
+  var n = L.netz(z);
+  cv.setAttribute('aria-label', T('a11y.bild', { dorf: T('dorf.' + z.dorf), n: L.leuchtend(z), g: Math.floor(L.glanz(z) * 100) }));
+  var key = z.rev + ':' + z.dorf + ':' + z.kabel.length + ':' + z.haeuser.map(function (h) { return h.L; }).join(',');
+  if (key === vorleseKey) return; vorleseKey = key;
+  var nav = $('vorlese'); nav.innerHTML = '';
+  for (var i = 0; i < 10; i++) if (L.sichtbar(z, i)) (function (i) {
+    var an = n.hausW[i] != null, b;
+    if (an || z.haeuser[i].L > 0) {
+      b = el('button', '', T('a11y.haus', { name: T('haus.' + i), s: z.haeuser[i].L, z: T(an ? 'a11y.an' : 'a11y.aus') }));
+      b.addEventListener('click', function () { blattAuf(i); });
+    } else {
+      b = el('button', '', T('a11y.anschliessen', { name: T('haus.' + i) }));
+      b.addEventListener('click', function () {
+        var w = L.wegSuchen(z, i), r = w ? L.anschliessen(z, w.start, w.pfad, i) : { ok: false, grund: 'weg' };
+        if (r.ok) { Ton.akkord(); ruckeln('mittel'); toast(T('a11y.angeschlossen', { name: T('haus.' + i) })); sichern(); }
+        else { Ton.fehler(); toast(T(r.grund === 'geld' ? 'fehler.geld' : 'fehler.weg')); }
+      });
+    }
+    nav.appendChild(b);
+  })(i);
+}
+
+// ---------- Hauptschleife ----------
+var letzte = performance.now(), letztesBild = 0, letzteBeruehrung = performance.now(), pausiert = false, laeuft = false;
+var TEST = PARAM.get('test') === '1', bildZeiten = [], TEILCHEN_MAX = 240;
+window.addEventListener('pointerdown', function () { letzteBeruehrung = performance.now(); }, true);
+// Beweislauf: headless Chromium liefert unter virtueller Zeit kaum Bilder per requestAnimationFrame
+var naechstesBild = BEWEIS != null ? function (f) { setTimeout(function () { f(performance.now()); }, 16); } : function (f) { requestAnimationFrame(f); };
+function schleife(jetzt) {
+  laeuft = false;
+  if (pausiert) return;
+  var dt = Math.min(0.25, Math.max(0, (jetzt - letzte) / 1000)); letzte = jetzt;
+  L.tick(z, dt); z.zeit = Date.now();
+  tutorialPruefen(); dorfPruefen();
+  // Akku (T7): ruhige Szene (8 s ohne Berührung, keine Teilchen, kein Ziehen) zeichnet nur ~30 Bilder/s
+  var ruhig = !zug && !texte.length && jetzt - letzteBeruehrung > 8000 && jetzt - letzterEffekt > 2500;
+  if (!ruhig || jetzt - letztesBild >= 31) {
+    if (teilchen.length > TEILCHEN_MAX) teilchen.splice(0, teilchen.length - TEILCHEN_MAX);
+    var a = performance.now();
+    zeichnen(jetzt / 1000, Math.min(0.25, (jetzt - (letztesBild || jetzt)) / 1000));
+    if (TEST) { bildZeiten.push(performance.now() - a); if (bildZeiten.length > 3000) bildZeiten.shift(); }
+    letztesBild = jetzt;
+  }
+  anzeige(jetzt);
+  weiter();
+}
+function weiter() { if (!laeuft && !pausiert) { laeuft = true; naechstesBild(schleife); } }
+// Hintergrund: Spielschleife und Audio ruhen ganz; beim Zurückkommen zählt der Offline-Ertrag (B3.6)
+// Die App meldet Hintergrund/Vordergrund zusätzlich (window.appZustand), falls WKWebView visibilitychange spät oder gar nicht schickt.
+function ruhen() { if (pausiert) return; sichern(); pausiert = true; Ton.pause(); }
+function aufwachen() { if (!pausiert) return; pausiert = false; var o = L.offlineAnwenden(z, Date.now()); letzte = performance.now(); letztesBild = 0; zeigeOffline(o); Ton.weiter(); weiter(); }
+document.addEventListener('visibilitychange', function () { if (document.hidden) ruhen(); else aufwachen(); });
+window.appZustand = function (s) { if (s === 'hintergrund') ruhen(); else if (s === 'vordergrund' && !document.hidden) aufwachen(); };
+window.addEventListener('pagehide', sichern);
+setInterval(function () { if (!document.hidden) sichern(); }, 10000);
+window.addEventListener('resize', layout);
+layout();
+einstellungenAnwenden();
+if (APP_KAUF) ladenFragen('stand');
+if (offlineInfo) zeigeOffline(offlineInfo);
+weiter();
+// Prüfzugang nur mit ?test=1 (T6/T7): liest den Zustand, ändert das Spiel nicht von selbst
+if (TEST) window.__ld = {
+  z: function () { return z; }, L: L, mitte: mitte, karte: function () { return karte; }, S: function () { return S; }, blasePos: blasePos,
+  bildZeiten: bildZeiten, fehler: function () { return fehlerZahl; }, funken: funkenRegen, tafel: reiterWahl, kosmetik: kosmetik, laden: function () { return ladenStand; }, pausiert: function () { return pausiert; },
+  ton: function () { return Ton.ctx ? Ton.ctx.state : 'keiner'; },
+  szene: function (d, h) {
+    z.tutorial = 5;
+    while (z.dorf < d) { var nn = 0; while (!L.dorfFertig(z) && nn++ < 20000) L.rechenZug(z, L.aktivFaktor(z)); L.dorfVollenden(z, true); }
+    neuesDorfBild(); var n = 0; while (L.leuchtend(z) < h && n++ < 20000) L.rechenZug(z, L.aktivFaktor(z));
+    for (var j = 0; j < 10; j++) if (L.leuchtet(z, j)) z.blasen[j].n = 1 + j % 3;
+  }
+};
+if (BEWEIS != null) (function bildNachziehen() { zeichnen(performance.now() / 1000, 0); requestAnimationFrame(bildNachziehen); })();
+
+// ---------- Beweislauf (nur mit ?beweis=…, Spielstand nur im Arbeitsspeicher) ----------
+if (BEWEIS != null) {
+  var warte = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var zeiger = function (typ, x, y) { (typ === 'pointerdown' ? cv : window).dispatchEvent(new PointerEvent(typ, { clientX: x, clientY: y, pointerId: 7, bubbles: true, isPrimary: true })); };
+  var geste = async function (weg, zielHaus) {
+    var a = mitte(weg.start[0], weg.start[1]), punkte = weg.pfad.map(function (q) { return mitte(q[0], q[1]); });
+    punkte.push(mitte(karte.haus[zielHaus][0], karte.haus[zielHaus][1]));
+    zeiger('pointerdown', a.x, a.y); await warte(30);
+    var fx = a.x, fy = a.y;
+    for (var j = 0; j < punkte.length; j++) for (var s = 1; s <= 6; s++) {
+      var off = Math.min(40, Math.hypot(fx - a.x, fy - a.y)); var tx = punkte[j].x, ty = punkte[j].y + 40;
+      fx += (tx - fx) * s / 6; fy += (ty - fy) * s / 6; zeiger('pointermove', fx, fy); await warte(16);
+    }
+    zeiger('pointerup', fx, fy); await warte(60);
+  };
+  (async function () {
+    var log = { schritte: [] };
+    try {
+      await warte(500);
+      if (BEWEIS === '0') { log.start = true; }
+      else if (BEWEIS === '3') {
+        z.tutorial = 5; log.tafeln = {};
+        var rt = ['stern', 'karte', 'mehr'];
+        for (var q = 0; q < rt.length; q++) { document.querySelector('#reiter button[data-r=' + rt[q] + ']').click(); await warte(300); log.tafeln[rt[q]] = document.querySelectorAll('#tafel .eintrag').length; }
+        var ex = Array.prototype.filter.call(document.querySelectorAll('#tafel button'), function (b) { return b.textContent === T('mehr.exportKnopf'); })[0];
+        ex.click(); await warte(100); log.exportText = (document.querySelector('#tafel textarea').value || '').slice(0, 4);
+      }
+      else if (BEWEIS === '4' || BEWEIS === '5') {
+        z.tutorial = 5;
+        var bisDorf = BEWEIS === '4' ? 1 : (+PARAM.get('dorf') || 3), nn;
+        while (z.dorf < bisDorf) { nn = 0; while (!L.dorfFertig(z) && nn++ < 20000) L.rechenZug(z, L.aktivFaktor(z)); L.dorfVollenden(z, true); }
+        neuesDorfBild();
+        if (BEWEIS === '4') {
+          nn = 0; while (!L.dorfFertig(z) && nn++ < 20000) L.rechenZug(z, 1.4);
+          await warte(2600); log.fensterVollendet = $('schicht').classList.contains('offen');
+          if (PARAM.get('weiter')) { $('schicht').querySelector('button').click(); await warte(300); log.dorfNachKlick = z.dorf; log.splitter = z.splitter; log.funkenNeu = z.funken; }
+        } else {
+          nn = 0; while (L.leuchtend(z) < (+PARAM.get('haeuser') || 8) && nn++ < 20000) L.rechenZug(z, L.aktivFaktor(z));
+          log.dorf = z.dorf; log.splitter = z.splitter; log.sterne = z.sterne; log.regel = karte.regel; log.leuchtturm = !!L.netz(z).leuchtturm;
+          if (PARAM.get('tafel')) { document.querySelector('#reiter button[data-r=' + PARAM.get('tafel') + ']').click(); await warte(300); }
+          if (PARAM.get('blatt')) { blattAuf(+PARAM.get('blatt')); await warte(300); log.maxKnopf = $('kmax').style.display !== 'none'; } log.leuchtend = L.leuchtend(z); log.bruecken = z.kabel.reduce(function (a, kb) { return a + kb.pfad.filter(function (q) { return q[2]; }).length; }, 0);
+          for (j = 0; j < 10; j++) if (L.leuchtet(z, j)) z.blasen[j].n = j % 3;
+        }
+      }
+      else {
+        await geste(L.wegSuchen(z, 0), 0); log.haus0PerGeste = L.leuchtet(z, 0);
+        var h0 = mitte(karte.haus[0][0], karte.haus[0][1]); zeiger('pointerdown', h0.x, h0.y); await warte(40); zeiger('pointerup', h0.x, h0.y); await warte(200);
+        log.blattOffen = $('blatt').classList.contains('offen');
+        for (var j = 0; j < 3; j++) { L.tick(z, 3); $('kx1').click(); await warte(80); }
+        log.stufeHaus0 = z.haeuser[0].L; blattZu();
+        while (z.funken < 40) L.tick(z, 1);
+        await geste(L.wegSuchen(z, 1), 1); log.haus1PerGeste = L.leuchtet(z, 1);
+        await warte(200);
+        var bp = blasePos(0, 0, performance.now() / 1000); zeiger('pointerdown', bp.x - S, bp.y); await warte(20);
+        for (j = 0; j <= 8; j++) { zeiger('pointermove', bp.x - S + j * S / 4, bp.y); await warte(16); }
+        zeiger('pointerup', bp.x + S, bp.y); log.blasenGesammelt = z.statistik.blasen; log.tutorialSchritt = z.tutorial;
+        z.tutorial = 5;
+        var n = 0; while (L.leuchtend(z) < 7 && n++ < 5000) L.rechenZug(z, 1.4);
+        for (j = 0; j < 10; j++) if (L.leuchtet(z, j)) z.blasen[j].n = 1 + (j % 3);
+        log.rechenZuege = n; log.leuchtend = L.leuchtend(z); log.umspanner = z.umspanner.length;
+        await warte(400);
+        if (BEWEIS === '2') { var hz = L.leuchtend(z) - 1; blattAuf(hz); log.blattHaus = hz; }
+      }
+      await warte(900);
+    } catch (er) { log.ausnahme = String(er && er.stack || er); fehlerZahl++; }
+    log.fehler = fehlerZahl; log.csp = cspVerstoesse; log.speicherTest = !!L.textImport(L.textExport(z));
+    document.documentElement.dataset.beweis = JSON.stringify(log);
+  })();
+}
+})();
 </script>
 </body>
 </html>

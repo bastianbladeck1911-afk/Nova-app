@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Lichterdorf: kein Tracking, keine Daten erfasst. -->
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<!-- Eigener Swift-Code nutzt keine API mit Begründungspflicht (kein UserDefaults, keine Dateizeiten,
+	     keine Systemstartzeit, kein freier Speicherplatz, keine Tastaturliste). Vor dem Einreichen gegen
+	     die aktuelle Apple-Liste prüfen (store/OFFENE-PUNKTE.md). -->
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array/>
+</dict>
+</plist>
