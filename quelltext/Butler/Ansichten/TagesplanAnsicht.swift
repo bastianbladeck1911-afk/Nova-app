@@ -26,12 +26,27 @@ struct TagesplanAnsicht: View {
                 } footer: {
                     Text("Wische eine Aufgabe zum Archivieren nach links. Dieser Plan gehört zur aktuellen Verbindung auf deinem iPhone. Deine Aufgaben auf dem Nova-Server bleiben separat erhalten.")
                 }
+                if let letzter = mappe.schritt {
+                    Section {
+                        Button {
+                            mappe.rueckgaengig()
+                            weiter = nil
+                        } label: {
+                            Label("Rückgängig · " + letzter.danach.titel, systemImage: "arrow.uturn.backward")
+                        }
+                    }
+                }
                 if let a = weiter, mappe.plan.punkte.contains(where: { $0 == a }) {
                     Section(nurEinSchritt ? "Nur ein kleiner Schritt" : "Hier warst du") {
                         Text(a.titel).font(.headline)
                         Text(a.winzig)
                         if let tag = a.faellig { Text(tag, format: .dateTime.day().month().hour().minute()).foregroundStyle(.secondary) }
                         Button("Nächsten Schritt festhalten") { entwurf = a }
+                        Button("15 Minuten später") {
+                            var neu = a
+                            neu.spaeter(jetzt: Date())
+                            if mappe.speichern(neu) { weiter = mappe.plan.zuletzt }
+                        }
                     }
                 }
                 if mappe.plan.punkte.isEmpty {
@@ -79,15 +94,10 @@ struct TagesplanAnsicht: View {
                         HStack {
                             if a.aktiv {
                                 Button("Erledigt") { var neu = a; neu.abschliessen(am: Date()); mappe.speichern(neu) }
-                                Button("Morgen") {
+                                Button(a.wiederholung == .werktags ? "Nächster Werktag" : "Morgen") {
                                     var neu = a
-                                    let kal = Calendar.current
-                                    let zeit = kal.dateComponents([.hour, .minute], from: a.faellig ?? Date())
-                                    if let morgen = kal.date(byAdding: .day, value: 1, to: Date()),
-                                       let tag = kal.date(bySettingHour: zeit.hour ?? 9, minute: zeit.minute ?? 0, second: 0, of: morgen) {
-                                        neu.verschieben(auf: tag)
-                                        mappe.speichern(neu)
-                                    }
+                                    neu.naechsterTag(jetzt: Date(), werktag: a.wiederholung == .werktags)
+                                    mappe.speichern(neu)
                                 }
                             }
                             Button(a.fertig ? "Wieder öffnen" : a.pausiert ? "Weiter" : "Pause") {
@@ -100,6 +110,16 @@ struct TagesplanAnsicht: View {
                                 Menu {
                                     Button("Hier weitermachen") { mappe.speichern(a); weiter = mappe.plan.zuletzt; nurEinSchritt = false }
                                     Button("Mach mir das einfacher") { weiter = a; nurEinSchritt = true }
+                                    Button("15 Minuten später") {
+                                        var neu = a
+                                        neu.spaeter(jetzt: Date())
+                                        mappe.speichern(neu)
+                                    }
+                                    Button("Nächster Werktag") {
+                                        var neu = a
+                                        neu.naechsterTag(jetzt: Date(), werktag: true)
+                                        mappe.speichern(neu)
+                                    }
                                     Button("Tag und Uhrzeit ändern") { entwurf = a }
                                 } label: {
                                     Image(systemName: "ellipsis.circle").frame(minWidth: 32, minHeight: 44)

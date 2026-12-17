@@ -99,3 +99,58 @@ struct Tagesplan: Codable, Equatable {
         return true
     }
 }
+
+extension Tagesplan {
+    // Änderungen an Nutzerdaten und das erste Beanspruchen werden immer gesichert.
+    // Eine erneute reine Prüfung desselben belegten Auftrags behält die vorhandene Sicherung.
+    func nurPruefung(gegen neu: Self) -> Bool {
+        guard let a = pause, let b = neu.pause, a.hatBeleg, b.hatBeleg, a.id == b.id,
+              a.text == b.text, a.versuche > 0, a.punkte == b.punkte, a.frage == b.frage,
+              [.warten, .wirdGeprueft].contains(a.phase), [.warten, .wirdGeprueft].contains(b.phase)
+        else { return false }
+        var vergleich = self
+        vergleich.pause = b
+        return vergleich == neu
+    }
+}
+
+extension Tagesaufgabe {
+    mutating func spaeter(jetzt: Date, kalender: Calendar = .current) {
+        guard aktiv, let tag = kalender.date(byAdding: .minute, value: 15, to: max(jetzt, faellig ?? jetzt)) else { return }
+        // Nur das nächste Vorkommen verschieben. Die Serie behält ihre Uhrzeit.
+        if wiederholung != .nie && anker == nil { anker = faellig }
+        faellig = tag
+        if wiederholung == .nie { anker = tag }
+    }
+
+    mutating func naechsterTag(jetzt: Date, werktag: Bool, kalender: Calendar = .current) {
+        guard aktiv else { return }
+        let zeit = kalender.dateComponents([.hour, .minute], from: faellig ?? jetzt)
+        for n in 1...4 {
+            guard let tag = kalender.date(byAdding: .day, value: n, to: jetzt),
+                  let datum = kalender.date(bySettingHour: zeit.hour ?? 9, minute: zeit.minute ?? 0,
+                                            second: 0, of: tag) else { continue }
+            if werktag && !(2...6).contains(kalender.component(.weekday, from: datum)) { continue }
+            if wiederholung != .nie && anker == nil { anker = faellig }
+            faellig = datum
+            if wiederholung == .nie { anker = datum }
+            return
+        }
+    }
+}
+
+struct LetzteAenderung {
+    let aufgabe: Tagesaufgabe
+    let danach: Tagesaufgabe
+    let fokus: UUID?
+
+    func zurueck(in plan: Tagesplan) -> Tagesplan? {
+        guard plan.punkte.contains(danach), aufgabe.id == danach.id else { return nil }
+        var neu = plan
+        var alt = aufgabe
+        alt.stand = danach.stand
+        guard neu.merken(alt) else { return nil }
+        neu.fokus = fokus
+        return neu
+    }
+}

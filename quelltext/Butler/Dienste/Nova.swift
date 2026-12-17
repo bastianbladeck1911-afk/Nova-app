@@ -55,12 +55,27 @@ final class Nova: ObservableObject {
 
     @Published private(set) var schreibHinweis = ""
     private var fachGeraet: String?
-    var schrift: Schreibstand { Schreibstand(chat: chatEntwurf, gedanken: gedankenText, karte: gedankenKarte) }
+    @Published private var chatPruefung: ChatPruefung?
+    var chatUngeklaert: Bool {
+        unterwegs == nil && chatPruefung?.betrifft(chatEntwurf) == true
+    }
+    var nachAbbruchGeaendert: Bool { unterwegs == nil && chatPruefung != nil && !chatUngeklaert }
+    var antwortGefunden: Bool {
+        chatUngeklaert && chatPruefung?.passendeAntwort(gespraech.beitraege) == true
+    }
+    func chatAbschliessen() {
+        guard antwortGefunden else { return }
+        chatPruefung = nil
+        chatEntwurf = ""
+        entwuerfeSichern()
+    }
+    var schrift: Schreibstand { Schreibstand(chat: chatEntwurf, gedanken: gedankenText, karte: gedankenKarte, pruefung: chatPruefung) }
 
     private func entwuerfeOeffnen() {
         guard let geraet = kopplung?.geraet, !geraet.isEmpty, fachGeraet == nil else { return }
         do {
             if let alt = try Entwurfsfach.lesen(geraet), schrift.leer && !alt.leer {
+                chatPruefung = alt.pruefung
                 chatEntwurf = alt.chat
                 gedankenText = alt.gedanken
                 gedankenKarte = alt.karte
@@ -84,6 +99,7 @@ final class Nova: ObservableObject {
     }
 
     private func entwuerfeVerwerfen() {
+        chatPruefung = nil
         chatEntwurf = ""
         gedankenText = ""
         gedankenKarte = Entwurf()
@@ -246,7 +262,7 @@ final class Nova: ObservableObject {
     }
 
     @discardableResult
-    func basisLaden(_ plan: BasisPlan? = nil) async -> Bool {
+    func basisLaden(_ plan: BasisPlan? = nil, mitKosten: Bool = false) async -> Bool {
         guard let alt = basis, !basisLaedt else { return false }
         let start = anmeldung
         basisLaedt = true
@@ -262,7 +278,9 @@ final class Nova: ObservableObject {
                 neu = try await frage(.basisAendern, plan.wunsch, mit: .freigabe,
                                       anzeige: "Die angezeigte Änderung in Nova bestätigen")
             } else {
-                neu = try await frage(.basisLesen, BasisSitzung(sitzung: alt.sitzung))
+                let wunsch = BasisSitzung(sitzung: alt.sitzung,
+                                            ueberblick: mitKosten && alt.fortsetzen == true ? "kosten" : nil)
+                neu = try await frage(.basisLesen, wunsch)
             }
             guard start == anmeldung, gekoppelt, neu.sitzung == alt.sitzung, neu.kosten == 0 else { return false }
             basis = neu
@@ -558,10 +576,18 @@ final class Nova: ObservableObject {
     private var kalenderBis = Date.distantPast
 
     /// Schickt einen Text an Nova und wartet auf die Antwort. Rückgabe bedeutet nur, dass das Senden begonnen hat.
-    func senden(_ roh: String, gesprochen: Bool) -> Bool {
+    func senden(_ roh: String, gesprochen: Bool, nachAbbruch: Bool = false) -> Bool {
         let text = Gespraech.bereinigt(roh)
-        guard gekoppelt, !nurSortieren, unterwegs == nil, !text.isEmpty, Gespraech.passt(text) else { return false }
+        guard gekoppelt, !nurSortieren, basis?.eingeschraenkt != true, unterwegs == nil,
+              chatEntwurf == roh, !chatUngeklaert, (!nachAbbruchGeaendert || nachAbbruch), !text.isEmpty, Gespraech.passt(text) else { return false }
         let start = anmeldung
+        let vorher = chatPruefung
+        chatPruefung = ChatPruefung(text: text, nach: gespraech.beitraege.last?.nr ?? 0)
+        if kopplung?.geraet.isEmpty == false && !entwuerfeSichern() {
+            chatPruefung = vorher
+            meldung = "Ich kann den Entwurf nicht sicher ablegen. Ich habe ihn nicht gesendet."
+            return false
+        }
         unterwegs = text
         vorschlag = nil
         auftragskarte = nil
@@ -576,12 +602,15 @@ final class Nova: ObservableObject {
                 guard start == anmeldung else { return }
                 let antwort: ChatAntwort = try await frage(.chatSenden, ChatSenden(text: text, eingabe: gesprochen ? "sprache" : "text", daten: daten))
                 guard start == anmeldung else { return }
-                if chatEntwurf == roh { chatEntwurf = ""; entwuerfeSichern() }
+                chatPruefung = nil
+                if chatEntwurf == roh { chatEntwurf = "" }
+                entwuerfeSichern()
                 gespraech.aufnehmen([antwort.beitrag, antwort.antwort])
                 vorschlag = antwort.vorschlag
                 auftragskarte = antwort.auftrag
             } catch {
-                melden(error)
+                guard start == anmeldung else { return }
+                meldung = "Die Antwort fehlt. Tippe auf „Nach der Antwort sehen“. Ich sende nichts erneut."
             }
             if start == anmeldung { unterwegs = nil }
         }

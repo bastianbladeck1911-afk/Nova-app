@@ -45,6 +45,13 @@ struct GedankenAnsicht: View {
             if let pause = mappe.plan.pause {
                 Section("Wieder aufnehmen") {
                     Text(pause.meldung)
+                    DisclosureGroup("Ursprünglicher Text") {
+                        Text(verbatim: pause.text).font(.body).textSelection(.enabled)
+                    }
+                    if pause.hatBeleg && nova.basis?.fortsetzen != true && pause.versuche > 0 {
+                        Text("Die frühere Serverversion kann den Stand nicht klären. Der Text bleibt hier lesbar. Bitte nicht noch einmal senden.")
+                            .font(.footnote)
+                    }
                     if pause.phase == .ergebnis {
                         Button("Karte ansehen") {
                             guard leer, text.isEmpty, !gesperrt else { return }
@@ -212,7 +219,7 @@ struct GedankenAnsicht: View {
                 HStack {
                     ProgressView()
                     Text("Ich sortiere …")
-                    Button("Stopp") {
+                    Button(mappe.arbeitet ? "Später ansehen" : "Stopp") {
                         arbeit?.cancel()
                         arbeit = nil
                         hinweis = mappe.plan.pause?.hatBeleg == true

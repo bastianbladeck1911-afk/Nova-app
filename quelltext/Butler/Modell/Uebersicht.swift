@@ -7,6 +7,7 @@ struct Termin: Identifiable, Equatable {
     let titel: String
     let beginn: Date
     let ganztags: Bool
+    var ende: Date? = nil
 }
 
 struct Aufgabe: Identifiable, Equatable {

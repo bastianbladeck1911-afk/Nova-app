@@ -46,4 +46,22 @@ final class WeiterTests: XCTestCase {
         alt.nachNeustart()
         XCTAssertFalse(alt.starten(.distantFuture))
     }
+    func testNurNeuePruefungBehaeltVorherigeSicherung() {
+        var p = Sortierpause.eingang("Probe", jetzt: jetzt)
+        XCTAssertTrue(p.starten(jetzt))
+        let erster = Tagesplan(pause: p)
+        p.ergebnis(nil, jetzt: jetzt)
+        var naechster = Tagesplan(pause: p)
+        XCTAssertTrue(erster.nurPruefung(gegen: naechster))
+        naechster.punkte.append(Tagesaufgabe(titel: "Lesen"))
+        XCTAssertFalse(erster.nurPruefung(gegen: naechster))
+        XCTAssertFalse(Tagesplan().nurPruefung(gegen: erster))
+        XCTAssertFalse(erster.nurPruefung(gegen: Tagesplan()))
+    }
+
+    func testKostenOhneRundungAufNull() {
+        XCTAssertEqual(Sprachkosten.dollar(0), "0,00 USD")
+        XCTAssertEqual(Sprachkosten.dollar(3), "0,000003 USD")
+        XCTAssertEqual(Sprachkosten.dollar(2_100_000), "2,10 USD")
+    }
 }

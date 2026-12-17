@@ -24,31 +24,47 @@ enum Morgenblick {
         uhr.dateFormat = "HH:mm"
         var saetze: [String] = []
         if let termine {
-            let liste = termine.filter { $0.beginn < morgen }.sorted {
-                if $0.ganztags != $1.ganztags { return !$0.ganztags }
-                return $0.beginn < $1.beginn
-            }
-            if let erster = liste.first {
-                let wann = erster.ganztags ? "Heute" : (erster.beginn < jetzt ? "Gerade" : "Um \(uhr.string(from: erster.beginn)) Uhr")
-                let mehr = liste.count > 1 ? " und \(liste.count - 1) weitere" : ""
-                saetze.append("\(wann) steht „\(kurz(erster.titel))“ an\(mehr).")
-                if liste.count > 1 {
-                    let naechster = liste[1]
-                    let zeit = naechster.ganztags ? "ganztägig" : uhr.string(from: naechster.beginn) + " Uhr"
-                    saetze.append("Außerdem \(zeit) „\(kurz(naechster.titel))“.")
+            let heuteNoch = termine.filter { termin in
+                guard termin.beginn < morgen else { return false }
+                if let ende = termin.ende { return ende > jetzt }
+                return termin.beginn >= (termin.ganztags ? heute : jetzt)
+            }.sorted { ($0.beginn, $0.titel, $0.id) < ($1.beginn, $1.titel, $1.id) }
+            let laufend = heuteNoch.filter { !$0.ganztags && $0.beginn <= jetzt }
+            let bald = heuteNoch.filter { !$0.ganztags && $0.beginn > jetzt }
+            let tag = heuteNoch.filter(\.ganztags)
+            // Auch bei mehreren laufenden Terminen bleibt der nächste Start sichtbar.
+            let vorn = Array(laufend.prefix(1)) + bald + Array(laufend.dropFirst()) + tag
+            for (index, termin) in vorn.prefix(2).enumerated() {
+                let name = "„\(kurz(termin.titel))“"
+                let rest = index == 1 && vorn.count > 2 ? " (+\(vorn.count - 2) weitere)" : ""
+                if termin.ganztags {
+                    saetze.append("Heute ganztägig \(name)\(rest).")
+                } else if termin.beginn <= jetzt {
+                    saetze.append("Gerade läuft \(name)\(rest).")
+                } else {
+                    let zeit = uhr.string(from: termin.beginn)
+                    let gleich = index == 1 && termin.beginn == vorn[0].beginn
+                    saetze.append(gleich ? "Zur selben Zeit beginnt \(name)\(rest)." :
+                        "Um \(zeit) Uhr beginnt \(name)\(rest).")
                 }
-            } else {
-                saetze.append("Für heute sehe ich gerade keine weiteren Termine.")
             }
+            if vorn.isEmpty { saetze.append("Für heute sehe ich keine weiteren Termine.") }
         }
         if let erinnerungen {
             let liste = erinnerungen.filter { ($0.faellig ?? .distantFuture) < morgen }
-                .sorted { ($0.faellig ?? .distantFuture) < ($1.faellig ?? .distantFuture) }
-            if let erste = liste.first, let datum = erste.faellig {
-                let wann = datum < heute || (datum > heute && datum < jetzt) ? "Schon überfällig" :
-                    (datum == heute ? "Heute fällig" : "Fällig um \(uhr.string(from: datum)) Uhr")
-                let mehr = liste.count > 1 ? " und \(liste.count - 1) weitere" : ""
-                saetze.append("\(wann) ist „\(kurz(erste.titel))“\(mehr).")
+                .sorted { ($0.faellig ?? .distantFuture, $0.titel) < ($1.faellig ?? .distantFuture, $1.titel) }
+            let alt = liste.filter { ($0.faellig ?? .distantFuture) < heute }
+            let aktuell = liste.filter { ($0.faellig ?? .distantPast) >= heute }
+            let mitUhrzeit = aktuell.first { ($0.faellig ?? heute) > heute }
+            if let erste = mitUhrzeit ?? aktuell.first ?? alt.last, let datum = erste.faellig {
+                let wann = datum == heute ? "Heute fällig" : datum < jetzt ? "Schon überfällig" :
+                    "Um \(uhr.string(from: datum)) Uhr fällig"
+                var rest = [String]()
+                if aktuell.count > 1 { rest.append("\(aktuell.count - 1) weitere heute") }
+                if !aktuell.isEmpty && !alt.isEmpty { rest.append("\(alt.count) von früher") }
+                if aktuell.isEmpty && alt.count > 1 { rest.append("\(alt.count - 1) weitere") }
+                let zusatz = rest.isEmpty ? "" : " (" + rest.joined(separator: ", ") + ")"
+                saetze.append("\(wann) ist „\(kurz(erste.titel))“\(zusatz).")
             } else {
                 saetze.append("Ich sehe gerade keine fälligen Erinnerungen.")
             }
