@@ -147,7 +147,7 @@ struct WurzelAnsicht: View {
             } else {
                 if nova.basis != nil { nova.entwuerfeSichern() }
                 if neu == .background && nova.gekoppelt {
-                    nova.sperren()
+                    nova.sperren(beimNaechstenOeffnen: true)
                     weg = NavigationPath()
                     menueOffen = false
                 }

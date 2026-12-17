@@ -15,7 +15,7 @@ struct KartentestAnsicht: View {
                 GespraechAnsicht(menueOeffnen: {}, zeigtMorgen: false)
                     .navigationDestination(for: GedankenZiel.self) { _ in Text("Probe") }
             } else {
-                ProgressView().task { await nova.anmelden() }
+                AnmeldenAnsicht()
             }
         }
         .environmentObject(nova)
