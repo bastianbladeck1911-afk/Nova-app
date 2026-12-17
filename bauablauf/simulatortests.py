@@ -69,6 +69,17 @@ def geraete():
     return []
 
 
+def hochfahren(geraet):
+    # Die Zeit für die Ersteinrichtung gehört nicht zum Start der App im Bedienungstest.
+    try:
+        ergebnis = subprocess.run(["xcrun", "simctl", "bootstatus", geraet, "-b"],
+                                 stdin=subprocess.DEVNULL, capture_output=True, timeout=420)
+    except subprocess.TimeoutExpired:
+        raise ValueError("Simulator nach sieben Minuten noch nicht bereit") from None
+    verlangen(ergebnis.returncode == 0, "Simulator konnte nicht vollständig starten")
+    print("Simulator ist bereit", flush=True)
+
+
 def pruefen(ziel, nummer, geraet, erwartet):
     print(f"{ziel} · Bildschirm {nummer} · {len(erwartet)} Pflichtprüfungen", flush=True)
     ausgabe = Path(os.environ["RUNNER_TEMP"]) / f"{ziel}-{nummer}.xcresult"
@@ -121,6 +132,7 @@ def main(ziel, nummer):
         auswahl = geraete()
     verlangen(len(auswahl) == 2, "Zwei unterschiedliche iPhone-Größen benötigt")
     verlangen(nummer in (1, 2), "Ungültige Bildschirmwahl")
+    hochfahren(auswahl[nummer - 1])
     pruefen(ziel, nummer, auswahl[nummer - 1], erwartet)
 
 
