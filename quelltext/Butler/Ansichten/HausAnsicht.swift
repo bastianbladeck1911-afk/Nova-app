@@ -12,6 +12,7 @@ struct HausAnsicht: View {
     @State private var beschaeftigt: Set<String> = []
     @State private var dimmen: Kachel?
     @State private var getippt = 0
+    @State private var prueftFreigaben = false
     @AppStorage(AppAblauf.haus.schluessel) private var automatisch = true
     @Environment(\.scenePhase) private var phase
 
@@ -40,8 +41,26 @@ struct HausAnsicht: View {
                     if let hinweis = nova.hausHinweis {
                         satz(hinweis)
                     }
-                    if raeume.isEmpty && nova.messungen.isEmpty {
-                        satz("Nova hat in deinem Zuhause noch nichts gefunden, das sie zeigen darf.")
+                    if raeume.isEmpty && nova.messungen.isEmpty && nova.hausHinweis == nil && nova.meldung == nil {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Label("Noch keine Geräte sichtbar", systemImage: "house")
+                                .font(.headline)
+                            satz("Lampen, Szenen, Temperatur und Wetter erscheinen hier, sobald sie auf dem Nova-Server einzeln freigegeben sind.")
+                            Button {
+                                guard !prueftFreigaben else { return }
+                                prueftFreigaben = true
+                                Task {
+                                    defer { prueftFreigaben = false }
+                                    await nova.hausLaden()
+                                }
+                            } label: {
+                                Label(prueftFreigaben ? "Prüfe Freigaben …" : "Erneut prüfen", systemImage: "arrow.clockwise")
+                            }
+                            .buttonStyle(Nebenknopf())
+                            .disabled(prueftFreigaben)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(18).glas()
                     }
                     ForEach(raeume) { raum in
                         block(raum)

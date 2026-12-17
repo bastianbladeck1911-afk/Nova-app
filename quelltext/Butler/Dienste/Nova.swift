@@ -211,6 +211,22 @@ final class Nova: ObservableObject {
     @Published private(set) var laeuftAb = false
     private var anmeldung = 0
 
+    // Die Systemabfrage kann die App kurz inaktiv machen. Nur ein echter Wechsel
+    // in den Hintergrund erlaubt beim nächsten Öffnen wieder einen automatischen Versuch.
+    private var startAnmeldungOffen = true
+
+    @discardableResult
+    func beimOeffnenAnmelden() -> Task<Void, Never>? {
+        guard startAnmeldungOffen, gekoppelt, basis == nil, !basisLaedt else { return nil }
+        startAnmeldungOffen = false
+        let start = anmeldung
+        return Task { [weak self] in
+            guard let self, self.anmeldung == start, !Task.isCancelled else { return }
+            await self.anmelden()
+        }
+    }
+
+
     // Kein Verlauf, keine Kontakte und kein Kalender. Nur die aktive Karte.
     func vorlesen(_ text: String) async -> SprachAntwort {
         let ersatz = SprachAntwort(status: "lokal", ton: Data())
@@ -243,6 +259,7 @@ final class Nova: ObservableObject {
 
     func anmelden() async {
         guard gekoppelt, !basisLaedt, basis == nil else { return }
+        startAnmeldungOffen = false
         let start = anmeldung
         basisLaedt = true
         basisMeldung = ""
@@ -272,7 +289,8 @@ final class Nova: ObservableObject {
         }
     }
 
-    func sperren(_ hinweis: String = "") {
+    func sperren(_ hinweis: String = "", beimNaechstenOeffnen: Bool = false) {
+        startAnmeldungOffen = beimNaechstenOeffnen
         let alt = basis?.sitzung
         direkterStart = nil
         gedankenArbeit?.cancel()

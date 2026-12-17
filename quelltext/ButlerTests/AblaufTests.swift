@@ -161,6 +161,67 @@ final class AblaufTests: XCTestCase {
     }
 
     @MainActor
+    func testOeffnenBeginntEinmalMitFreigabe() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        leitung.antworten = [anfang, basis, verlauf, fragen]
+        let erster = try XCTUnwrap(app.beimOeffnenAnmelden())
+        XCTAssertNil(app.beimOeffnenAnmelden())
+        await erster.value
+        XCTAssertNotNil(app.basis)
+        XCTAssertNil(app.beimOeffnenAnmelden())
+        XCTAssertEqual(leitung.nachrichten.count, 4)
+        let zweite = try XCTUnwrap(leitung.nachrichten.dropFirst().first)
+        let an = try JSONDecoder().decode(Koerper<BasisAnfang>.self, from: Data(zweite.koerper.utf8))
+        XCTAssertEqual(an.art, .basisStart)
+        XCTAssertEqual(an.schluessel, .freigabe)
+    }
+
+    @MainActor
+    func testAbbruchBleibtGesperrtBisZumAntippen() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        leitung.antworten = [anfang, nil]
+        let start = try XCTUnwrap(app.beimOeffnenAnmelden())
+        await start.value
+        XCTAssertNil(app.basis)
+        XCTAssertFalse(app.basisLaedt)
+        XCTAssertNil(app.beimOeffnenAnmelden())
+        XCTAssertEqual(leitung.nachrichten.count, 2)
+        leitung.antworten = [anfang, basis, verlauf, fragen]
+        await app.anmelden()
+        XCTAssertNotNil(app.basis)
+        app.sperren()
+        XCTAssertNil(app.beimOeffnenAnmelden())
+        XCTAssertNil(app.basis)
+    }
+
+    @MainActor
+    func testEchterHintergrundErlaubtGenauEinenNeuenVersuch() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        let veraltet = try XCTUnwrap(app.beimOeffnenAnmelden())
+        app.sperren(beimNaechstenOeffnen: true)
+        await veraltet.value
+        XCTAssertTrue(leitung.nachrichten.isEmpty)
+        leitung.antworten = [anfang, basis, verlauf, fragen]
+        let neu = try XCTUnwrap(app.beimOeffnenAnmelden())
+        await neu.value
+        XCTAssertNotNil(app.basis)
+        XCTAssertNil(app.beimOeffnenAnmelden())
+        app.sperren("Deine Sitzung ist abgelaufen.")
+        XCTAssertNil(app.beimOeffnenAnmelden())
+    }
+
+    @MainActor
+    func testOhneKopplungKeineAnmeldeanfrage() {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung, verbunden: false)
+        XCTAssertNil(app.beimOeffnenAnmelden())
+        XCTAssertTrue(leitung.nachrichten.isEmpty)
+    }
+
+    @MainActor
     func testPersoenlicheAnmeldung() async throws {
         let leitung = TestLeitung()
         let app = Nova(simuliertMit: leitung)

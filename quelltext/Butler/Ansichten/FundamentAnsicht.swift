@@ -4,6 +4,7 @@ import SwiftUI
 
 struct AnmeldenAnsicht: View {
     @State private var neuVerbinden = false
+    @Environment(\.scenePhase) private var phase
     @EnvironmentObject private var nova: Nova
     @Environment(\.colorScheme) private var schema
     var body: some View {
@@ -40,6 +41,10 @@ struct AnmeldenAnsicht: View {
             }
             .padding(28)
             .foregroundStyle(f.tinte)
+        }
+        .onChange(of: phase, initial: true) { _, neu in
+            if neu == .background { neuVerbinden = false }
+            if neu == .active && !neuVerbinden { nova.beimOeffnenAnmelden() }
         }
     }
 }
