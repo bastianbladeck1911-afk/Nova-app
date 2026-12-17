@@ -27,3 +27,43 @@ enum LaborRechnung {
 
     static func prozent(_ wert: Double) -> String { zahl(wert) + " %" }
 }
+
+extension LaborRechnung {
+    // Der erste Punkt ist nur die Eröffnungsreserve am Vorabend.
+    static func versuchstag(von: String, bis: String, punkte: [String]) -> Int? {
+        guard von == "16.12.2026", punkte.count >= 2, punkte.first == von,
+              punkte[1] == "17.12.2026", punkte.last == bis else { return nil }
+        var kalender = Calendar(identifier: .gregorian)
+        kalender.timeZone = TimeZone(secondsFromGMT: 0)!
+        let f = DateFormatter()
+        f.calendar = kalender
+        f.locale = Locale(identifier: "de_DE")
+        f.timeZone = kalender.timeZone
+        f.dateFormat = "dd.MM.yyyy"
+        guard let beginn = f.date(from: punkte[1]), let ende = f.date(from: bis), ende >= beginn,
+              f.string(from: ende) == bis,
+              let tage = kalender.dateComponents([.day], from: beginn, to: ende).day else { return nil }
+        return tage + 1
+    }
+
+    static func zeitreihe(tag: Int, anzahl: Int) -> String? {
+        // Der Dienst überträgt höchstens 40 Punkte inklusive des Vorabends.
+        if tag <= anzahl - 1 { return nil }
+        if anzahl < 40 { return "Es fehlen Tageswerte. Die Bots holen verpasste Käufe und Verkäufe nicht nach." }
+        return "Die Kurve zeigt ausgewählte Tage. Ob Tage fehlen, prüft Nova auf dem Server."
+    }
+
+    static func gelernt(_ name: String) -> String? {
+        switch name {
+        case "Trend": return "Trend wartet jetzt auf einen klaren Abstand zum Durchschnitt, weil häufiges Wechseln teuer war."
+        case "Momentum": return "Bei Momentum fraßen die Gebühren den Gewinn auf, deshalb muss der Kurs über einen und über drei Monate gestiegen sein."
+        default: return nil
+        }
+    }
+
+    static func unterschied(_ stand: Double) -> String {
+        let cent = Int(((stand - 200) * 100).rounded())
+        guard cent != 0 else { return "Unverändert seit Tag 1" }
+        return (cent > 0 ? "+" : "−") + euro(Double(abs(cent)) / 100) + " seit Tag 1"
+    }
+}

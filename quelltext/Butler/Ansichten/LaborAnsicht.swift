@@ -1,4 +1,4 @@
-// Trading-Lab (Auftrag 041): Spielgeld-Rückblick auf öffentliche Tageskurse. Nur Anzeige: Kurve (als Linie), Kontostand je Ansatz, letzte Trades.
+// Trading-Lab (Auftrag 041): Spielgeldrunde mit öffentlichen Tageskursen. Nur Anzeige: Kurve (als Linie), Kontostand je Ansatz, letzte Trades.
 // Kein echtes Geld, keine Zugänge, kein Schreibweg, keine Rangfolge, keine Farbwertung, keine Prognose.
 import SwiftUI
 
@@ -12,20 +12,21 @@ struct LaborAnsicht: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if !nova.gekoppelt {
-                    VerbindenHinweis(satz: "Hier siehst du den Spielgeld-Rückblick. Dafür muss die App einmal mit Nova zu Hause verbunden werden.")
+                    VerbindenHinweis(satz: "Hier siehst du die Spielgeldrunde. Dafür muss die App einmal mit Nova zu Hause verbunden werden.")
                 } else if let labor = nova.gesamtstand?.labor {
-                    Text(verbatim: LaborRechnung.hinweis)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(farbe.tinte)
-                    Text(verbatim: "Zeitraum " + labor.von + " bis " + labor.bis + ". Berechnet am " + labor.berechnet + ".")
-                        .font(.footnote)
-                        .foregroundStyle(farbe.tinte2)
-                    ForEach(LaborRechnung.reihenfolge(labor.ansaetze)) { ansatz in
-                        ansatzKarte(ansatz)
+                    if let tag = LaborRechnung.versuchstag(von: labor.von, bis: labor.bis, punkte: labor.punkte) {
+                        ergebnis(labor, tag: tag)
+                    } else {
+                        Text("Frühere Runde · Archiv").font(.title2.bold())
+                        Text(verbatim: LaborRechnung.hinweis).font(.footnote)
+                        Text(verbatim: labor.von + " bis " + labor.bis).font(.subheadline)
+                        ForEach(LaborRechnung.reihenfolge(labor.ansaetze)) { ansatz in
+                            ansatzKarte(ansatz)
+                        }
+                        tradesKarte(labor.trades)
                     }
-                    tradesKarte(labor.trades)
                 } else if nova.gesamtstand != nil || nova.projekte != nil {
-                    Text(verbatim: "Zurzeit gibt es keine aktuelle Berechnung. Deshalb zeigt Nova hier nichts.")
+                    Text(verbatim: "Der aktuelle Stand der Bots fehlt. Zieh die Seite nach unten, um ihn erneut abzurufen.")
                         .foregroundStyle(farbe.tinte2)
                 } else if let meldung = nova.meldung {
                     Text(verbatim: meldung)
@@ -50,6 +51,56 @@ struct LaborAnsicht: View {
         .refreshable {
             await nova.projekteLaden()
         }
+    }
+
+    @ViewBuilder private func ergebnis(_ labor: StandGesamt.Labor, tag: Int) -> some View {
+        let bestaetigt = nova.gesamtstand?.veraltet == false && nova.meldung == nil
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Tag \(tag) · Spielgeld").font(.title2.weight(.bold))
+            Text("Start am 17.12.2026 mit je 200 €").font(.subheadline)
+            Label(bestaetigt ? "Trend und Momentum laufen" : "Laufstatus gerade unklar",
+                  systemImage: bestaetigt ? "clock.arrow.circlepath" : "clock.badge.questionmark")
+                .font(.subheadline.weight(.semibold))
+            Text("Letzter Tagesstand vom " + labor.bis).font(.footnote)
+        }
+        .foregroundStyle(farbe.tinte)
+        if let hinweis = LaborRechnung.zeitreihe(tag: tag, anzahl: labor.punkte.count) {
+            Label(hinweis, systemImage: "calendar").font(.footnote).foregroundStyle(farbe.tinte2)
+        }
+        Text(tag == 1
+             ? "Am ersten Tag haben die Bots für morgen entschieden. Es gibt noch keinen Gewinn oder Verlust."
+             : "Die Bots entscheiden vor dem nächsten Tagesbeginn. Die Rechnung enthält Gebühren und einen Preisnachteil.")
+            .font(.subheadline).foregroundStyle(farbe.tinte2)
+        ForEach(labor.ansaetze.filter { LaborRechnung.gelernt($0.name) != nil }) { bot in
+            VStack(alignment: .leading, spacing: 8) {
+                Text(bot.name).font(.headline)
+                Text(LaborRechnung.euro(bot.ende)).font(.title.bold()).monospacedDigit()
+                Text(LaborRechnung.unterschied(bot.ende)).font(.subheadline)
+                if tag > 1 { kurve(Array(bot.kurve.dropFirst())) }
+                if let satz = LaborRechnung.gelernt(bot.name) {
+                    Text(satz).font(.body).fixedSize(horizontal: false, vertical: true)
+                }
+                Text("Größter Rückgang vom Hoch " + LaborRechnung.prozent(bot.rueckgang))
+                    .font(.footnote).foregroundStyle(farbe.tinte2)
+            }
+            .foregroundStyle(farbe.tinte)
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .glas().accessibilityElement(children: .combine)
+        }
+        DisclosureGroup("Mit Halten und Nichtstun vergleichen") {
+            ForEach(labor.ansaetze.filter { LaborRechnung.gelernt($0.name) == nil }) { a in
+                LabeledContent(a.name, value: LaborRechnung.euro(a.ende)).padding(.vertical, 6)
+            }
+            Text("Halten legt das ganze Spielgeld an. Nichtstun behält 200 €. Die Bots behalten je 100 € Reserve.")
+                .font(.footnote).foregroundStyle(farbe.tinte2)
+        }
+        .padding(.vertical, 8)
+        DisclosureGroup("Letzte Käufe und Verkäufe") {
+            tradesKarte(labor.trades)
+        }
+        .padding(.vertical, 8)
+        Text("Nur ein Versuch mit Spielgeld. Ob die Regeln auf neuen Kursen bestehen, zeigt sich frühestens nach 90 neuen Tagen.")
+            .font(.footnote).foregroundStyle(farbe.tinte2)
     }
 
     private func ansatzKarte(_ ansatz: StandGesamt.Labor.Ansatz) -> some View {
@@ -84,11 +135,11 @@ struct LaborAnsicht: View {
     private func tradesKarte(_ trades: [StandGesamt.Labor.Handel]) -> some View {
         let form = RoundedRectangle(cornerRadius: Mass.eckeGlas, style: .continuous)
         return VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: "Letzte Spielgeld-Trades")
+            Text(verbatim: "Spielgeld")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(farbe.tinte)
             if trades.isEmpty {
-                Text(verbatim: "Keine Trades vorhanden.")
+                Text(verbatim: "Noch keine Käufe oder Verkäufe.")
                     .font(.subheadline)
                     .foregroundStyle(farbe.tinte2)
             } else {
