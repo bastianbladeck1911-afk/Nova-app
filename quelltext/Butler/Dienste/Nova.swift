@@ -6,6 +6,7 @@
 // eingetippt hast. Die App vergleicht es mit dem Wort, das sie selbst gerechnet hat. Was ein Server antwortet, zählt
 // dafür nicht: Auch ein fremder Rechner könnte „in Ordnung“ sagen.
 import SwiftUI
+import CryptoKit
 
 enum NovaFehler: Error {
     case nichtGekoppelt
@@ -114,6 +115,59 @@ final class Nova: ObservableObject {
     @Published private(set) var hausHinweis: String?
     @Published private(set) var messungen: [HausMessung] = []
     @Published private(set) var fragen: [Frage] = []
+    @Published private(set) var weggelegt: [Frage] = []
+    private var kartenstatus = Kartenstatus()
+    private var kartenKonto: String?
+    private var antwortet = Set<String>()
+
+    private func kartenLaden() {
+        guard let geraet = kopplung?.geraet, kartenKonto != geraet else { return }
+        kartenKonto = geraet
+        kartenstatus = Kartenstatus.lesen(geraet)
+    }
+
+    private func kartenZeigen(_ neu: [Frage]) {
+        kartenLaden()
+        let liste = kartenstatus.filtern(neu)
+        fragen = liste.offen
+        weggelegt = liste.weg
+    }
+
+    func weglegen(_ karte: Frage) {
+        guard fragen.contains(karte), !antwortet.contains(karte.kennung) else { return }
+        kartenstatus.weglegen(karte)
+        kartenstatus.sichern(kartenKonto)
+        kartenZeigen(fragen + weggelegt)
+    }
+
+    func kartenZurueckholen() {
+        kartenstatus.zurueckholen()
+        kartenstatus.sichern(kartenKonto)
+        kartenZeigen(fragen + weggelegt)
+    }
+
+    func vorschlagAusblenden(_ alt: Vorschlag) {
+        if vorschlag == alt { vorschlag = nil }
+    }
+
+    func auftragAusblenden(_ alt: AuftragKarte) {
+        if auftragskarte == alt { auftragskarte = nil }
+    }
+
+    private func erledigt(_ karte: Frage) {
+        kartenLaden()
+        kartenstatus.erledigen(karte)
+        kartenstatus.sichern(kartenKonto)
+        kartenZeigen(fragen + weggelegt)
+    }
+
+    private func kartenSchliessen() {
+        fragen = []
+        weggelegt = []
+        antwortet = []
+        kartenstatus = Kartenstatus()
+        kartenKonto = nil
+    }
     @Published private(set) var projekte: [Projekt]?
     @Published private(set) var gesamtstand: StandGesamt?
     /// Ein Satz, wenn zuletzt etwas nicht geklappt hat. Die Oberfläche zeigt ihn und räumt ihn weg.
@@ -240,7 +294,7 @@ final class Nova: ObservableObject {
         raeume = nil
         projekte = nil
         gesamtstand = nil
-        fragen = []
+        kartenSchliessen()
         meldung = nil
         if let alt {
             Task {
@@ -537,7 +591,7 @@ final class Nova: ObservableObject {
         raeume = nil
         projekte = nil
         gesamtstand = nil
-        fragen = []
+        kartenSchliessen()
         stand = .nichtGekoppelt
     }
 
@@ -556,7 +610,7 @@ final class Nova: ObservableObject {
             let liste: Fragen = try await frage(.fragenHolen, Leer())
             guard start == anmeldung else { return }
             // Der frühere Dienst stellt selbst eine Frage zur automatischen Haussteuerung.
-            fragen = liste.fragen.filter { !$0.kennung.hasPrefix("nova-") }
+            kartenZeigen(liste.fragen)
             meldung = nil
         } catch {
             melden(error)
@@ -648,6 +702,7 @@ final class Nova: ObservableObject {
             let inhalt = AuftragAntwort(nummer: offen.nummer, pruefwert: offen.pruefwert, entscheidung: ja ? "ja" : "nein")
             let ergebnis: AuftragErgebnis = try await frage(.auftragAntwort, inhalt, mit: ja ? .freigabe : .geraet,
                                                             anzeige: "Auftrag an Zero: " + offen.was)
+            guard auftragskarte == offen else { return }
             auftragskarte = nil
             gespraech.aufnehmen([ergebnis.antwort])
         } catch {
@@ -842,15 +897,28 @@ final class Nova: ObservableObject {
     /// Ja oder Nein zu einer Frage. Ein Ja der Stufe „Face ID“ unterschreibt der Freigabe-Schlüssel; dabei fragt das
     /// iPhone selbst nach Face ID und zeigt den Text der Frage.
     func beantworten(_ frage: Frage, ja: Bool) async {
-        guard !frage.kennung.hasPrefix("nova-") else { return }
-        guard gekoppelt else { return }
+        guard !frage.kennung.hasPrefix("nova-"), gekoppelt else { return }
+        kartenLaden()
+        guard kartenstatus.offen(frage), antwortet.insert(frage.kennung).inserted else { return }
+        let start = anmeldung
+        defer { if start == anmeldung { antwortet.remove(frage.kennung) } }
         do {
             let inhalt = FrageAntwort(kennung: frage.kennung, pruefwert: frage.pruefwert, entscheidung: ja ? "ja" : "nein")
             let mitFaceId = ja && frage.stufe == .faceId
             let _: Entschieden = try await self.frage(.frageAntwort, inhalt, mit: mitFaceId ? .freigabe : .geraet, anzeige: frage.text)
-            fragen.removeAll { $0.kennung == frage.kennung }
+            guard start == anmeldung else { return }
+            erledigt(frage)
             meldung = nil
+        } catch NovaFehler.abgelehnt(.schonBeantwortet) {
+            guard start == anmeldung else { return }
+            erledigt(frage)
+            meldung = nil
+        } catch NovaFehler.abgelehnt(.frageUnbekannt) {
+            guard start == anmeldung else { return }
+            fragen.removeAll { $0.kennung == frage.kennung }
+            meldung = "Diese Karte ist nicht mehr offen."
         } catch {
+            guard start == anmeldung else { return }
             melden(error)
         }
     }

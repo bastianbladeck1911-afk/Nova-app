@@ -6,6 +6,7 @@ import SwiftUI
 
 struct GespraechAnsicht: View {
     let menueOeffnen: () -> Void
+    var zeigtMorgen = true
 
     @EnvironmentObject private var nova: Nova
     @EnvironmentObject private var sprecher: Sprecher
@@ -27,116 +28,126 @@ struct GespraechAnsicht: View {
     private var farbe: Tiefblau { .fuer(schema) }
 
     var body: some View {
-        ScrollViewReader { rolle in
-            ScrollView {
-                VStack(alignment: .leading, spacing: Mass.abstand) {
-                    gruss
-                    if !nova.gekoppelt {
-                        VerbindenHinweis(satz: "Damit Nova antworten kann, muss die App einmal mit Nova zu Hause verbunden werden.")
-                    }
-                    if nova.gespraech.mehrAeltere {
-                        Button("Ältere Beiträge zeigen") {
-                            Task {
-                                await nova.aeltereLaden()
+        VStack(spacing: 0) {
+            ScrollViewReader { rolle in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Mass.abstand) {
+                        gruss
+                        if !nova.gekoppelt {
+                            VerbindenHinweis(satz: "Damit Nova antworten kann, muss die App einmal mit Nova zu Hause verbunden werden.")
+                        }
+                        if nova.gespraech.mehrAeltere {
+                            Button("Ältere Beiträge zeigen") {
+                                Task {
+                                    await nova.aeltereLaden()
+                                }
+                            }
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(farbe.tinte2)
+                            .frame(maxWidth: .infinity, minHeight: Mass.fingerziel)
+                        }
+                        ForEach(nova.gespraech.beitraege) { beitrag in
+                            if beitrag.vonNova {
+                                antwort(beitrag.text)
+                            } else {
+                                eigener(beitrag.text)
                             }
                         }
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(farbe.tinte2)
-                        .frame(maxWidth: .infinity, minHeight: Mass.fingerziel)
-                    }
-                    ForEach(nova.gespraech.beitraege) { beitrag in
-                        if beitrag.vonNova {
-                            antwort(beitrag.text)
-                        } else {
-                            eigener(beitrag.text)
+                        if let unterwegs = nova.unterwegs {
+                            eigener(unterwegs)
+                                .opacity(0.6)
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                Text("Nova denkt nach …")
+                                    .font(.subheadline)
+                                    .foregroundStyle(farbe.tinte2)
+                            }
+                            .accessibilityElement(children: .combine)
                         }
-                    }
-                    if let unterwegs = nova.unterwegs {
-                        eigener(unterwegs)
-                            .opacity(0.6)
-                        HStack(spacing: 10) {
-                            ProgressView()
-                            Text("Nova denkt nach …")
-                                .font(.subheadline)
+                        ForEach(nova.fragen) { frage in
+                            FrageKarte(frage: frage)
+                        }
+                        if !nova.weggelegt.isEmpty {
+                            Button {
+                                nova.kartenZurueckholen()
+                            } label: {
+                                Label("Weggelegte Fragen zurückholen", systemImage: "tray.and.arrow.up")
+                                    .font(.subheadline).frame(minHeight: 44)
+                            }.accessibilityIdentifier("karten-zurueck")
+                        }
+                        if let vorschlag = nova.vorschlag {
+                            VorschlagKarte(vorschlag: vorschlag)
+                        }
+                        if let karte = nova.auftragskarte {
+                            AuftragKarteAnsicht(karte: karte)
+                        }
+                        if let meldung = nova.meldung {
+                            Text(meldung)
+                                .font(.footnote)
                                 .foregroundStyle(farbe.tinte2)
                         }
-                        .accessibilityElement(children: .combine)
+                        if !nova.schreibHinweis.isEmpty {
+                            Text(nova.schreibHinweis).font(.footnote).foregroundStyle(farbe.tinte2)
+                        }
+                        if morgenAn && zeigtMorgen { MorgenKarte() }
+                        Color.clear
+                            .frame(height: 1)
+                            .id(GespraechAnsicht.ende)
                     }
-                    ForEach(nova.fragen) { frage in
-                        FrageKarte(frage: frage)
-                    }
-                    if let vorschlag = nova.vorschlag {
-                        VorschlagKarte(vorschlag: vorschlag)
-                    }
-                    if let karte = nova.auftragskarte {
-                        AuftragKarteAnsicht(karte: karte)
-                    }
-                    if let meldung = nova.meldung {
-                        Text(meldung)
-                            .font(.footnote)
-                            .foregroundStyle(farbe.tinte2)
-                    }
-                    if !nova.schreibHinweis.isEmpty {
-                        Text(nova.schreibHinweis).font(.footnote).foregroundStyle(farbe.tinte2)
-                    }
-                    if morgenAn { MorgenKarte() }
-                    Color.clear
-                        .frame(height: 1)
-                        .id(GespraechAnsicht.ende)
+                    .padding(.horizontal, Mass.rand)
+                    .padding(.top, 24)
+                    .padding(.bottom, Mass.abstand)
+                    .frame(maxWidth: 640, alignment: .leading)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, Mass.rand)
-                .padding(.top, 24)
-                .padding(.bottom, Mass.abstand)
-                .frame(maxWidth: 640, alignment: .leading)
-                .frame(maxWidth: .infinity)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            // Wischen von links nach rechts öffnet das Seitenmenü (034). Schräges Scrollen zählt nicht.
-            .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { zug in
-                let weg = zug.translation
-                if weg.width > 70 && abs(weg.height) < weg.width * 0.6 {
-                    tippt = false
-                    menueOeffnen()
-                }
-            })
-            .onChange(of: nova.gespraech.beitraege.last?.nr) { _, _ in
-                nachUnten(rolle)
-            }
-            .onChange(of: nova.unterwegs) { _, offen in
-                if offen == nil && vorlesen {
-                    vorlesen = false
-                    if phase == .active, Morgenblick.offen(Date()), nova.meldung == nil, !zuhoerer.hoert,
-                       let letzte = nova.gespraech.beitraege.last, letzte.vonNova {
-                        sprecher.lies(letzte.text, mit: nova)
+                .clipped()
+                .scrollDismissesKeyboard(.interactively)
+                // Wischen von links nach rechts öffnet das Seitenmenü (034). Schräges Scrollen zählt nicht.
+                .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { zug in
+                    let weg = zug.translation
+                    if weg.width > 70 && abs(weg.height) < weg.width * 0.6 {
+                        tippt = false
+                        menueOeffnen()
                     }
-                }
-                nachUnten(rolle)
-            }
-            .onChange(of: nova.vorschlag) { _, _ in
-                nachUnten(rolle)
-            }
-            .onChange(of: nova.auftragskarte) { _, _ in
-                nachUnten(rolle)
-            }
-            .onChange(of: nova.fragen.count) { _, _ in
-                nachUnten(rolle)
-            }
-            .onChange(of: tippt) { _, offen in            // Tastatur auf: die neueste Nachricht bleibt sichtbar
-                guard offen else { return }
-                Task {
-                    try? await Task.sleep(nanoseconds: 350_000_000)       // erst wenn die Tastatur steht
+                })
+                .onChange(of: nova.gespraech.beitraege.last?.nr) { _, _ in
                     nachUnten(rolle)
                 }
+                .onChange(of: nova.unterwegs) { _, offen in
+                    if offen == nil && vorlesen {
+                        vorlesen = false
+                        if phase == .active, Morgenblick.offen(Date()), nova.meldung == nil, !zuhoerer.hoert,
+                           let letzte = nova.gespraech.beitraege.last, letzte.vonNova {
+                            sprecher.lies(letzte.text, mit: nova)
+                        }
+                    }
+                    nachUnten(rolle)
+                }
+                .onChange(of: nova.vorschlag) { _, _ in
+                    nachUnten(rolle)
+                }
+                .onChange(of: nova.auftragskarte) { _, _ in
+                    nachUnten(rolle)
+                }
+                .onChange(of: nova.fragen.count) { _, _ in
+                    nachUnten(rolle)
+                }
+                .onChange(of: tippt) { _, offen in            // Tastatur auf: die neueste Nachricht bleibt sichtbar
+                    guard offen else { return }
+                    Task {
+                        try? await Task.sleep(nanoseconds: 350_000_000)       // erst wenn die Tastatur steht
+                        nachUnten(rolle)
+                    }
+                }
             }
-        }
-        .background(TiefblauGrund())
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Divider()
             VStack(spacing: 0) {
                 if nova.basis?.eingeschraenkt != true && nova.basis != nil && !zuhoerer.hoert {
                     HStack(spacing: 20) {
                         NavigationLink(value: GedankenZiel.ordnen) {
                             Label("Gedanken ordnen", systemImage: "list.bullet.indent")
                         }
+                        .accessibilityIdentifier("gedanken-ordnen")
                         if sprecher.spricht {
                             Button("Stopp") { sprecher.stopp() }
                         } else if let letzte = nova.gespraech.beitraege.last, letzte.vonNova, sprecher.wahl != "aus" {
@@ -148,7 +159,8 @@ struct GespraechAnsicht: View {
                     if !sprecher.hinweis.isEmpty { Text(sprecher.hinweis).font(.footnote) }
                 }
                 if nova.nurSortieren && nova.basis != nil {
-                    Text("Bis zum Server-Update sortiere ich deine Gedanken. Freier Chat würde auch das Haus abfragen.")
+                    Text("Bis zum Server-Update sortiere ich nur deine Gedanken.")
+                        .accessibilityIdentifier("gedanken-hinweis")
                         .font(.footnote).foregroundStyle(farbe.tinte2).padding(.horizontal, 18)
                 }
                 if nova.chatUngeklaert && !nova.nurSortieren {
@@ -181,7 +193,10 @@ struct GespraechAnsicht: View {
                     return false   // Erst die bestätigte Antwort leert den Entwurf.
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
         }
+        .background(TiefblauGrund())
         .alert("Als neue Frage senden?", isPresented: $neueFrage) {
             Button("Neue Frage senden") {
                 guard phase == .active, vorlage?.betrifft(nova.chatEntwurf) == true,

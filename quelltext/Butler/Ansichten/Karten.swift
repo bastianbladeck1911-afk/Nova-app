@@ -11,7 +11,9 @@ struct JaNeinKarte: View {
     let zusatz: String?
     let ja: String
     let nein: String
+    let weglegen: () -> Void
     let antworten: (Bool) async -> Void
+    @GestureState private var versatz: CGFloat = 0
 
     @Environment(\.colorScheme) private var schema
     @State private var unterwegs = false
@@ -29,6 +31,7 @@ struct JaNeinKarte: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(verbatim: text)
+                        .accessibilityIdentifier("kartenfrage")
                         .font(.body)
                         .foregroundStyle(farbe.tinte)
                     if let zusatz, !zusatz.isEmpty {
@@ -37,11 +40,21 @@ struct JaNeinKarte: View {
                             .foregroundStyle(farbe.tinte2)
                     }
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button(action: weglegen) {
+                    Image(systemName: "tray.and.arrow.down")
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Karte weglegen")
+                .accessibilityHint("Ausblenden ohne zu antworten")
+                .disabled(unterwegs)
             }
             HStack(spacing: 12) {
                 Button(ja) { antworte(true) }
                     .buttonStyle(Hauptknopf(breit: true))
                 Button(nein) { antworte(false) }
+                    .accessibilityIdentifier("kartennein")
                     .buttonStyle(Nebenknopf())
             }
             .disabled(unterwegs)
@@ -50,9 +63,19 @@ struct JaNeinKarte: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glas()
+        .contentShape(Rectangle())
+        .offset(x: versatz)
+        .simultaneousGesture(DragGesture(minimumDistance: 24).updating($versatz) { zug, wert, _ in
+            let d = zug.translation
+            if !unterwegs && -d.width > 1.6 * abs(d.height) { wert = max(-94, d.width * 0.6) }
+        }.onEnded { zug in
+            let d = zug.translation
+            if !unterwegs && d.width < -78 && -d.width > 1.6 * abs(d.height) { weglegen() }
+        })
     }
 
     private func antworte(_ wahl: Bool) {
+        guard !unterwegs else { return }
         unterwegs = true
         Task {
             await antworten(wahl)
@@ -71,7 +94,7 @@ struct FrageKarte: View {
                     text: frage.text,
                     zusatz: frage.empfehlung.isEmpty ? nil : "Empfehlung: \(frage.empfehlung)",
                     ja: frage.stufe == .faceId ? "Ja, mit Face ID" : "Ja",
-                    nein: "Nein") { wahl in
+                    nein: "Nein", weglegen: { nova.weglegen(frage) }) { wahl in
             await nova.beantworten(frage, ja: wahl)
         }
     }
@@ -83,7 +106,7 @@ struct VorschlagKarte: View {
     @EnvironmentObject private var nova: Nova
 
     var body: some View {
-        JaNeinKarte(symbol: "lightbulb", text: vorschlag.text, zusatz: nil, ja: "Ja, mach das", nein: "Nein") { wahl in
+        JaNeinKarte(symbol: "lightbulb", text: vorschlag.text, zusatz: nil, ja: "Ja, mach das", nein: "Nein", weglegen: { nova.vorschlagAusblenden(vorschlag) }) { wahl in
             await nova.vorschlagBeantworten(ja: wahl)
         }
     }
@@ -109,7 +132,7 @@ struct AuftragKarteAnsicht: View {
     }
 
     var body: some View {
-        JaNeinKarte(symbol: "faceid", text: text, zusatz: zusatz, ja: "Ja, an Zero (Face ID)", nein: "Nein") { wahl in
+        JaNeinKarte(symbol: "faceid", text: text, zusatz: zusatz, ja: "Ja, an Zero (Face ID)", nein: "Nein", weglegen: { nova.auftragAusblenden(karte) }) { wahl in
             await nova.auftragBeantworten(ja: wahl)
         }
     }

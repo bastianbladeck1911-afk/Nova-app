@@ -47,9 +47,9 @@ struct ProjekteAnsicht: View {
     /// Die Kacheln der Seite „Stand“: wartet auf dich, läuft, Haus, Stand der Daten. Nur Anzeige.
     private func standKacheln(_ stand: StandGesamt) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let karten = stand.karten, karten.anzahl > 0 {
+            if !nova.fragen.isEmpty {
                 kachel("Wartet auf deine Antwort", symbol: "questionmark.circle",
-                       zeilen: karten.liste.map { $0.text }, zahl: karten.anzahl)
+                       zeilen: nova.fragen.map { $0.text }, zahl: nova.fragen.count)
             }
             if let fragen = stand.fragen, fragen.anzahl > 0 {
                 kachel("Nova hat Fragen an dich", symbol: "text.bubble", zeilen: fragen.liste, zahl: fragen.anzahl)
@@ -78,7 +78,7 @@ struct ProjekteAnsicht: View {
     }
 
     private func leer(_ stand: StandGesamt) -> Bool {
-        (stand.karten?.anzahl ?? 0) == 0 && (stand.fragen?.anzahl ?? 0) == 0 && (stand.auftraege?.anzahl ?? 0) == 0
+        nova.fragen.isEmpty && (stand.fragen?.anzahl ?? 0) == 0 && (stand.auftraege?.anzahl ?? 0) == 0
     }
 
     private func kachel(_ titel: String, symbol: String, zeilen: [String], zahl: Int?) -> some View {
