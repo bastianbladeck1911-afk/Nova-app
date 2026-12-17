@@ -24,6 +24,8 @@ struct Gedanke: Codable, Equatable {
 
 struct Gedankenantwort: Decodable {
     var pause: Bool? = nil
+    var zustand: String? = nil
+    var ab: Int? = nil
     let punkte: [Gedanke]
     let frage, hinweis: String
 }

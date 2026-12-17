@@ -101,7 +101,10 @@ enum Stufe: String, Codable {
 struct Leer: Codable {}
 
 struct BasisAnfang: Codable { let anfang: String }
-struct BasisSitzung: Codable { let sitzung: String }
+struct BasisSitzung: Codable {
+    let sitzung: String
+    var ueberblick: String? = nil
+}
 struct VorleseWunsch: Codable { let sitzung, text: String }
 
 struct SprachAntwort: Codable {
@@ -125,7 +128,11 @@ struct SprachAntwort: Codable {
     }
 }
 
-struct SortierWunsch: Codable { let sitzung, text, bisher: String }
+struct SortierWunsch: Codable {
+    let sitzung, text, bisher: String
+    var vorgang: String? = nil
+    var modus: String? = nil
+}
 struct BasisWunsch: Codable {
     let sitzung, beleg, aktion, wahl, titel: String
     var paket: String? = nil
@@ -149,6 +156,7 @@ struct ChatSenden: Codable {
     let text: String
     let eingabe: String                // "text" oder "sprache"
     var daten: String? = nil           // Termine und Erinnerungen, nur wenn danach gefragt wird (032)
+    var vorgang: String? = nil
 }
 
 struct TagesblickSenden: Codable {
@@ -308,6 +316,7 @@ struct Beitrag: Codable, Identifiable, Equatable {
     let wer: String                    // "nutzer" oder "nova"
     let text: String
     let zeit: Int
+    var vorgang: String? = nil
     var id: Int { nr }
 }
 

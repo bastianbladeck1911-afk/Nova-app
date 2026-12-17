@@ -55,12 +55,27 @@ final class Nova: ObservableObject {
 
     @Published private(set) var schreibHinweis = ""
     private var fachGeraet: String?
-    var schrift: Schreibstand { Schreibstand(chat: chatEntwurf, gedanken: gedankenText, karte: gedankenKarte) }
+    @Published private var chatPruefung: ChatPruefung?
+    var chatUngeklaert: Bool {
+        unterwegs == nil && chatPruefung?.betrifft(chatEntwurf) == true
+    }
+    var nachAbbruchGeaendert: Bool { unterwegs == nil && chatPruefung != nil && !chatUngeklaert }
+    var antwortGefunden: Bool {
+        chatUngeklaert && chatPruefung?.passendeAntwort(gespraech.beitraege) == true
+    }
+    func chatAbschliessen() {
+        guard antwortGefunden else { return }
+        chatPruefung = nil
+        chatEntwurf = ""
+        entwuerfeSichern()
+    }
+    var schrift: Schreibstand { Schreibstand(chat: chatEntwurf, gedanken: gedankenText, karte: gedankenKarte, pruefung: chatPruefung) }
 
     private func entwuerfeOeffnen() {
         guard let geraet = kopplung?.geraet, !geraet.isEmpty, fachGeraet == nil else { return }
         do {
             if let alt = try Entwurfsfach.lesen(geraet), schrift.leer && !alt.leer {
+                chatPruefung = alt.pruefung
                 chatEntwurf = alt.chat
                 gedankenText = alt.gedanken
                 gedankenKarte = alt.karte
@@ -70,15 +85,21 @@ final class Nova: ObservableObject {
         } catch { schreibHinweis = "Ich kann den letzten Entwurf gerade nicht öffnen. Ich überschreibe ihn nicht." }
     }
 
-    func entwuerfeSichern() {
-        guard let geraet = fachGeraet, geraet == kopplung?.geraet else { return }
+    @discardableResult
+    func entwuerfeSichern() -> Bool {
+        guard let geraet = fachGeraet, geraet == kopplung?.geraet else { return false }
         do {
             try Entwurfsfach.sichern(schrift, fuer: geraet)
             if schrift.leer { schreibHinweis = "" }
-        } catch { schreibHinweis = "Dein Entwurf ist gerade nur in der offenen App sicher." }
+            return true
+        } catch {
+            schreibHinweis = "Dein Entwurf ist gerade nur in der offenen App sicher."
+            return false
+        }
     }
 
     private func entwuerfeVerwerfen() {
+        chatPruefung = nil
         chatEntwurf = ""
         gedankenText = ""
         gedankenKarte = Entwurf()
@@ -150,11 +171,14 @@ final class Nova: ObservableObject {
         } catch { return ersatz }
     }
 
-    func ordnen(text: String, bisher: String) async -> Gedankenantwort? {
+    func ordnen(text: String, bisher: String, vorgang: UUID? = nil, stoppen: Bool = false) async -> Gedankenantwort? {
         guard let stand = basis, stand.eingeschraenkt != true else { return nil }
         let start = anmeldung
         do {
-            let eingabe = SortierWunsch(sitzung: stand.sitzung, text: text, bisher: bisher)
+            guard vorgang == nil || stand.fortsetzen == true, !stoppen || vorgang != nil else { return nil }
+            let nummer = vorgang?.uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+            let eingabe = SortierWunsch(sitzung: stand.sitzung, text: text, bisher: bisher,
+                                        vorgang: nummer, modus: stoppen ? "stopp" : nil)
             let antwort: Gedankenantwort = try await frage(.basisSortieren, eingabe)
             guard !Task.isCancelled, start == anmeldung, stand.sitzung == basis?.sitzung else { return nil }
             return antwort
@@ -238,7 +262,7 @@ final class Nova: ObservableObject {
     }
 
     @discardableResult
-    func basisLaden(_ plan: BasisPlan? = nil) async -> Bool {
+    func basisLaden(_ plan: BasisPlan? = nil, mitKosten: Bool = false) async -> Bool {
         guard let alt = basis, !basisLaedt else { return false }
         let start = anmeldung
         basisLaedt = true
@@ -254,7 +278,9 @@ final class Nova: ObservableObject {
                 neu = try await frage(.basisAendern, plan.wunsch, mit: .freigabe,
                                       anzeige: "Die angezeigte Änderung in Nova bestätigen")
             } else {
-                neu = try await frage(.basisLesen, BasisSitzung(sitzung: alt.sitzung))
+                let wunsch = BasisSitzung(sitzung: alt.sitzung,
+                                            ueberblick: mitKosten && alt.fortsetzen == true ? "kosten" : nil)
+                neu = try await frage(.basisLesen, wunsch)
             }
             guard start == anmeldung, gekoppelt, neu.sitzung == alt.sitzung, neu.kosten == 0 else { return false }
             basis = neu
@@ -303,6 +329,12 @@ final class Nova: ObservableObject {
         do {
             return try await einmal(art, inhalt, mit: schluessel, anzeige: anzeige)
         } catch NovaFehler.abgelehnt(.zaehlerAlt) where schluessel == .geraet {
+            // Wiederholen nur bei Lesezugriffen, Ersetzungen oder einmalig verbrauchbaren Antworten.
+            switch art {
+            case .verlaufHolen, .fragenHolen, .frageAntwort, .basisLesen, .hausHolen, .projekteHolen,
+                 .kontenHolen, .tagesblickSenden: break
+            default: throw NovaFehler.abgelehnt(.zaehlerAlt)
+            }
             return try await einmal(art, inhalt, mit: schluessel, anzeige: anzeige)
         }
     }
@@ -544,10 +576,19 @@ final class Nova: ObservableObject {
     private var kalenderBis = Date.distantPast
 
     /// Schickt einen Text an Nova und wartet auf die Antwort. Rückgabe bedeutet nur, dass das Senden begonnen hat.
-    func senden(_ roh: String, gesprochen: Bool) -> Bool {
+    func senden(_ roh: String, gesprochen: Bool, nachAbbruch: Bool = false) -> Bool {
         let text = Gespraech.bereinigt(roh)
-        guard gekoppelt, !nurSortieren, unterwegs == nil, !text.isEmpty, Gespraech.passt(text) else { return false }
+        guard gekoppelt, !nurSortieren, basis?.eingeschraenkt != true, unterwegs == nil,
+              chatEntwurf == roh, !chatUngeklaert, (!nachAbbruchGeaendert || nachAbbruch), !text.isEmpty, Gespraech.passt(text) else { return false }
         let start = anmeldung
+        let vorher = chatPruefung
+        let vorgang = basis?.fortsetzen == true ? UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() : nil
+        chatPruefung = ChatPruefung(text: text, nach: gespraech.beitraege.last?.nr ?? 0, vorgang: vorgang)
+        if kopplung?.geraet.isEmpty == false && !entwuerfeSichern() {
+            chatPruefung = vorher
+            meldung = "Ich kann den Entwurf nicht sicher ablegen. Ich habe ihn nicht gesendet."
+            return false
+        }
         unterwegs = text
         vorschlag = nil
         auftragskarte = nil
@@ -560,14 +601,22 @@ final class Nova: ObservableObject {
                 if !mit && text.lowercased().hasPrefix("und ") { mit = Date() < kalenderBis }
                 let daten = mit ? await KalenderText.holen() : nil
                 guard start == anmeldung else { return }
-                let antwort: ChatAntwort = try await frage(.chatSenden, ChatSenden(text: text, eingabe: gesprochen ? "sprache" : "text", daten: daten))
+                let antwort: ChatAntwort = try await frage(.chatSenden, ChatSenden(text: text, eingabe: gesprochen ? "sprache" : "text", daten: daten, vorgang: vorgang))
                 guard start == anmeldung else { return }
-                if chatEntwurf == roh { chatEntwurf = ""; entwuerfeSichern() }
+                if let vorgang {
+                    guard antwort.beitrag.vorgang == vorgang, antwort.antwort.vorgang == vorgang else {
+                        throw URLError(.cannotParseResponse)
+                    }
+                }
+                chatPruefung = nil
+                if chatEntwurf == roh { chatEntwurf = "" }
+                entwuerfeSichern()
                 gespraech.aufnehmen([antwort.beitrag, antwort.antwort])
                 vorschlag = antwort.vorschlag
                 auftragskarte = antwort.auftrag
             } catch {
-                melden(error)
+                guard start == anmeldung else { return }
+                meldung = "Die Antwort fehlt. Tippe auf „Nach der Antwort sehen“. Ich sende nichts erneut."
             }
             if start == anmeldung { unterwegs = nil }
         }

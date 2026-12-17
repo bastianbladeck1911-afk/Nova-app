@@ -9,6 +9,9 @@ final class Tagesmappe: ObservableObject {
     @Published var meldung = ""
     private var ordner: URL?
     private var gelesen: Data?
+    @Published private(set) var arbeitet = false
+    private var lauf = UUID()
+    @Published private(set) var schritt: LetzteAenderung?
 
     private func ziel() throws -> URL {
         guard let geraet = Merker.lesen()?.geraet, !geraet.isEmpty else { throw CocoaError(.fileReadNoPermission) }
@@ -19,9 +22,12 @@ final class Tagesmappe: ObservableObject {
     }
 
     func schliessen() {
+        lauf = UUID()
+        arbeitet = false
         ordner = nil
         gelesen = nil
         plan = Tagesplan()
+        schritt = nil
         bereit = false
         meldung = ""
     }
@@ -36,6 +42,7 @@ final class Tagesmappe: ObservableObject {
             if FileManager.default.fileExists(atPath: datei.path) {
                 let daten = try Data(contentsOf: datei)
                 plan = try JSONDecoder().decode(Tagesplan.self, from: daten)
+                plan.pause?.nachNeustart()
                 gelesen = daten
             }
             ordner = ort
@@ -50,7 +57,24 @@ final class Tagesmappe: ObservableObject {
             meldung = "Bitte öffne die Aufgabe erneut und prüfe deinen Text."
             return false
         }
-        return schreiben(neu)
+        let vorher = plan
+        guard schreiben(neu) else { return false }
+        if let alt = vorher.punkte.first(where: { $0.id == a.id }),
+           let aktuell = neu.punkte.first(where: { $0.id == a.id }) {
+            schritt = LetzteAenderung(aufgabe: alt, danach: aktuell, fokus: vorher.fokus)
+        } else {
+            schritt = nil
+        }
+        return true
+    }
+
+    func rueckgaengig() {
+        guard bereit, let neu = schritt?.zurueck(in: plan) else {
+            meldung = "Der Eintrag hat sich geändert. Ich lasse den neuen Stand bestehen."
+            schritt = nil
+            return
+        }
+        if schreiben(neu) { schritt = nil }
     }
 
     @discardableResult
@@ -60,13 +84,35 @@ final class Tagesmappe: ObservableObject {
         return schreiben(neu)
     }
 
-    func weiter(_ nova: Nova) async {
-        guard let sitzung = nova.basis?.sitzung, var p = plan.pause, p.starten(Date()),
-              vormerken(p) else { return }
-        let antwort = await nova.ordnen(text: p.text, bisher: "")
-        guard nova.basis?.sitzung == sitzung, plan.pause?.id == p.id else { return }
+    func weiter(_ nova: Nova, jetzt: Date = Date()) async {
+        guard !arbeitet, let sitzung = nova.basis?.sitzung, var p = plan.pause,
+              !p.hatBeleg || nova.basis?.fortsetzen == true, p.starten(jetzt), vormerken(p) else { return }
+        let start = lauf
+        arbeitet = true
+        defer { if start == lauf { arbeitet = false } }
+        let antwort = await nova.ordnen(text: p.text, bisher: "", vorgang: p.hatBeleg ? p.id : nil)
+        guard start == lauf, nova.basis?.sitzung == sitzung, plan.pause?.id == p.id else { return }
         p.ergebnis(antwort, jetzt: Date())
-        vormerken(p)
+        if !vormerken(p) { laden() }
+    }
+
+    /// Ist der Auftrag vielleicht schon auf dem Server, muss die Rücknahme bestätigt sein.
+    func anhalten(_ nova: Nova, _ p: Sortierpause) async -> Bool {
+        guard !arbeitet, plan.pause == p, let sitzung = nova.basis?.sitzung else { return false }
+        if !p.hatBeleg || p.phase == .ungewiss || p.versuche == 0 { return true }
+        let start = lauf
+        arbeitet = true
+        defer { if start == lauf { arbeitet = false } }
+        let a = await nova.ordnen(text: p.text, bisher: "", vorgang: p.id, stoppen: true)
+        guard start == lauf, plan.pause == p, nova.basis?.sitzung == sitzung else { return false }
+        if a?.zustand == "gestoppt" { return true }
+        if let a, a.zustand == "fertig" {
+            var neu = p
+            neu.phase = .wirdGeprueft
+            neu.ergebnis(a, jetzt: Date())
+            vormerken(neu)
+        }
+        return false
     }
 
     private func schreiben(_ neu: Tagesplan) -> Bool {
@@ -76,7 +122,7 @@ final class Tagesmappe: ObservableObject {
             let datei = ort.appendingPathComponent("aktuell")
             let vorher = FileManager.default.fileExists(atPath: datei.path) ? try Data(contentsOf: datei) : nil
             guard gelesen == vorher else { laden(); meldung = "Dein Plan hat sich geändert. Bitte prüfe ihn noch einmal."; return false }
-            if let vorher {
+            if let vorher, !plan.nurPruefung(gegen: neu) {
                 let kopie = ort.appendingPathComponent("vorher-" + UUID().uuidString)
                 try vorher.write(to: kopie, options: [.atomic, .completeFileProtection])
                 guard try Data(contentsOf: kopie) == vorher else { throw CocoaError(.fileWriteUnknown) }

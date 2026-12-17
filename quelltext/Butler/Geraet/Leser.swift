@@ -88,7 +88,7 @@ enum Leser {
             let beginn: Date = eintrag.startDate ?? jetzt
             let kennung: String = eintrag.eventIdentifier ?? "ohne"
             return Termin(id: "\(kennung)-\(beginn.timeIntervalSince1970)", titel: einzeilig(eintrag.title),
-                          beginn: beginn, ganztags: eintrag.isAllDay)
+                          beginn: beginn, ganztags: eintrag.isAllDay, ende: eintrag.endDate)
         }
     }
 

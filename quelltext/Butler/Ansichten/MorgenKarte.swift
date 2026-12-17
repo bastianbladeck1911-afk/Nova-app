@@ -13,6 +13,7 @@ struct MorgenKarte: View {
     @State private var zugeklappt = false
     @State private var einrichten = false
     @State private var cedarFrage = false
+    @State private var zumLesen: String?
 
     var body: some View {
         TimelineView(.everyMinute) { zeit in
@@ -41,7 +42,7 @@ struct MorgenKarte: View {
                                     Button("Stopp") { sprecher.stopp() }
                                 } else if sprecher.wahl != "aus" {
                                     Button {
-                                        if sprecher.wahl == "cedar" { cedarFrage = true }
+                                        if sprecher.wahl == "cedar" { zumLesen = text; cedarFrage = true }
                                         else { lesen() }
                                     } label: {
                                         Label(sprecher.wahl == "cedar" ? "Mit Cedar vorlesen" : "Vorlesen", systemImage: "speaker.wave.2")
@@ -72,13 +73,19 @@ struct MorgenKarte: View {
             .debounce(for: .seconds(2), scheduler: RunLoop.main)) { _ in
                 erneuern += 1
         }
-        .onChange(of: mappe.plan) { _, _ in erneuern += 1 }
+        .onChange(of: mappe.plan.punkte) { _, _ in erneuern += 1 }
+        .onChange(of: text) { _, neu in
+            if zumLesen != neu { cedarFrage = false; zumLesen = nil }
+        }
         .onChange(of: phase) { _, neu in
-            if neu != .active { text = nil; cedarFrage = false }
+            if neu != .active { text = nil; cedarFrage = false; zumLesen = nil }
         }
         .alert("Mit Cedar vorlesen?", isPresented: $cedarFrage) {
-            Button("Einmal vorlesen") { lesen() }
-            Button("Abbrechen", role: .cancel) {}
+            Button("Einmal vorlesen") {
+                if let zumLesen, zumLesen == text, sprecher.wahl == "cedar" { lesen() }
+                zumLesen = nil
+            }
+            Button("Abbrechen", role: .cancel) { zumLesen = nil }
         } message: {
             Text("Der kurze Überblick geht dafür an OpenAI. Wenn Cedar nicht verfügbar ist, übernimmt die iPhone-Stimme.")
         }
