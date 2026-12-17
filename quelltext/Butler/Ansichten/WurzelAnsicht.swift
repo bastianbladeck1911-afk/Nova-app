@@ -118,8 +118,13 @@ struct WurzelAnsicht: View {
         .task(id: phase == .active && nova.basis != nil && wache.verbunden == true && mappe.bereit) {
             guard phase == .active, nova.basis != nil, wache.verbunden == true, mappe.bereit else { return }
             while !Task.isCancelled {
+                if case .nichtErreichbar = nova.stand {
+                    await nova.auffrischen()
+                    if case .verbunden = nova.stand { await nova.tagesblickSenden() }
+                }
+                guard !Task.isCancelled, nova.basis != nil else { return }
                 await mappe.weiter(nova)
-                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                do { try await Task.sleep(for: .seconds(45)) } catch { return }
             }
         }
         .environmentObject(nova)

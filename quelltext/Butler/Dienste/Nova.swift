@@ -70,12 +70,17 @@ final class Nova: ObservableObject {
         } catch { schreibHinweis = "Ich kann den letzten Entwurf gerade nicht öffnen. Ich überschreibe ihn nicht." }
     }
 
-    func entwuerfeSichern() {
-        guard let geraet = fachGeraet, geraet == kopplung?.geraet else { return }
+    @discardableResult
+    func entwuerfeSichern() -> Bool {
+        guard let geraet = fachGeraet, geraet == kopplung?.geraet else { return false }
         do {
             try Entwurfsfach.sichern(schrift, fuer: geraet)
             if schrift.leer { schreibHinweis = "" }
-        } catch { schreibHinweis = "Dein Entwurf ist gerade nur in der offenen App sicher." }
+            return true
+        } catch {
+            schreibHinweis = "Dein Entwurf ist gerade nur in der offenen App sicher."
+            return false
+        }
     }
 
     private func entwuerfeVerwerfen() {
@@ -150,11 +155,14 @@ final class Nova: ObservableObject {
         } catch { return ersatz }
     }
 
-    func ordnen(text: String, bisher: String) async -> Gedankenantwort? {
+    func ordnen(text: String, bisher: String, vorgang: UUID? = nil, stoppen: Bool = false) async -> Gedankenantwort? {
         guard let stand = basis, stand.eingeschraenkt != true else { return nil }
         let start = anmeldung
         do {
-            let eingabe = SortierWunsch(sitzung: stand.sitzung, text: text, bisher: bisher)
+            guard vorgang == nil || stand.fortsetzen == true, !stoppen || vorgang != nil else { return nil }
+            let nummer = vorgang?.uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+            let eingabe = SortierWunsch(sitzung: stand.sitzung, text: text, bisher: bisher,
+                                        vorgang: nummer, modus: stoppen ? "stopp" : nil)
             let antwort: Gedankenantwort = try await frage(.basisSortieren, eingabe)
             guard !Task.isCancelled, start == anmeldung, stand.sitzung == basis?.sitzung else { return nil }
             return antwort
@@ -303,6 +311,12 @@ final class Nova: ObservableObject {
         do {
             return try await einmal(art, inhalt, mit: schluessel, anzeige: anzeige)
         } catch NovaFehler.abgelehnt(.zaehlerAlt) where schluessel == .geraet {
+            // Wiederholen nur bei Lesezugriffen, Ersetzungen oder einmalig verbrauchbaren Antworten.
+            switch art {
+            case .verlaufHolen, .fragenHolen, .frageAntwort, .basisLesen, .hausHolen, .projekteHolen,
+                 .kontenHolen, .tagesblickSenden: break
+            default: throw NovaFehler.abgelehnt(.zaehlerAlt)
+            }
             return try await einmal(art, inhalt, mit: schluessel, anzeige: anzeige)
         }
     }
