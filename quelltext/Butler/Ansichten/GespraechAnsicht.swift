@@ -157,7 +157,7 @@ struct GespraechAnsicht: View {
                             Text("Im Verlauf steht eine passende Antwort. Dein Text ist noch hier.")
                             Button("Entwurf abschließen") { nova.chatAbschliessen() }
                         } else {
-                            Text("Dein Text bleibt stehen. Ich prüfe nur den Verlauf. Eine neue Frage kannst du direkt schreiben.")
+                            Text("Dein Text bleibt hier. Nach einem Neustart kann die Antwort fehlen. Eine geänderte Frage sende ich erst nach deinem Ja.")
                             Button("Nach der Antwort sehen") { Task { await nova.auffrischen() } }
                         }
                     }.font(.subheadline).padding(.horizontal, 16)

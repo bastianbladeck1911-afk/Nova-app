@@ -582,7 +582,8 @@ final class Nova: ObservableObject {
               chatEntwurf == roh, !chatUngeklaert, (!nachAbbruchGeaendert || nachAbbruch), !text.isEmpty, Gespraech.passt(text) else { return false }
         let start = anmeldung
         let vorher = chatPruefung
-        chatPruefung = ChatPruefung(text: text, nach: gespraech.beitraege.last?.nr ?? 0)
+        let vorgang = basis?.fortsetzen == true ? UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() : nil
+        chatPruefung = ChatPruefung(text: text, nach: gespraech.beitraege.last?.nr ?? 0, vorgang: vorgang)
         if kopplung?.geraet.isEmpty == false && !entwuerfeSichern() {
             chatPruefung = vorher
             meldung = "Ich kann den Entwurf nicht sicher ablegen. Ich habe ihn nicht gesendet."
@@ -600,8 +601,13 @@ final class Nova: ObservableObject {
                 if !mit && text.lowercased().hasPrefix("und ") { mit = Date() < kalenderBis }
                 let daten = mit ? await KalenderText.holen() : nil
                 guard start == anmeldung else { return }
-                let antwort: ChatAntwort = try await frage(.chatSenden, ChatSenden(text: text, eingabe: gesprochen ? "sprache" : "text", daten: daten))
+                let antwort: ChatAntwort = try await frage(.chatSenden, ChatSenden(text: text, eingabe: gesprochen ? "sprache" : "text", daten: daten, vorgang: vorgang))
                 guard start == anmeldung else { return }
+                if let vorgang {
+                    guard antwort.beitrag.vorgang == vorgang, antwort.antwort.vorgang == vorgang else {
+                        throw URLError(.cannotParseResponse)
+                    }
+                }
                 chatPruefung = nil
                 if chatEntwurf == roh { chatEntwurf = "" }
                 entwuerfeSichern()

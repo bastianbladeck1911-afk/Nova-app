@@ -44,6 +44,18 @@ final class AblaufTests: XCTestCase {
         XCTAssertEqual(leitung.nachrichten.count, anzahl)
     }
 
+    func testZuordnungAuchBeiFalscherUhr() {
+        let v = UUID().uuidString
+        let merk = ChatPruefung(text: "Probe", nach: 0, vorgang: v)
+        let a = Beitrag(nr: 12, wer: "nutzer", text: "Probe", zeit: 1, vorgang: v)
+        let b = Beitrag(nr: 14, wer: "nova", text: "Ja", zeit: 1, vorgang: v)
+        let anders = Beitrag(nr: 13, wer: "nova", text: "Ja", zeit: 1)
+        XCTAssertTrue(merk.passendeAntwort([a, anders, b]))
+        XCTAssertFalse(merk.passendeAntwort([a, anders]))
+        XCTAssertFalse(merk.passendeAntwort([a, b, b]))
+        XCTAssertFalse(merk.passendeAntwort([b, a]))
+    }
+
     func testNurPassendeNeueAntwortZaehlt() {
         let merk = ChatPruefung(text: "Probe", nach: 4)
         let paar = [Beitrag(nr: 5, wer: "nutzer", text: "Probe", zeit: 1),
