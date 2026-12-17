@@ -10,7 +10,15 @@ struct ButlerApp: App {
 
     var body: some Scene {
         WindowGroup {
+            #if APP_TESTS && targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("-kartentest") {
+                KartentestAnsicht()
+            } else {
+                WurzelAnsicht()
+            }
+            #else
             WurzelAnsicht()
+            #endif
         }
     }
 }
