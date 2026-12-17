@@ -156,6 +156,7 @@ struct ChatSenden: Codable {
     let text: String
     let eingabe: String                // "text" oder "sprache"
     var daten: String? = nil           // Termine und Erinnerungen, nur wenn danach gefragt wird (032)
+    var vorgang: String? = nil
 }
 
 struct TagesblickSenden: Codable {
@@ -315,6 +316,7 @@ struct Beitrag: Codable, Identifiable, Equatable {
     let wer: String                    // "nutzer" oder "nova"
     let text: String
     let zeit: Int
+    var vorgang: String? = nil
     var id: Int { nr }
 }
 
