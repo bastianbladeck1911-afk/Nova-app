@@ -11,6 +11,7 @@ final class Tagesmappe: ObservableObject {
     private var gelesen: Data?
     @Published private(set) var arbeitet = false
     private var lauf = UUID()
+    @Published private(set) var schritt: LetzteAenderung?
 
     private func ziel() throws -> URL {
         guard let geraet = Merker.lesen()?.geraet, !geraet.isEmpty else { throw CocoaError(.fileReadNoPermission) }
@@ -26,6 +27,7 @@ final class Tagesmappe: ObservableObject {
         ordner = nil
         gelesen = nil
         plan = Tagesplan()
+        schritt = nil
         bereit = false
         meldung = ""
     }
@@ -55,7 +57,24 @@ final class Tagesmappe: ObservableObject {
             meldung = "Bitte öffne die Aufgabe erneut und prüfe deinen Text."
             return false
         }
-        return schreiben(neu)
+        let vorher = plan
+        guard schreiben(neu) else { return false }
+        if let alt = vorher.punkte.first(where: { $0.id == a.id }),
+           let aktuell = neu.punkte.first(where: { $0.id == a.id }) {
+            schritt = LetzteAenderung(aufgabe: alt, danach: aktuell, fokus: vorher.fokus)
+        } else {
+            schritt = nil
+        }
+        return true
+    }
+
+    func rueckgaengig() {
+        guard bereit, let neu = schritt?.zurueck(in: plan) else {
+            meldung = "Der Eintrag hat sich geändert. Ich lasse den neuen Stand bestehen."
+            schritt = nil
+            return
+        }
+        if schreiben(neu) { schritt = nil }
     }
 
     @discardableResult
@@ -103,7 +122,7 @@ final class Tagesmappe: ObservableObject {
             let datei = ort.appendingPathComponent("aktuell")
             let vorher = FileManager.default.fileExists(atPath: datei.path) ? try Data(contentsOf: datei) : nil
             guard gelesen == vorher else { laden(); meldung = "Dein Plan hat sich geändert. Bitte prüfe ihn noch einmal."; return false }
-            if let vorher {
+            if let vorher, !plan.nurPruefung(gegen: neu) {
                 let kopie = ort.appendingPathComponent("vorher-" + UUID().uuidString)
                 try vorher.write(to: kopie, options: [.atomic, .completeFileProtection])
                 guard try Data(contentsOf: kopie) == vorher else { throw CocoaError(.fileWriteUnknown) }

@@ -14,6 +14,9 @@ struct GespraechAnsicht: View {
         Binding(get: { nova.chatEntwurf }, set: { nova.chatEntwurf = $0 })
     }
     @State private var vorlesen = false
+    @State private var neueFrage = false
+    @State private var neuGesprochen = false
+    @State private var vorlage: ChatPruefung?
     @State private var zumOrdnen = false
     @AppStorage(AppAblauf.morgen.schluessel) private var morgenAn = true
     @Environment(\.scenePhase) private var phase
@@ -148,7 +151,18 @@ struct GespraechAnsicht: View {
                     Text("Bis zum Server-Update sortiere ich deine Gedanken. Freier Chat würde auch das Haus abfragen.")
                         .font(.footnote).foregroundStyle(farbe.tinte2).padding(.horizontal, 18)
                 }
-                Chatzeile(tippt: $tippt, bereit: nova.gekoppelt && nova.unterwegs == nil && !nova.basisLaedt,
+                if nova.chatUngeklaert && !nova.nurSortieren {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if nova.antwortGefunden {
+                            Text("Im Verlauf steht eine passende Antwort. Dein Text ist noch hier.")
+                            Button("Entwurf abschließen") { nova.chatAbschliessen() }
+                        } else {
+                            Text("Dein Text bleibt stehen. Ich prüfe nur den Verlauf. Eine neue Frage kannst du direkt schreiben.")
+                            Button("Nach der Antwort sehen") { Task { await nova.auffrischen() } }
+                        }
+                    }.font(.subheadline).padding(.horizontal, 16)
+                }
+                Chatzeile(tippt: $tippt, bereit: nova.gekoppelt && nova.unterwegs == nil && !nova.basisLaedt && !nova.chatUngeklaert,
                           text: eingabe, gedanken: nova.nurSortieren) { text, gesprochen in
                     sprecher.stopp()
                     if nova.nurSortieren {
@@ -156,11 +170,30 @@ struct GespraechAnsicht: View {
                         zumOrdnen = nova.zumSortieren(text, gesprochen: gesprochen)
                         return false
                     }
+                    if nova.nachAbbruchGeaendert {
+                        neuGesprochen = gesprochen
+                        vorlage = ChatPruefung(text: text, nach: 0)
+                        neueFrage = true
+                        return false
+                    }
                     let angenommen = nova.senden(text, gesprochen: gesprochen)
                     if angenommen { vorlesen = gesprochen && Morgenblick.offen(Date()) }
                     return false   // Erst die bestätigte Antwort leert den Entwurf.
                 }
             }
+        }
+        .alert("Als neue Frage senden?", isPresented: $neueFrage) {
+            Button("Neue Frage senden") {
+                guard phase == .active, vorlage?.betrifft(nova.chatEntwurf) == true,
+                      nova.nachAbbruchGeaendert else { return }
+                if nova.senden(nova.chatEntwurf, gesprochen: neuGesprochen, nachAbbruch: true) {
+                    vorlesen = neuGesprochen && Morgenblick.offen(Date())
+                }
+                vorlage = nil
+            }
+            Button("Abbrechen", role: .cancel) { vorlage = nil }
+        } message: {
+            Text("Deine vorige Frage könnte schon angekommen sein. Möchtest du den geänderten Text als neue Frage senden?")
         }
         .navigationDestination(isPresented: $zumOrdnen) {
             GedankenAnsicht(ausChat: true)
@@ -194,6 +227,7 @@ struct GespraechAnsicht: View {
             await nova.auffrischen()
         }
         .onChange(of: phase) { _, neu in                  // zurück in der App: neue Nachrichten holen
+            if neu != .active { vorlage = nil; neueFrage = false; vorlesen = false }
             if neu == .active {
                 Task { await nova.auffrischen() }
             }

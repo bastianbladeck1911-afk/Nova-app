@@ -101,7 +101,10 @@ enum Stufe: String, Codable {
 struct Leer: Codable {}
 
 struct BasisAnfang: Codable { let anfang: String }
-struct BasisSitzung: Codable { let sitzung: String }
+struct BasisSitzung: Codable {
+    let sitzung: String
+    var ueberblick: String? = nil
+}
 struct VorleseWunsch: Codable { let sitzung, text: String }
 
 struct SprachAntwort: Codable {

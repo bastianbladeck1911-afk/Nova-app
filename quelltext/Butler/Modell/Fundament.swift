@@ -23,6 +23,15 @@ enum MeineSeite: String, Identifiable, Hashable, CaseIterable {
     }
 }
 
+struct Sprachkosten: Decodable {
+    let tag, monat, maxTag, maxMonat: Int
+
+    static func dollar(_ wert: Int) -> String {
+        let betrag = Double(wert) / 1_000_000
+        return betrag.formatted(.number.locale(Locale(identifier: "de_DE")).precision(.fractionLength(2...6))) + " USD"
+    }
+}
+
 struct Tagesverbrauch: Decodable {
     let karten, cedar, pausen: Int
 }
@@ -39,6 +48,7 @@ struct MeineBasis: Decodable {
     var hausFest: Bool? = nil
     var fortsetzen: Bool? = nil
     var heute: Tagesverbrauch? = nil
+    var stimme: Sprachkosten? = nil
     var luecke: Bool? = nil
     var zeitwahl: [String: Bool]? = nil
     var spaeter: [WartendeKarte]? = nil

@@ -117,6 +117,7 @@ struct FundamentAnsicht: View {
 
     @ViewBuilder private func konten(_ s: MeineBasis) -> some View {
         Section {
+            NavigationLink { BankAutoAnsicht() } label: { Label("Bank und Auto · Beispiele", systemImage: "building.columns") }
             NavigationLink { PostAnsicht() } label: { Label("Meine Post", systemImage: "envelope") }
             NavigationLink { PrivatwahlAnsicht() } label: { Label("Meine iCloud-Auswahl", systemImage: "calendar") }
         }.listRowBackground(farbe.flaeche)
@@ -235,7 +236,7 @@ struct FundamentAnsicht: View {
 
     @ViewBuilder private func schutz(_ s: MeineBasis) -> some View {
         Section {
-            LabeledContent("Erlaubte Zusatzkosten", value: "0 €")
+            LabeledContent("Vorgabe für Zusatzkosten", value: "0 €")
             LabeledContent("Ruhezeit", value: s.ruhe == "lang" ? "21 bis 9 Uhr" : "22 bis 8 Uhr")
             Button(s.ruhe == "lang" ? "22 bis 8 Uhr wählen" : "21 bis 9 Uhr wählen") {
                 let lang = s.ruhe != "lang"

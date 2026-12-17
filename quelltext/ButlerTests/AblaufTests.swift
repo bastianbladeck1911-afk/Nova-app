@@ -16,6 +16,48 @@ private final class TestLeitung: Verbindung {
 }
 
 final class AblaufTests: XCTestCase {
+    @MainActor
+    func testAntwortFehltDerselbeTextBleibtGesperrt() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        await mitHausSchutz(app, leitung)
+        app.chatEntwurf = "Beispiel"
+        leitung.antworten = [nil]
+        XCTAssertTrue(app.senden("Beispiel", gesprochen: false))
+        for _ in 0..<120 {
+            if app.unterwegs == nil { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(app.chatEntwurf, "Beispiel")
+        XCTAssertTrue(app.chatUngeklaert)
+        let anzahl = leitung.nachrichten.count
+        app.chatEntwurf = " Beispiel "
+        XCTAssertFalse(app.senden(" Beispiel ", gesprochen: false))
+        XCTAssertEqual(leitung.nachrichten.count, anzahl)
+        let daten = try JSONEncoder().encode(app.schrift)
+        let kopie = try JSONDecoder().decode(Schreibstand.self, from: daten)
+        XCTAssertTrue(kopie.pruefung?.betrifft("Beispiel") == true)
+        app.chatEntwurf = "Anderes Thema"
+        XCTAssertFalse(app.chatUngeklaert)
+        XCTAssertTrue(app.nachAbbruchGeaendert)
+        XCTAssertFalse(app.senden("Anderes Thema", gesprochen: false))
+        XCTAssertEqual(leitung.nachrichten.count, anzahl)
+    }
+
+    func testNurPassendeNeueAntwortZaehlt() {
+        let merk = ChatPruefung(text: "Probe", nach: 4)
+        let paar = [Beitrag(nr: 5, wer: "nutzer", text: "Probe", zeit: 1),
+                    Beitrag(nr: 6, wer: "nova", text: "Ja", zeit: 1)]
+        XCTAssertTrue(merk.passendeAntwort(paar))
+        let erster = ChatPruefung(text: "Probe", nach: 0, jetzt: Date(timeIntervalSince1970: 1))
+        XCTAssertTrue(erster.passendeAntwort(paar))
+        let alt = ChatPruefung(text: "Probe", nach: 0, jetzt: Date(timeIntervalSince1970: 100))
+        XCTAssertFalse(alt.passendeAntwort(paar))
+        XCTAssertFalse(merk.passendeAntwort([paar[0]]))
+        XCTAssertFalse(ChatPruefung(text: "Probe", nach: 5).passendeAntwort(paar))
+        XCTAssertFalse(ChatPruefung(text: "Neu", nach: 4).passendeAntwort(paar))
+    }
+
     let verlauf = #"{"ok":true,"grund":"ok","daten":{"beitraege":[],"mehr":false}}"#
     let fragen = #"{"ok":true,"grund":"ok","daten":{"fragen":[]}}"#
     let alt = #"{"ok":false,"grund":"zaehler_alt"}"#
