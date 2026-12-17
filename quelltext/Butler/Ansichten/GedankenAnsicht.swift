@@ -29,7 +29,7 @@ struct GedankenAnsicht: View {
     @State private var bestaetigtGerade = false
     private var farbe: Tiefblau { .fuer(schema) }
     private var leer: Bool { entwurf.punkte.isEmpty && entwurf.frage.isEmpty && entwurf.platz.isEmpty }
-    private var gesperrt: Bool { arbeit != nil || bestaetigtGerade || nova.basisLaedt }
+    private var gesperrt: Bool { arbeit != nil || bestaetigtGerade || nova.basisLaedt || mappe.arbeitet }
 
     var body: some View {
         List {
@@ -48,14 +48,20 @@ struct GedankenAnsicht: View {
                     if pause.phase == .ergebnis {
                         Button("Karte ansehen") {
                             guard leer, text.isEmpty, !gesperrt else { return }
-                            guard mappe.vormerken(nil) else { hinweis = mappe.meldung; return }
-                            nova.davor = nil
-                            entwurf = Entwurf(punkte: pause.punkte, frage: pause.frage, ursprung: pause.frage.isEmpty ? "" : pause.text)
+                            uebernehmen(pause)
                         }.disabled(!leer || !text.isEmpty || gesperrt)
                     } else {
                         Button("Als Entwurf zurückholen") {
                             guard text.isEmpty, !gesperrt else { return }
-                            if mappe.vormerken(nil) { text = pause.text }
+                            Task {
+                                let sicher = await mappe.anhalten(nova, pause)
+                                guard sicher, text.isEmpty, mappe.plan.pause == pause else {
+                                    hinweis = "Der Auftrag bleibt erhalten. Bitte prüfe seinen Stand."
+                                    return
+                                }
+                                text = pause.text
+                                if nova.entwuerfeSichern() { mappe.vormerken(nil) }
+                            }
                         }.disabled(!text.isEmpty || gesperrt)
                     }
                 }
@@ -209,7 +215,9 @@ struct GedankenAnsicht: View {
                     Button("Stopp") {
                         arbeit?.cancel()
                         arbeit = nil
-                        hinweis = "Abgebrochen. Prüfe deinen Text vor dem erneuten Senden."
+                        hinweis = mappe.plan.pause?.hatBeleg == true
+                            ? "Ich frage den Stand später ab. Tippe nicht noch einmal auf Senden."
+                            : "Abgebrochen. Prüfe deinen Text vor dem erneuten Senden."
                     }
                 }
             } else if bestaetigtGerade {
@@ -257,6 +265,15 @@ struct GedankenAnsicht: View {
         return true
     }
 
+    private func uebernehmen(_ p: Sortierpause) {
+        guard p.phase == .ergebnis, mappe.plan.pause == p, leer, text.isEmpty else { return }
+        nova.davor = nil
+        entwurf = Entwurf(punkte: p.punkte, frage: p.frage, ursprung: p.frage.isEmpty ? "" : p.text)
+        if nova.entwuerfeSichern() {
+            if !mappe.vormerken(nil) { hinweis = mappe.meldung }
+        }
+    }
+
     private func sortieren(_ roh: String, vorlesen: Bool) -> Bool {
         guard !gesperrt else { return false }
         let neu = roh.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -269,6 +286,27 @@ struct GedankenAnsicht: View {
         sprecher.stopp()
         tippt = false
         hinweis = ""
+        if leer, nova.basis?.fortsetzen == true {
+            guard mappe.plan.pause == nil else {
+                hinweis = "Hier wartet noch eine Sortierung. Dein neuer Text bleibt stehen."
+                return false
+            }
+            let p = Sortierpause.eingang(neu, jetzt: Date())
+            guard mappe.vormerken(p) else { hinweis = mappe.meldung; return false }
+            if text == roh { text = ""; nova.entwuerfeSichern() }
+            arbeit = Task {
+                await mappe.weiter(nova)
+                guard !Task.isCancelled else { return }
+                arbeit = nil
+                guard let stand = mappe.plan.pause, stand.id == p.id, stand.phase == .ergebnis,
+                      leer, text.isEmpty else { return }
+                uebernehmen(stand)
+                if vorlesen && sichtbar && phase == .active && Morgenblick.offen(Date()) {
+                    sprecher.lies(entwurf.lesetext, mit: nova)
+                }
+            }
+            return false
+        }
         arbeit = Task {
             let antwort = await nova.ordnen(text: neu, bisher: bisher)
             guard !Task.isCancelled else { return }

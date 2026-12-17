@@ -125,7 +125,11 @@ struct SprachAntwort: Codable {
     }
 }
 
-struct SortierWunsch: Codable { let sitzung, text, bisher: String }
+struct SortierWunsch: Codable {
+    let sitzung, text, bisher: String
+    var vorgang: String? = nil
+    var modus: String? = nil
+}
 struct BasisWunsch: Codable {
     let sitzung, beleg, aktion, wahl, titel: String
     var paket: String? = nil

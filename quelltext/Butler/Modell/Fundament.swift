@@ -23,6 +23,10 @@ enum MeineSeite: String, Identifiable, Hashable, CaseIterable {
     }
 }
 
+struct Tagesverbrauch: Decodable {
+    let karten, cedar, pausen: Int
+}
+
 struct MeineBasis: Decodable {
     let sitzung, beleg: String
     let konten: [ProbeKonto]
@@ -33,6 +37,9 @@ struct MeineBasis: Decodable {
     let sicherung, still: Bool
     let eingeschraenkt: Bool?
     var hausFest: Bool? = nil
+    var fortsetzen: Bool? = nil
+    var heute: Tagesverbrauch? = nil
+    var luecke: Bool? = nil
     var zeitwahl: [String: Bool]? = nil
     var spaeter: [WartendeKarte]? = nil
 
