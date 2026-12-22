@@ -26,10 +26,10 @@ final class SpielTests: XCTestCase {
                !web.isLoading, web.url?.isFileURL == true {
                 let bereit = try? await web.evaluateJavaScript("""
                 (() => {
-                  const feld = document.getElementById('bild');
+                  const feld = document.getElementById('feld');
                   return document.readyState === 'complete' && !document.hidden &&
-                    feld && feld.width > 0 && feld.height > 0 &&
-                    typeof window.appZustand === 'function' && typeof window.ladenAntwort === 'function';
+                    feld && feld.clientWidth > 0 && feld.clientHeight > 0 &&
+                    typeof window.appZustand === 'function' && !document.getElementById('aktion').disabled;
                 })()
                 """)
                 if bereit as? Bool == true { gefunden = web; break }
@@ -40,6 +40,15 @@ final class SpielTests: XCTestCase {
         XCTAssertEqual(bild.url?.lastPathComponent, "index.html")
         let offen = try await bild.evaluateJavaScript("""
         (() => {
+          const el = id => document.getElementById(id);
+          el('karte').click();
+          if (el('blattNeu').hidden || el('liste').querySelectorAll('button').length !== 6) return false;
+          el('zu').click();
+          el('werk').click();
+          if (el('liste').querySelectorAll('button').length !== 12) return false;
+          el('zu').click();
+          el('dorf').click();
+          if (el('klassik').hidden || typeof window.ladenAntwort !== 'function') return false;
           document.querySelector('#reiter [data-r="karte"]').click();
           const tafel = document.getElementById('tafel');
           return tafel.classList.contains('offen') && tafel.textContent.trim().length > 0;
@@ -57,12 +66,13 @@ final class SpielTests: XCTestCase {
 
     func testSpeicherUeberNeustart() throws {
         let platz = "lichterdorf.pruefung"
-        let speicher = Spielstand()
-        defer { speicher.setzen(platz, nil) }
+        let ort = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let speicher = Spielstand(datei:ort)
+        defer { try? FileManager.default.removeItem(at:ort) }
         speicher.setzen(platz, "erste Runde")
         speicher.setzen("fremd", "nicht speichern")
         func lesen() throws -> [String: String] {
-            try JSONDecoder().decode([String: String].self, from: Data(Spielstand().alsJSON().utf8))
+            try JSONDecoder().decode([String: String].self, from: Data(Spielstand(datei:ort).alsJSON().utf8))
         }
         XCTAssertEqual(try lesen()[platz], "erste Runde")
         XCTAssertNil(try lesen()["fremd"])
@@ -70,6 +80,25 @@ final class SpielTests: XCTestCase {
         XCTAssertEqual(try lesen()[platz], "erste Runde")
         speicher.setzen(platz, nil)
         XCTAssertNil(try lesen()[platz])
+    }
+
+    func testDorfUndStaubBleibenGetrennt() throws {
+        let ort = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let alt = ["lichterdorf.platz.A":"vorher"]
+        let original = try JSONEncoder().encode(alt)
+        try original.write(to:ort)
+        let a = Spielstand(datei:ort), b = Spielstand(datei:ort)
+        XCTAssertTrue(a.setzen("lichterdorf.staub.v1.0","erste Runde"))
+        XCTAssertTrue(b.setzen("lichterdorf.platz.B","weiter"))
+        let neu = try JSONDecoder().decode([String:String].self,from:Data(contentsOf:ort))
+        XCTAssertEqual(neu.count,3)
+        XCTAssertEqual(neu["lichterdorf.platz.A"],"vorher")
+        XCTAssertEqual(try Data(contentsOf:ort.appendingPathExtension("vor-staub")),original)
+        let kaputt = Data("defekt".utf8)
+        try kaputt.write(to:ort)
+        XCTAssertNil(a.snapshot())
+        XCTAssertFalse(b.setzen("lichterdorf.staub.v1.1","neu"))
+        XCTAssertEqual(try Data(contentsOf:ort),kaputt)
     }
 
     @MainActor

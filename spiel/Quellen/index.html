@@ -112,9 +112,43 @@ html.gross #toast{font-size:17px}
 html.gross #rate,html.gross #dorfname{font-size:16px}
 html.gross #glanzText{font-size:14px}
 html.gross .eintrag,html.gross .karte p,html.gross #tafel p{font-size:18px}
+#staub{position:fixed;inset:0;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 8px);background:radial-gradient(ellipse at 60% 44%,#203557,#0a122a 62%,#070d1d);color:#effcff;font:15px/1.3 ui-rounded,system-ui,sans-serif}
+#staub [hidden],#staub[hidden],#heim[hidden],#klassik[hidden]{display:none!important}
+#staub button,#heim{font:700 14px/1.15 system-ui;color:#e6f4ff;background:#21314e;border:1px solid #ffffff20;border-radius:17px;padding:12px 9px;min-height:44px;box-shadow:none}
+#staub button:active{transform:scale(.97)}
+#staub button:disabled{opacity:.55}
+#staub .kopfzeile,#staub .werte,#staub .titel,#tank{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#staub small{display:block;color:#90d9f9;font-size:10px;font-weight:800;letter-spacing:2px}
+#staub strong{font-size:21px}
+#punkte{color:#ffd077;background:#372d37;padding:8px 13px;border-radius:20px}
+#staub .fort{height:7px;border-radius:10px;background:#ffffff1a;overflow:hidden;margin:9px 0 6px}
+#staub i{display:block;height:100%;background:linear-gradient(90deg,#33dfce,#acffb2);border-radius:8px}
+#staub .werte,#tank{font-size:13px;font-weight:650;color:#b9c9e6}
+#feld{display:block;position:relative;flex:1;min-height:0;width:100%;touch-action:none}
+#meldung{text-align:center;color:#a6f6ed;font-size:14px;min-height:21px}
+#start{text-align:center;padding:7px 0}
+#start h1{font-size:clamp(28px,5vh,48px);line-height:1;margin:4px 0 6px;letter-spacing:-1.6px}
+#start p{margin:0 auto 5px;max-width:340px;color:#c5d5ef;font-size:14px}
+#tank .fort{flex:1;height:10px;margin:12px 0}
+#tank i{background:#ffbf62}
+#staub nav{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:6px;margin-top:8px}
+#staub #aktion{background:#87f5cf;color:#062e33;font-size:16px;min-height:54px}
+#staub #dorf{background:none;color:#b5c5e0;border:none}
+#heim{position:fixed;z-index:2;right:10px;top:calc(env(safe-area-inset-top) + 76px);padding:6px;font-size:11px;min-height:34px}
+#blattNeu{position:absolute;inset:calc(env(safe-area-inset-top) + 15px) 6px 0;background:#101b32;border-radius:24px 24px 0 0;padding:16px 12px calc(env(safe-area-inset-bottom) + 14px);display:flex;flex-direction:column;box-shadow:0 -16px 70px #020515bb}
+#staub .titel{padding:0 6px 12px}
+#staub h2{margin:0;font-size:19px}
+#liste{overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain}
+#liste *{touch-action:pan-y}
+#liste h3{margin:16px 4px 6px;color:#8bebd8;font-size:15px}
+#liste button{width:100%;text-align:left;margin:3px 0;display:flex;align-items:center;justify-content:space-between;gap:6px}
+#liste em{display:block;font:12px/1.35 system-ui;color:#bed2e9;margin-top:4px}
+#liste b{color:#ffdc91;white-space:nowrap}
+@media(max-height:650px){#staub{padding-top:calc(env(safe-area-inset-top) + 6px)}#start small{display:none}#staub #aktion{min-height:44px}#staub nav{margin-top:3px}#staub button{padding:9px 5px;font-size:12px}}
+#speicherWarnung{position:fixed;top:env(safe-area-inset-top);left:0;right:0;z-index:100;padding:10px;background:#752830;color:white;font:600 14px system-ui;text-align:center;pointer-events:none}
 </style>
 </head>
-<body>
+<body><div id="klassik" hidden>
 <canvas id="bild" role="img"></canvas>
 <header id="oben">
   <div class="zeile">
@@ -951,7 +985,8 @@ var Logik = (function () {
 })();
 </script>
 
-<script id="spiel">
+</div><script id="spiel">
+function starteDorf(){
 (function () {
 'use strict';
 var L = Logik;
@@ -2100,6 +2135,328 @@ if (BEWEIS != null) {
   })();
 }
 })();
+}
 </script>
-</body>
-</html>
+<main id="staub">
+ <div class="kopfzeile"><div><small id="sektor"></small><strong id="ort"></strong></div><b id="punkte"></b></div>
+ <div class="fort"><i id="strecke"></i></div>
+ <div class="werte"><span id="sauber"></span><span id="kette"></span></div>
+ <canvas id="feld" aria-label="Ziehe die Düse über die schmutzigen Stellen."></canvas>
+ <div id="meldung" role="status"></div>
+ <div id="start"><small>STAUBPILOT · 01</small><h1>Lichtreflex</h1><p id="auftrag"></p></div>
+ <div id="tank"><div class="fort"><i id="ladung"></i></div><span id="menge"></span></div>
+ <nav><button id="karte">Zonen</button><button id="aktion"></button><button id="werk">Werkstatt</button></nav>
+ <button id="dorf">Zum bisherigen Dorfspiel</button>
+ <div id="blattNeu" hidden><div class="titel"><h2 id="titel"></h2><button id="zu">Fertig</button></div><div id="liste"></div></div>
+</main>
+<button id="heim" hidden>✦ Lichtreflex</button>
+<div role="alert" id="speicherWarnung" hidden></div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const zones = [
+ ['Korallensaum','#58e5cb','#125087','Sand'],
+ ['Honigkrater','#ffcf69','#b34352','Harz'],
+ ['Fliedermeer','#e2a1ff','#5133a9','Splitter'],
+ ['Eisgarten','#adf6ff','#256aca','Frost'],
+ ['Glutbucht','#ff956e','#922566','Asche'],
+ ['Polarlicht','#bbff85','#148c96','Sternenerz']
+];
+const perks = [
+ ['Weitwinkel','Reichweite +10 %'],['Doppeldüse','Ein Partikel mehr pro Zug'],['Wirbel','Längere Serien +0,3 s'],
+ ['Turbine','Saugzeit −12 %'],['Brecher','Harte Krusten schneller lösen'],['Impuls','Jeder 12. bis 6. Zug räumt den Umkreis'],
+ ['Frachtraum','Tank +8'],['Schleuse','Entladen −0,12 s'],['Rückfluss','Bonus pro vollem Tank +4'],
+ ['Prisma','Serienbonus +1'],['Sortierer','Jedes fünfte Teil bringt mehr Licht'],['Leuchtfeuer','Sektorbonus +25 %']
+];
+const key = 'lichterdorf.staub.v1.', count = n => 75+15*n;
+const empty = () => ({v:1,seq:0,n:0,coins:0,lv:perks.map(()=>0),hp:[],cargo:0,done:false,round:0});
+function fresh(n){
+ return Array.from({length:count(n)},(_,i)=>1+(n>=2 && i%5===0?1:0)+(n>=6 && i%7===0?1:0));
+}
+function valid(x){
+ const num = n=>Number.isSafeInteger(n)&&n>=0;
+ if(!x||x.v!==1||![x.seq,x.n,x.coins,x.round,x.cargo].every(num)||x.n>=18||
+ !Array.isArray(x.lv)||x.lv.length!==12||!x.lv.every(k=>num(k)&&k<=4)||
+ x.cargo>24+8*x.lv[6]||!Array.isArray(x.hp)||x.hp.length!==count(x.n))return false;
+ const max=fresh(x.n);
+ return x.hp.every((k,i)=>num(k)&&k<=max[i]) && x.done===!x.hp.some(Boolean);
+}
+let s=empty(), damaged=false, storageError=false;
+for(let i=0;i<2;i++){
+ let local;
+ try{local=localStorage.getItem(key+i)}catch{storageError=true}
+ for(const raw of [local,window.APP_SPEICHER?.[key+i]]){
+  if(raw==null) continue;
+  try{
+   const {d,p}=JSON.parse(raw), candidate=JSON.parse(d);
+   if(Logik.pruefsumme(d)!==p||!valid(candidate))throw Error();
+   if(candidate.seq>s.seq)s=candidate;
+  }catch{damaged=true}
+ }
+}
+const blocked=window.dateiFehlt===true||(damaged&&!s.seq);
+let dateiFehler=false;
+window.speicherFehler=()=>{
+ dateiFehler=true;
+ const warn=$('speicherWarnung');
+ warn.hidden=false;
+ warn.textContent='Datei nicht gespeichert. Spiel bitte geöffnet lassen.';
+};
+if(!s.seq)s.hp=fresh(0);
+const level=i=>s.lv[i], capacity=()=>24+8*level(6);
+const zone=()=>zones[Math.floor(s.n/3)];
+const bridge=window.webkit?.messageHandlers;
+let classic=false;
+function save(){
+ if(blocked||classic||dateiFehler)return;
+ s.seq++;
+ const k=key+s.seq%2,d=JSON.stringify(s),v=JSON.stringify({d,p:Logik.pruefsumme(d)});
+ try{localStorage.setItem(k,v);storageError=localStorage.getItem(k)!==v}catch{storageError=true}
+ try{bridge?.speichern?.postMessage({k,v})}catch{storageError=true}
+}
+let audio;
+function sound(high){
+ if(!audio||audio.state!=='running')return;
+ try{
+  const osc=audio.createOscillator(),amp=audio.createGain(),t=audio.currentTime;
+  osc.frequency.setValueAtTime(high?520:160+(combo%8)*18,t);
+  osc.frequency.exponentialRampToValueAtTime(high?1040:340+(combo%8)*22,t+.07);
+  amp.gain.setValueAtTime(.025,t);amp.gain.exponentialRampToValueAtTime(.0001,t+.105);
+  osc.connect(amp);amp.connect(audio.destination);osc.start(t);osc.stop(t+.11);
+ }catch{}
+}
+let buzzAt=0;
+function buzz(type){
+ if(performance.now()-buzzAt<110&&type!=='erfolg')return;
+ buzzAt=performance.now();
+ try{bridge?.ruckeln?.postMessage(type)}catch{}
+}
+const cv=$('feld'),g=cv.getContext('2d'),bg=document.createElement('canvas'),b=bg.getContext('2d');
+const tau=Math.PI*2;
+let W,H,R,X,Y,dots=[],fx=[],pointer=null,active=false,last=0,next=0,combo=0,streak=0,turn=0,unload=0;
+let nozzle={x:0,y:0};
+function circle(c,x,y,r,color){
+ c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,tau);c.fill();
+}
+function layout(){
+ W=cv.clientWidth;H=cv.clientHeight;
+ if(!W||!H)return;
+ const scale=Math.min(2,window.devicePixelRatio||1);
+ for(const c of [cv,bg]){c.width=W*scale;c.height=H*scale;c.getContext('2d').scale(scale,scale)}
+ X=W/2;Y=H/2;R=Math.min(W*.442,H*.418);
+ nozzle={x:X,y:Y+R*.84};fx=[];
+ let seed=127+s.n*821+s.round*31;
+ function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+ const [,light,dark]=zone();
+ for(let i=0;i<85;i++)circle(b,rand()*W,rand()*H,rand()*1.3,'#c7eaff88');
+ b.save();b.translate(X,Y);b.rotate(-.27);
+ b.lineWidth=2;b.strokeStyle=light+'65';b.beginPath();b.ellipse(0,0,R*1.14,R*.52,0,0,tau);b.stroke();b.restore();
+ const glow=b.createRadialGradient(X,Y,R*.86,X,Y,R*1.19);
+ glow.addColorStop(0,light+'95');glow.addColorStop(1,light+'00');
+ circle(b,X,Y,R*1.19,glow);
+ const grad=b.createRadialGradient(X-R*.4,Y-R*.55,0,X,Y,R);
+ grad.addColorStop(0,'#e1fff9');grad.addColorStop(.4,light);grad.addColorStop(1,dark);
+ circle(b,X,Y,R,grad);b.save();b.clip();
+ for(let j=0;j<12;j++){
+  b.beginPath();
+  for(let i=-R;i<=R;i+=3)b.lineTo(X+i,Y-R+j*R*.18+Math.sin(i/R*4+s.n+j*.44)*R*.09);
+  b.strokeStyle=j%3?'#ffffff24':dark+'30';b.lineWidth=R*.09;b.stroke();
+ }
+ for(let i=0;i<25;i++){
+  const x=X+(rand()*2-1)*R,y=Y+(rand()*2-1)*R,r=R*(.03+rand()*.1);
+  circle(b,x,y+2,r,'#ffffff50');circle(b,x,y,r,dark+'50');
+ }
+ b.restore();
+ dots=s.hp.map((_,i)=>{
+  const a=i*2.39996+s.n+rand()*.14,r=Math.sqrt((i+.25)/s.hp.length)*R*.94;
+  return {x:X+r*Math.cos(a),y:Y+r*Math.sin(a),r:R/Math.sqrt(s.hp.length)*(.82+rand()*.52),a};
+ });
+}
+const reach=()=>Math.max(31,R*.235)*(1+level(0)*.10);
+function render(t){
+ g.drawImage(bg,0,0,W,H);
+ const [,light]=zone();
+ dots.forEach(({x,y,r,a},i)=>{
+  if(!s.hp[i])return;
+  circle(g,x,y+2,r,'#0c102692');
+  circle(g,x,y,r,['#4a4050','#534859','#393749'][i%3]);
+  circle(g,x+r*.47,y-r*.4,r*.61,'#625262');
+  circle(g,x-r*.28,y-r*.33,r*.27,'#95808a');
+  if(s.hp[i]>1){g.strokeStyle=s.hp[i]===3?'#ffa466':'#e7d2bb';g.lineWidth=2;g.beginPath();g.arc(x,y,r*.63,a,a+3.8);g.stroke()}
+  if(i%11===0)circle(g,x,y,r*.21,'#ffd072');
+ });
+ if(s.done)return;
+ const {x,y}=nozzle;
+ fx=fx.filter(p=>t-p.t<240);
+ for(const p of fx){
+  const u=(t-p.t)/240,v=1-u;
+  circle(g,p.x*v+x*u+Math.sin(u*Math.PI)*13,p.y*v+y*u,2+v*5,p.color);
+ }
+ g.save();g.translate(x,y);
+ if(pointer!==null&&!unload){
+  circle(g,0,0,reach(),'#ffffff18');
+  g.strokeStyle='#cffff5';g.lineWidth=2;
+  for(let i=0;i<3;i++){let a=t*.009+i*tau/3;g.beginPath();g.arc(0,0,reach(),a,a+1.4);g.stroke()}
+ }
+ g.rotate(-.32);
+ g.fillStyle='#19243e';g.beginPath();g.roundRect(-12,0,24,41,9);g.fill();
+ g.fillStyle='#faac4f';g.beginPath();g.roundRect(-9,6,18,29,6);g.fill();
+ circle(g,0,0,19,'#17243d');circle(g,0,0,15,light);circle(g,0,0,11,'#08132a');
+ g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.arc(0,0,8,t*.006,t*.006+3);g.stroke();g.restore();
+}
+function status(){
+ const left=s.hp.filter(Boolean).length,pct=Math.floor(100*(1-left/s.hp.length));
+ $('sektor').textContent='ZONE '+(1+Math.floor(s.n/3))+' / 6   ·   SEKTOR '+(s.n%3+1)+' / 3';
+ $('ort').textContent=zone()[0];
+ $('punkte').textContent='✦ '+s.coins.toLocaleString('de-DE');
+ $('strecke').style.width=pct+'%';
+ $('sauber').textContent=pct+' % sauber · '+left+' übrig';
+ $('kette').textContent=combo>=3?'Serie × '+combo:zone()[3];
+ $('ladung').style.width=s.cargo/capacity()*100+'%';
+ $('menge').textContent='Tank '+s.cargo+' / '+capacity();
+ $('start').hidden=active&&!s.done;
+ $('tank').hidden=!active||s.done;
+ $('start').querySelector('small').textContent=s.done?'SEKTOR GEREINIGT':'STAUBPILOT · '+(s.n+1)+' / 18';
+ $('start').querySelector('h1').textContent=s.done?(s.n===17?'Himmel klar!':'Sauber!'):'Lichtreflex';
+ $('auftrag').textContent=s.done?'Bonus ✦ '+bonus()+' · '+(s.n===17?'Alle Zonen geschafft. Die Ausrüstung bleibt.':'Die nächste Landung ist bereit.'):'Zieh die Düse durch den Staub. Sammle Licht und rüste deinen Sauger auf.';
+ $('aktion').textContent=s.done?(s.n===17?'Neue Runde':'Weiter →'):active?'Pause':s.seq?'Weiter':'Loslegen';
+ $('aktion').disabled=blocked;
+ $('dorf').disabled=window.dateiFehlt===true;
+ $('dorf').hidden=active;
+ $('meldung').textContent=blocked?'Spielstand beschädigt · bleibt erhalten':storageError?'Lokaler Speicher nicht bestätigt':unload?'Tank wird geleert …':active&&!s.done?(left<=5?'Letzte Flecken · auf die Punkte ziehen':'Gedrückt halten und ziehen'):'';
+}
+function bonus(){return (80+20*s.n)*(1+level(11)*.25)}
+function suck(t){
+ if(t<next||unload||s.done)return;
+ const dist=p=>Math.hypot(p.x-nozzle.x,p.y-nozzle.y);
+ const pulse=level(5)&&((turn+1)%(14-2*level(5))===0);
+ const near=[];
+ for(let i=0;i<dots.length;i++)if(s.hp[i]&&dist(dots[i])<=reach()*(pulse?1.8:1))near.push(i);
+ if(!near.length)return;
+ near.sort((i,j)=>dist(dots[i])-dist(dots[j]));
+ turn++;
+ next=t+126*(1-.12*level(3));
+ if(t-streak>1100+300*level(2))combo=0;
+ streak=t;
+ for(const i of near.slice(0,pulse?12:2+level(1))){
+  const p=dots[i];
+  s.hp[i]=Math.max(0,s.hp[i]-1-(level(4)>0&&turn%(5-level(4))===0?2:0));
+  fx.push({...p,t,color:s.hp[i]?'#ff8b79':'#fff3a1'});
+  if(s.hp[i])continue;
+  combo++;s.cargo++;
+  s.coins+=2+Math.floor(s.n/4)+(combo>=6?1+level(9):0)+(i%5===0?level(10)*2:0);
+  if(s.cargo>=capacity()){
+   s.coins+=4*level(8);unload=t+850-120*level(7);break;
+  }
+ }
+ if(!s.hp.some(Boolean)){
+  s.done=true; s.coins+=bonus();s.cargo=0;unload=0;pointer=null;combo=0;
+  sound(true);buzz('erfolg');save();status();layout();
+ }else{if(turn%2===1)sound(false);buzz(pulse?'mittel':'leicht');status()}
+}
+let frame=0,dirty=false;
+function animate(t){
+ frame=0;
+ if(classic||document.hidden||!$('blattNeu').hidden)return;
+ if(unload&&t>=unload){s.cargo=0;unload=0;status();dirty=true}
+ if(combo&&t-streak>1100+300*level(2)){combo=0;status()}
+ if(active&&pointer!==null&&!s.done&&t>=next&&!unload){
+  const before=turn;suck(t);if(before!==turn)dirty=true;
+ }
+ if(dirty&&t-last>600){save();dirty=false;last=t}
+ render(t);
+ if(active&&!s.done&&(pointer!==null||fx.length||unload||combo||dirty))wake();
+}
+function wake(){if(!frame)frame=requestAnimationFrame(animate)}
+function release(){
+ if(pointer!==null||dirty)save();
+ pointer=null;dirty=false;
+}
+function move(e){
+ const r=cv.getBoundingClientRect();
+ nozzle={x:Math.min(W,Math.max(0,e.clientX-r.left)),y:Math.min(H,Math.max(0,e.clientY-r.top))};
+}
+cv.onpointerdown=e=>{
+ if(!active||pointer!==null||s.done||!e.isPrimary)return;
+ try{
+  if(navigator.audioSession)navigator.audioSession.type='ambient';
+  if(!audio)audio=new AudioContext();
+  if(audio.state==='suspended')audio.resume().catch(()=>{});
+ }catch{}
+ cv.setPointerCapture(e.pointerId);pointer=e.pointerId;move(e);wake();
+};
+cv.onpointermove=e=>{if(pointer===e.pointerId)move(e)};
+cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=e=>{if(pointer===e.pointerId)release()};
+function pause(){
+ release();active=false;combo=0;status();layout();wake();
+}
+$('aktion').onclick=()=>{
+ if(blocked)return;
+ if(active&&!s.done){pause();return}
+ if(s.done){
+  if(s.n===17){s.round++;s.n=0}else s.n++;
+  s.hp=fresh(s.n);s.done=false;turn=0;
+ }
+ active=true;save();status();layout();wake();
+};
+function panel(shop){
+ release();$('blattNeu').hidden=false;
+ $('titel').textContent=shop?'Werkstatt · ✦ '+s.coins:'Reise · '+(s.n+(s.done?1:0))+' / 18';
+ const list=$('liste');list.replaceChildren();
+ function row(name,desc,label,click){
+  const btn=document.createElement('button'),text=document.createElement('span'),more=document.createElement('em'),right=document.createElement('b');
+  text.textContent=name;more.textContent=desc;right.textContent=label;
+  text.append(more);btn.append(text,right);btn.disabled=!click;
+  if(click)btn.onclick=click;list.append(btn);
+ }
+ if(!shop){
+  zones.forEach(([name,,,material],j)=>{
+   const progress=Math.min(3,Math.max(0,s.n+(s.done?1:0)-3*j));
+   row(name,material+' · '+progress+' / 3 Sektoren',progress===3?'Fertig':s.n>=3*j?'Hier':'Gesperrt',null);
+  });
+  return;
+ }
+ perks.forEach(([name,desc],i)=>{
+  if(i%3===0){const h=document.createElement('h3');h.textContent=['01 · Düse','02 · Antrieb','03 · Tank','04 · Licht'][i/3];list.append(h)}
+  const rank=level(i),price=(30+(i%3)*25)*(rank+1)**2;
+  const locked=i%3&&level(i-1)<2;
+  row(name+' · '+rank+'/4',locked?'Benötigt '+perks[i-1][0]+' Stufe 2':desc,rank===4?'Max.':locked?'Gesperrt':'✦ '+price,
+   !blocked&&!locked&&rank<4&&s.coins>=price?()=>{
+    if(level(i)!==rank||s.coins<price)return;
+    const pos=list.scrollTop;s.coins-=price;s.lv[i]++;save();buzz('mittel');status();panel(true);list.scrollTop=pos;
+   }:null);
+ });
+}
+$('karte').onclick=()=>panel(false);
+$('werk').onclick=()=>panel(true);
+$('zu').onclick=()=>{$('blattNeu').hidden=true;layout();wake()};
+$('dorf').onclick=()=>{
+ if(window.dateiFehlt===true)return;
+ const pl=['lichterdorf.platz.A','lichterdorf.platz.B'];
+ const verfuegbar=pl.map(k=>{
+  let lokal;
+  try{lokal=localStorage.getItem(k)}catch{}
+  return [lokal,window.APP_SPEICHER?.[k]].filter(x=>x!=null);
+ });
+ if(verfuegbar.some(p=>p.length)){
+  let ok=false;
+  for(const a of [...verfuegbar[0],null])for(const b of [...verfuegbar[1],null]){
+   try{if(Logik.laden({getItem:k=>k===pl[0]?a:b})){ok=true;break}}catch{}
+  }
+  if(!ok){$('meldung').textContent='Dorfstand nicht lesbar · bleibt erhalten';return}
+ }
+ release();audio?.close();classic=true;$('staub').hidden=true;$('klassik').hidden=false;$('heim').hidden=false;
+ starteDorf();
+};
+$('heim').onclick=()=>{window.appZustand?.('hintergrund');if(bridge?.neuLaden)bridge.neuLaden.postMessage(true);else location.reload()};
+window.appZustand=state=>{if(state==='hintergrund')pause();else wake()};
+document.addEventListener('visibilitychange',()=>{if(!classic){if(document.hidden)pause();else{layout();wake()}}});
+window.addEventListener('pagehide',release);
+window.addEventListener('resize',()=>{if(!classic){release();layout();wake()}});
+if(s.cargo===capacity())s.cargo=0;
+status();layout();wake();
+})();
+
+</script></body></html>

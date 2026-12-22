@@ -1,16 +1,8 @@
-# Meisterbude (Auftrag 031): baut das Spiel und lädt es zu TestFlight (nur interne Tester).
-name: Spiel
+name: Lichtreflex · iOS-Prüfung
 on:
   push:
-    branches: [main, "pruefung/app-tests"]
-    paths: ["spiel/**", "bauablauf/simulatortests.py", "bauablauf/sperrtest.py", ".github/workflows/spiel.yml"]
-  workflow_dispatch:
-    inputs:
-      ziel:
-        description: Nur testen oder nach erfolgreicher Prüfung zu TestFlight
-        type: choice
-        options: [pruefen, testflight]
-        default: pruefen
+    branches: ["pruefung/lichtreflex-2212"]
+    paths: ["spiel/**", ".github/workflows/spiel.yml"]
 permissions:
   contents: read
 defaults:
@@ -18,13 +10,14 @@ defaults:
     shell: bash
 concurrency:
   group: spiel-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 env:
   XCODE_PFAD: /Applications/Xcode_26.3.app
   XCODEGEN_ADRESSE: "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip"
   XCODEGEN_PRUEFSUMME: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
 jobs:
   pruefen:
+    if: github.event.repository.private == false && github.event.repository.fork == false && github.actor == github.repository_owner && github.ref == 'refs/heads/pruefung/lichtreflex-2212'
     strategy:
       fail-fast: false
       matrix:
@@ -36,11 +29,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /spiel/
+            /bauablauf/simulatortests.py
+            /bauablauf/sperrtest.py
       - name: Feste Xcode-Version wählen
         run: sudo xcode-select -s "$XCODE_PFAD"
       - name: XcodeGen holen und Prüfsumme vergleichen
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_ADRESSE"
+          curl --proto "=https" --proto-redir "=https" -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_ADRESSE"
           echo "$XCODEGEN_PRUEFSUMME  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
       - name: Sperre gegen fehlende und fehlerhafte Tests prüfen
@@ -52,60 +50,46 @@ jobs:
       - name: Lichtreflex im iPhone-Simulator testen
         run: cd spiel && python3 -B ../bauablauf/simulatortests.py Spiel ${{ matrix.bildschirm }}
 
-  testflight:
+  archiv:
     needs: pruefen
-    runs-on: macos-15-intel   # eigener Vorrat an Rechnern, kostenlos (öffentliches Projekt)
+    if: needs.pruefen.result == 'success' && github.event.repository.private == false && github.event.repository.fork == false && github.actor == github.repository_owner && github.ref == 'refs/heads/pruefung/lichtreflex-2212'
+    runs-on: macos-15-intel
     timeout-minutes: 30
-    if: needs.pruefen.result == 'success' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && (github.event_name == 'push' && !contains(github.event.head_commit.message, '[nur testen]') || github.event_name == 'workflow_dispatch' && inputs.ziel == 'testflight')
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /spiel/
+            /bauablauf/simulatortests.py
+            /bauablauf/sperrtest.py
       - name: Feste Xcode-Version wählen
         run: sudo xcode-select -s "$XCODE_PFAD"
       - name: XcodeGen holen und Prüfsumme vergleichen
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_ADRESSE"
+          curl --proto "=https" --proto-redir "=https" -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_ADRESSE"
           echo "$XCODEGEN_PRUEFSUMME  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
-      - name: Bauen ohne Unterschrift
-        env:
-          TEAM_KENNUNG: ${{ secrets.TEAM_KENNUNG }}
+      - name: Gerätearchiv ohne Signierung und ohne Verteilung prüfen
         run: |
-          [[ "$TEAM_KENNUNG" =~ ^[A-Z0-9]{10}$ ]]
+          set -euo pipefail
           cd spiel
-          sed -i '' -e "s/TEAM-KENNUNG-PLATZHALTER/$TEAM_KENNUNG/" project.yml
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+          archiv="$RUNNER_TEMP/Spiel.xcarchive"
           xcodebuild archive -project Spiel.xcodeproj -scheme Spiel -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/Spiel.xcarchive" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=1.1.0 CURRENT_PROJECT_VERSION="$(date -u +%Y%m%d%H%M)"
-          for app in "$RUNNER_TEMP/Spiel.xcarchive/Products/Applications/"*.app; do codesign --force --sign - --timestamp=none "$app"; done
-      - name: Apple-Schlüssel als Datei ablegen (erst jetzt, unmittelbar vor dem Hochladen)
-        env:
-          APPLE_SCHLUESSEL: ${{ secrets.APPLE_SCHLUESSEL }}
-        run: |
-          umask 077
-          # Am iPhone gehen beim Kopieren leicht Zeilenumbrüche oder Striche verloren: Rahmen entfernen und neu setzen.
-          # Ausgegeben wird nie etwas vom Inhalt, nur ein fester Fehlersatz.
-          export LC_ALL=C
-          KERN=$(printf '%s' "$APPLE_SCHLUESSEL" | sed -E 's#[^A-Za-z0-9+/=]*(BEGIN|END) PRIVATE KEY[^A-Za-z0-9+/=]*# #g' | tr -d '[:space:]')
-          if [[ ! "$KERN" =~ ^[A-Za-z0-9+/]+={0,2}$ ]] || (( ${#KERN} < 150 || ${#KERN} > 400 )); then
-            echo "::error::APPLE_SCHLUESSEL passt nicht: Es muss der ganze Text der Schlüssel-Datei hinein (${#KERN} Zeichen gefunden, erwartet rund 200)."; exit 1
-          fi
-          { echo "-----BEGIN PRIVATE KEY-----"; printf '%s\n' "$KERN" | fold -w 64; echo "-----END PRIVATE KEY-----"; } > "$RUNNER_TEMP/apple-schluessel.p8"
-          openssl pkey -in "$RUNNER_TEMP/apple-schluessel.p8" -noout >/dev/null 2>&1 || { echo "::error::APPLE_SCHLUESSEL ist unvollständig oder verändert: Der Text ergibt keinen Schlüssel."; exit 1; }
-      - name: Zu TestFlight hochladen (nur interne Tester)
-        env:
-          TEAM_KENNUNG: ${{ secrets.TEAM_KENNUNG }}
-          APPLE_SCHLUESSEL_KENNUNG: ${{ secrets.APPLE_SCHLUESSEL_KENNUNG }}
-          APPLE_AUSSTELLER_KENNUNG: ${{ secrets.APPLE_AUSSTELLER_KENNUNG }}
-        run: |
-          cp bauablauf/export-optionen.plist "$RUNNER_TEMP/export-optionen.plist"
-          /usr/libexec/PlistBuddy -c "Add :teamID string $TEAM_KENNUNG" "$RUNNER_TEMP/export-optionen.plist"
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Spiel.xcarchive" -exportPath "$RUNNER_TEMP/ausgabe" \
-            -exportOptionsPlist "$RUNNER_TEMP/export-optionen.plist" \
-            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/apple-schluessel.p8" \
-            -authenticationKeyID "$APPLE_SCHLUESSEL_KENNUNG" -authenticationKeyIssuerID "$APPLE_AUSSTELLER_KENNUNG"
-      - name: Schlüssel-Datei entfernen, auch nach einem Fehler
-        if: always()
-        run: rm -f "$RUNNER_TEMP/apple-schluessel.p8"
+            -archivePath "$archiv" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION=1.1.0 CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" >"$RUNNER_TEMP/archiv.log" 2>&1
+          python3 -IB - "$archiv" <<'PYTHON'
+          from pathlib import Path
+          import sys, plistlib
+          apps=list((Path(sys.argv[1])/'Products/Applications').glob('*.app'))
+          if len(apps)!=1: raise SystemExit('App-Ziel nicht eindeutig')
+          app=apps[0]
+          info=plistlib.loads((app/'Info.plist').read_bytes())
+          if info.get('CFBundleIdentifier')!='de.ttsg.beta' or info.get('CFBundleDisplayName')!='Lichtreflex':
+              raise SystemExit('Falsches App-Ziel')
+          if (app/'index.html').read_bytes()!=Path('Quellen/index.html').read_bytes():
+              raise SystemExit('Spieleinstieg weicht ab')
+          print('Gerätearchiv mit geprüftem Spieleinstieg, ohne Signierung und Verteilung')
+          PYTHON

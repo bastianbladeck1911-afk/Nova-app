@@ -1,40 +1,50 @@
 import Foundation
 
-/// Spielstand als Datei im App-Ordner (Application Support/spielstand.json), zusätzlich zu localStorage im WebView.
-/// Inhalt: die zwei Speicherplätze des Spiels (Schlüssel -> Text mit Prüfsumme), so wie index.html sie schreibt.
-/// Das Spiel entscheidet beim Laden selbst, welche Fassung gültig und neuer ist.
+/// Gemeinsame Datei für Dorf und Staub. Nur fehlende Dateien gelten als leer.
 final class Spielstand {
+    private static let zugriff = NSLock()
     private let datei: URL?
-    private var plaetze: [String: String] = [:]
-
-    init() {
+    init(datei: URL? = nil) {
+        if let datei { self.datei = datei; return }
         let ordner = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                   appropriateFor: nil, create: true)
-        datei = ordner?.appendingPathComponent("spielstand.json")
-        if let datei = datei,
-           let daten = try? Data(contentsOf: datei),
-           let liste = try? JSONSerialization.jsonObject(with: daten) as? [String: String] {
-            plaetze = liste
-        }
+        self.datei = ordner?.appendingPathComponent("spielstand.json")
     }
 
-    /// Setzt oder löscht (wert == nil) einen Platz und schreibt die Datei sofort (atomar: nie halb geschrieben).
-    func setzen(_ schluessel: String, _ wert: String?) {
-        guard schluessel.hasPrefix("lichterdorf."), schluessel.count <= 64 else { return }
-        if let wert = wert {
-            guard wert.utf8.count <= 4_000_000 else { return }
-            plaetze[schluessel] = wert
-        } else {
-            plaetze.removeValue(forKey: schluessel)
-        }
-        guard let datei = datei, let daten = try? JSONSerialization.data(withJSONObject: plaetze) else { return }
-        try? daten.write(to: datei, options: [.atomic])
+    private func lesen(_ ort: URL) throws -> [String:String] {
+        do { return try JSONDecoder().decode([String:String].self, from: Data(contentsOf: ort)) }
+        catch let fehler as CocoaError where fehler.code == .fileReadNoSuchFile { return [:] }
     }
 
-    /// Alle Plätze als JSON-Objekt (wird beim Seitenstart als window.APP_SPEICHER eingesetzt).
-    func alsJSON() -> String {
-        guard let daten = try? JSONSerialization.data(withJSONObject: plaetze),
-              let text = String(data: daten, encoding: .utf8) else { return "{}" }
-        return text
+    /// Die erste Änderung einer bestehenden Datei erhält eine unveränderte Rückkopie.
+    @discardableResult
+    func setzen(_ schluessel: String, _ wert: String?) -> Bool {
+        guard let datei, schluessel.hasPrefix("lichterdorf."), schluessel.count <= 64,
+              (wert?.utf8.count ?? 0) <= 4_000_000 else { return false }
+        Self.zugriff.lock()
+        defer { Self.zugriff.unlock() }
+        do {
+            var liste = try lesen(datei)
+            if liste[schluessel] == wert { return true }
+            let sicherung = datei.appendingPathExtension("vor-staub")
+            let fm = FileManager.default
+            if !liste.isEmpty && !fm.fileExists(atPath:sicherung.path) {
+                try fm.copyItem(at:datei,to:sicherung)
+                guard try lesen(sicherung) == liste else { return false }
+            }
+            liste[schluessel] = wert
+            try JSONEncoder().encode(liste).write(to:datei,options:.atomic)
+            return try lesen(datei) == liste
+        } catch { return false }
     }
+
+    func snapshot() -> String? {
+        Self.zugriff.lock()
+        defer { Self.zugriff.unlock() }
+        guard let datei, let liste = try? lesen(datei),
+              let daten = try? JSONEncoder().encode(liste) else { return nil }
+        return String(data:daten,encoding:.utf8)
+    }
+
+    func alsJSON() -> String { snapshot() ?? "{}" }
 }

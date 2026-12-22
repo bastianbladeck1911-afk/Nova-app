@@ -24,7 +24,7 @@ final class Bruecke: NSObject, ObservableObject, WKScriptMessageHandler, WKNavig
     func ansichtBauen() -> WKWebView {
         let einstellung = WKWebViewConfiguration()
         let inhalt = einstellung.userContentController
-        for name in ["speichern", "ruckeln", "laden"] {
+        for name in ["speichern", "ruckeln", "laden", "neuLaden"] {
             inhalt.add(self, name: name)
         }
         einstellung.dataDetectorTypes = []
@@ -55,7 +55,9 @@ final class Bruecke: NSObject, ObservableObject, WKScriptMessageHandler, WKNavig
     private func seiteLaden(_ ansicht: WKWebView) {
         let inhalt = ansicht.configuration.userContentController
         inhalt.removeAllUserScripts()
-        inhalt.addUserScript(WKUserScript(source: "window.APP_SPEICHER = \(speicher.alsJSON());",
+        let stand = speicher.snapshot()
+        let quelle = "window.APP_SPEICHER = \(stand ?? "{}"); window.dateiFehlt = \(stand == nil);"
+        inhalt.addUserScript(WKUserScript(source: quelle,
                                           injectionTime: .atDocumentStart, forMainFrameOnly: true))
         guard let datei = Self.spielDatei() else { return }
         ansicht.loadFileURL(datei, allowingReadAccessTo: datei)
@@ -94,7 +96,12 @@ final class Bruecke: NSObject, ObservableObject, WKScriptMessageHandler, WKNavig
         switch nachricht.name {
         case "speichern":
             guard let daten = nachricht.body as? [String: Any], let schluessel = daten["k"] as? String else { return }
-            speicher.setzen(schluessel, daten["v"] as? String)
+            guard daten["v"] is String || daten["v"] is NSNull else { return }
+            if !speicher.setzen(schluessel, daten["v"] as? String) {
+                ansicht?.evaluateJavaScript("window.speicherFehler?.(); void 0;", completionHandler:nil)
+            }
+        case "neuLaden":
+            if let ansicht { seiteLaden(ansicht) }
         case "ruckeln":
             if let art = nachricht.body as? String { ruckeln(art) }
         case "laden":
