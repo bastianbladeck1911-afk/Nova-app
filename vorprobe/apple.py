@@ -16,7 +16,7 @@ APP = '6841322394'
 BUNDLE = 'de.ttsg.beta'
 ROOT = '/v1/apps/' + APP
 HOST = 'api.appstoreconnect.apple.com'
-BUILTIN = 'App Store Connect Users'
+OPENSSL = '/usr/local/opt/openssl@3/bin/openssl' if sys.platform=='darwin' else '/usr/bin/openssl'
 
 
 stage='Start'
@@ -62,7 +62,7 @@ def raw_signature(der):
 
 
 def openssl(args,data,fds=()):
-    return subprocess.run(['/usr/bin/openssl',*args],input=data,pass_fds=fds,
+    return subprocess.run([OPENSSL,*args],input=data,pass_fds=fds,
                           stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
                           check=True,timeout=10,env={}).stdout
 
@@ -160,7 +160,7 @@ def profile(content):
     # Quelle ist die TLS-authentifizierte Apple-API. CMS-Signatur zusätzlich
     # prüfen, ohne hier eine lokale Apple-Zertifikatskette zu behaupten.
     raw=base64.b64decode(content,validate=True)
-    parsed=subprocess.run(['/usr/bin/openssl','cms','-verify','-binary','-inform','DER','-noverify'],
+    parsed=subprocess.run([OPENSSL,'cms','-verify','-binary','-inform','DER','-noverify'],
                           input=raw,capture_output=True,env={},timeout=8,check=True)
     return plistlib.loads(parsed.stdout)
 
@@ -195,25 +195,33 @@ def email(x):
 def audience(get,expected):
     global stage
     expected=email(expected)
-    builtin=0
-    recipients=set()
-    groups=list(rows(get,ROOT+'/betaGroups','betaGroups','name,isInternalGroup,hasAccessToAllBuilds'))
+    stage='Gruppenumfang'
+    groups=list(rows(get,ROOT+'/betaGroups','betaGroups','isInternalGroup,hasAccessToAllBuilds'))
+    require(len(groups)==2)
+    require(all(g.get('isInternalGroup') is True and type(g.get('hasAccessToAllBuilds')) is bool
+                for _,g in groups))
+    require(sum(g['hasAccessToAllBuilds'] for _,g in groups)==1)
+
+    def members(path,extra=None):
+        global stage
+        result=set()
+        for tid,t in rows(get,path,'betaTesters','email,state',extra):
+            stage='Testeridentität'
+            require(email(t['email'])==expected and t['state'] in ('ACCEPTED','INSTALLED'))
+            result.add((tid,t['state']))
+        return frozenset(result)
+
+    snapshot={}
     for gid,g in groups:
-        require(type(g['isInternalGroup']) is bool and type(g['name']) is str)
-        special=g['name']==BUILTIN
-        if special:
-            require(g['isInternalGroup'])
-            builtin+=1
-        if not g['isInternalGroup']:
-            continue
-        require(type(g['hasAccessToAllBuilds']) is bool)
-        if special or g['hasAccessToAllBuilds']:
-            for tid,a in rows(get,'/v1/betaGroups/'+gid+'/betaTesters','betaTesters','email,state'):
-                stage="Testeridentität"
-                require(email(a['email'])==expected and a['state'] in ('ACCEPTED','INSTALLED'))
-                recipients.add(tid)
-                stage="Gruppenumfang"
-    require(builtin==1 and len(recipients)==1)
+        stage='Interne Mitglieder'
+        snapshot[gid]=(g['hasAccessToAllBuilds'],members('/v1/betaGroups/'+gid+'/betaTesters'))
+    stage='Appweite Tester'
+    app=members('/v1/betaTesters',{'filter[apps]':APP})
+    require(len(app)==1)
+    stage='Abgleich aller Gruppen'
+    for automatic,people in snapshot.values():
+        require(people==app if automatic else people<=app)
+    return snapshot
 
 
 def next_number(get):
@@ -237,7 +245,7 @@ def next_number(get):
     return str(max(values)+1)
 
 
-def run(get,team,expected,decode=profile):
+def run(get,team,expected,decode=profile,history=None):
     global stage
     stage="App-Zuordnung"
     item=get(ROOT+'?fields%5Bapps%5D=bundleId')
@@ -247,9 +255,14 @@ def run(get,team,expected,decode=profile):
     stage="Team/Profil"
     check_team(get,team,decode)
     stage="Gruppenumfang"
-    audience(get,expected)
     stage="Buildnummer"
-    return next_number(get)
+    number=next_number(get)
+    current=audience(get,expected)
+    if history is not None:
+        stage='Gruppenzuordnung geändert'
+        require(not history or history[0]==current)
+        history.append(current)
+    return number
 
 
 def main():

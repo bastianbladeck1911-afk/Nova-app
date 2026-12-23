@@ -24,11 +24,16 @@ class Test(unittest.TestCase):
         self.db={a.ROOT:dict(data=obj('apps',a.APP,bundleId=a.BUNDLE)),
          '/v1/bundleIds':page(obj('bundleIds','B',identifier=a.BUNDLE,platform='IOS')),
          '/v1/bundleIds/B/profiles':page(obj('profiles','P',profileType='IOS_APP_STORE',profileState='ACTIVE',profileContent='probe')),
-         self.group:page(obj('betaGroups','G',name=a.BUILTIN,isInternalGroup=True,hasAccessToAllBuilds=False)),
+         self.group:page(obj('betaGroups','G',isInternalGroup=True,hasAccessToAllBuilds=True),
+                         obj('betaGroups','H',isInternalGroup=True,hasAccessToAllBuilds=False)),
+         '/v1/betaGroups/H/betaTesters':page(),
+         '/v1/betaTesters':page(obj('betaTesters','T',email=self.mail,state='INSTALLED')),
          self.members:page(obj('betaTesters','T',email=self.mail.upper(),state='INSTALLED')),
          a.ROOT+'/builds':page(obj('builds','A',version='20',processingState='VALID')),
          a.ROOT+'/buildUploads':page(obj('buildUploads','U',cfBundleVersion='22',platform='IOS',state=dict(state='FAILED')))}
     def get(self,path):
+        if urlsplit(path).path=='/v1/betaTesters':
+            self.assertEqual(a.u.parse_qs(urlsplit(path).query)['filter[apps]'],[a.APP])
         return self.db[urlsplit(path).path]
     def runprobe(self):
         return self.original(self.get,self.team,self.mail,lambda _:self.p)
@@ -56,14 +61,39 @@ class Test(unittest.TestCase):
             with patch.dict(self.db[self.members]['data'][0]['attributes'],{k:v}):self.assertRaises(ValueError,self.runprobe)
         self.db[self.members]=page()
         self.assertRaises(ValueError,self.runprobe)
-    def test_auto(self):
-        first=self.db[self.group]['data'][0]
-        self.db[self.group]=page(first,obj('betaGroups','X',name='Test',isInternalGroup=True,hasAccessToAllBuilds=True))
-        self.db['/v1/betaGroups/X/betaTesters']=page(obj('betaTesters','X',email='x'+self.mail,state='ACCEPTED'))
-        self.assertRaises(ValueError,self.runprobe)
-    def test_standard(self):
-        for k,v in [('name','unbekannt'),('isInternalGroup',False),('hasAccessToAllBuilds',None)]:
+    def test_gruppen(self):
+        for k,v in [('isInternalGroup',False),('isInternalGroup',None),('hasAccessToAllBuilds',None),('hasAccessToAllBuilds',False)]:
             with patch.dict(self.db[self.group]['data'][0]['attributes'],{k:v}):self.assertRaises(ValueError,self.runprobe)
+        first=self.db[self.group]['data'][0]
+        self.db[self.group]=page(first)
+        self.assertRaises(ValueError,self.runprobe)
+    def test_manuell(self):
+        k='/v1/betaGroups/H/betaTesters'
+        self.db[k]=self.db[self.members]
+        self.assertEqual(self.runprobe(),'23')
+        for tid,mail,state in [('X',self.mail,'INSTALLED'),('T',self.mail,'ACCEPTED'),('X','x'+self.mail,'INSTALLED'),('T',self.mail,'INVITED')]:
+            self.db[k]=page(obj('betaTesters',tid,email=mail,state=state))
+            self.assertRaises(ValueError,self.runprobe)
+    def test_appweit(self):
+        person=self.db[self.members]['data'][0]
+        for group in [page(),page(person,obj('betaTesters','X',email=self.mail,state='INSTALLED')),
+                      page(obj('betaTesters','X',email=self.mail,state='INSTALLED'))]:
+            self.db['/v1/betaTesters']=group
+            self.assertRaises(ValueError,self.runprobe)
+    def test_nur_manuell(self):
+        self.db['/v1/betaGroups/H/betaTesters']=self.db[self.members]
+        self.db[self.members]=page()
+        self.assertRaises(ValueError,self.runprobe)
+    def test_verlauf(self):
+        history=[]
+        check=lambda:a.run(self.get,self.team,self.mail,lambda _:self.p,history)
+        self.assertEqual(check(),check())
+        self.db['/v1/betaGroups/H/betaTesters']=self.db[self.members]
+        self.assertRaises(ValueError,check)
+    def test_app_pagination(self):
+        p=self.db['/v1/betaTesters']
+        p['meta']['paging']['total']=2
+        self.assertRaises(ValueError,self.runprobe)
     def test_build(self):
         for k,v in [('state',dict(state='PROCESSING')),('cfBundleVersion','1.2.3'),('platform','TV_OS')]:
             with patch.dict(self.db[a.ROOT+'/buildUploads']['data'][0]['attributes'],{k:v}):self.assertRaises(ValueError,self.runprobe)
