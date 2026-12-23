@@ -1,0 +1,82 @@
+name: Lichtreflex · Nur internes TestFlight
+on:
+  push:
+    branches: [freigabe/lichtreflex-guard-2312]
+permissions:
+  contents: read
+concurrency:
+  group: bauen-refs/heads/main
+  cancel-in-progress: false
+env:
+  XCODE_PFAD: /Applications/Xcode_26.3.app
+  XCODEGEN_ADRESSE: "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip"
+  XCODEGEN_PRUEFSUMME: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+jobs:
+  intern:
+    if: github.event.created && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && !github.event.repository.fork && !github.event.repository.private && github.run_attempt == 1
+    runs-on: macos-15-intel
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Herkunft und Spielbaum
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ runner.debug }}" != 1
+          test "$(git rev-parse HEAD^)" = 000e76c243f89b49e387dcd38667de9abf296d08
+          test "$(git rev-parse HEAD:spiel)" = f20a6da26c9b62729852334f227cb4d830f8f0ef
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/lichtreflex-intern.yml vorprobe/apple.py vorprobe/intern.py vorprobe/test_filter.py vorprobe/test_intern.py vorprobe/tests.py vorprobe/xcode_filter.py)"
+          test "$(git rev-parse HEAD^^)" = fbd23ff9ec6176659fbd37747586e61b3ddab13f
+          git diff --exit-code --quiet HEAD -- spiel vorprobe
+          test -z "$(git status --porcelain --untracked-files=all -- spiel vorprobe)"
+          test -x /usr/local/opt/openssl@3/bin/openssl
+          test -x "$DEVELOPER_DIR/usr/bin/xcodebuild"
+          echo "c412daae8d7f842da3e03f64c6edeb4af39c2a6371976bb5a38ef825e40e3a59  vorprobe/apple.py" | shasum -a 256 -c -
+          echo "9f8909bcdc3c56c5e960721dfd13aaf19997546458ec3c12eb64ec8ac43e3929  vorprobe/intern.py" | shasum -a 256 -c -
+          echo "2facc487a9461b9237b8786e0d4ffc33df3fe37ee8dcf37db76507671d067a18  vorprobe/test_filter.py" | shasum -a 256 -c -
+          echo "07a25919914f8c5f1cb7614d0cda802d1182f2c14172731c73f955c1518512ec  vorprobe/test_intern.py" | shasum -a 256 -c -
+          echo "2024ca18e087978b40d5f2a2eff63dc116cdd32a40d27c27ecd7cfa89956aef8  vorprobe/tests.py" | shasum -a 256 -c -
+          echo "fa218edd778c81ddcf477a62db54c6f19c673a514a8c35f238b7518483fa790f  vorprobe/xcode_filter.py" | shasum -a 256 -c -
+          PROBE_SIGNATUR=1 python3 -IB vorprobe/tests.py
+          python3 -IB vorprobe/test_intern.py
+          python3 -IB vorprobe/test_filter.py
+          python3 -B spiel/Tests/regeln.py
+      - name: Geprüftes Projekt erzeugen
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --proto "=https" --proto-redir "=https" -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_ADRESSE"
+          echo "$XCODEGEN_PRUEFSUMME  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+      - name: Team vor XcodeGen in privater Arbeitskopie setzen
+        shell: bash
+        env:
+          TEAM: ${{ secrets.TEAM_KENNUNG }}
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          [[ "$TEAM" =~ ^[A-Z0-9]{10}$ ]]
+          cp -R spiel "$RUNNER_TEMP/spiel"
+          cd "$RUNNER_TEMP/spiel"
+          test "$(grep -c TEAM-KENNUNG-PLATZHALTER project.yml)" = 1
+          sed -i '' -e "s/TEAM-KENNUNG-PLATZHALTER/$TEAM/" project.yml
+          unset TEAM
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate >/dev/null 2>&1
+          diff -qr "$GITHUB_WORKSPACE/spiel/Quellen" Quellen >/dev/null
+      - name: Zweimal prüfen und einmal intern an Xcode übergeben
+        shell: bash
+        env:
+          TEAM: ${{ secrets.TEAM_KENNUNG }}
+          KID: ${{ secrets.APPLE_SCHLUESSEL_KENNUNG }}
+          ISSUER: ${{ secrets.APPLE_AUSSTELLER_KENNUNG }}
+          KEY: ${{ secrets.APPLE_SCHLUESSEL }}
+          EXPECTED: ${{ secrets.LICHTREFLEX_TESTER_EMAIL }}
+        run: |
+          set +x
+          ulimit -c 0
+          exec python3 -IB vorprobe/intern.py 2>/dev/null
