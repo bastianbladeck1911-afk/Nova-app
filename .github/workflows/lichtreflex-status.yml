@@ -1,0 +1,40 @@
+name: Lichtreflex · Nur TestFlight-Status
+on:
+  push:
+    branches: [pruefung/lichtreflex-status-2312]
+permissions:
+  contents: read
+jobs:
+  lesen:
+    if: github.event.created && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && !github.event.repository.fork && !github.event.repository.private && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Herkunft und Spielbaum
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ runner.debug }}" != 1
+          test "$(git rev-parse HEAD^)" = 000e76c243f89b49e387dcd38667de9abf296d08
+          test "$(git rev-parse HEAD:spiel)" = f20a6da26c9b62729852334f227cb4d830f8f0ef
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/lichtreflex-status.yml vorprobe/status.py vorprobe/test_status.py)"
+          echo "757a742f8a42a75a3b9f1c49c0bb51e4e128b334729245479a146e490752c15d  vorprobe/status.py" | sha256sum --check --status
+          echo "aa4d8e0ca55aaba2a5cec248903f7bb61f023509c0d1cb8f95a59f557ad20ce5  vorprobe/test_status.py" | sha256sum --check --status
+          PROBE_SIGNATUR=1 /usr/bin/python3 -IB vorprobe/tests.py
+          /usr/bin/python3 -IB vorprobe/test_status.py
+      - name: Apple nur lesen
+        shell: bash
+        env:
+          TEAM: ${{ secrets.TEAM_KENNUNG }}
+          KID: ${{ secrets.APPLE_SCHLUESSEL_KENNUNG }}
+          ISSUER: ${{ secrets.APPLE_AUSSTELLER_KENNUNG }}
+          KEY: ${{ secrets.APPLE_SCHLUESSEL }}
+          EXPECTED: ${{ secrets.LICHTREFLEX_TESTER_EMAIL }}
+        run: |
+          set +x
+          ulimit -c 0
+          exec /usr/bin/python3 -IB vorprobe/status.py 2>/dev/null
