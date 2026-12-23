@@ -233,7 +233,7 @@ START=dt.datetime(2026,12,23,22,45,tzinfo=dt.timezone.utc)
 FIELDS='version,uploadedDate,processingState,buildAudienceType,expired'
 
 
-def available(get,bid,groups):
+def available(get,bid,groups,version):
     global stage
     stage='Interner Teststatus'
     response=get('/v1/builds/'+bid+'/buildBetaDetail?fields%5BbuildBetaDetails%5D=internalBuildState')
@@ -250,9 +250,11 @@ def available(get,bid,groups):
             continue
         result=list(rows(get,'/v1/builds','builds','version',
                          {'filter[app]':APP,'filter[betaGroups]':gid,'filter[id]':bid}))
-        require(all(k==bid for k,_ in result))
+        require(all(k==bid and item.get('version')==version for k,item in result))
         access |= bool(result)
-    return state+(' · Testerzugriff über Gruppe bestätigt' if access else ' · Zugriff nicht bestätigt')
+    if access:
+        return state+' · TestFlight bereit · nur intern · Testerzugriff über Gruppe bestätigt'
+    return state+' · Zugriff nicht bestätigt'
 
 
 def run(get,team,expected,decode=profile):
@@ -287,7 +289,7 @@ def run(get,team,expected,decode=profile):
         print('Build',version,'·',state,'·',marker,flush=True)
         if state=='VALID' and marker=='INTERNAL_ONLY' and b.get('expired') is False:
             try:
-                print(available(get,bid,groups))
+                print(available(get,bid,groups,version))
             except Exception:
                 print('Testerzugriff ungeklärt')
                 raise

@@ -39,6 +39,17 @@ class Status(unittest.TestCase):
             self.assertNotIn(value.lower(),result.lower())
         return result
     def test_erfolg(self):self.assertIn('über Gruppe bestätigt',self.probe())
+    def test_bereit(self):
+        self.assertIn('TestFlight bereit · nur intern · Testerzugriff über Gruppe bestätigt',self.probe())
+    def test_kein_aktiver_test(self):
+        for state in ('READY_FOR_BETA_TESTING','PROCESSING','PROCESSING_EXCEPTION',
+                      'MISSING_EXPORT_COMPLIANCE','EXPIRED','IN_EXPORT_COMPLIANCE_REVIEW'):
+            with patch.dict(self.detail['attributes'],internalBuildState=state):
+                self.assertNotIn('TestFlight bereit',self.probe())
+    def test_falsche_nummer(self):
+        read=self.read
+        self.read=lambda url:t.page(t.obj('builds','BuildID',version='1')) if 'filter%5Bid%5D' in url else read(url)
+        self.assertNotIn('TestFlight bereit',self.probe(1))
     def test_frueher(self):
         self.b['attributes']['uploadedDate']='2026-12-23T22:44:59Z'
         self.assertIn('Verzögerung',self.probe())
