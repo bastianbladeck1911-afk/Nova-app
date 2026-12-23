@@ -24,11 +24,18 @@ class Test(unittest.TestCase):
         self.db={a.ROOT:dict(data=obj('apps',a.APP,bundleId=a.BUNDLE)),
          '/v1/bundleIds':page(obj('bundleIds','B',identifier=a.BUNDLE,platform='IOS')),
          '/v1/bundleIds/B/profiles':page(obj('profiles','P',profileType='IOS_APP_STORE',profileState='ACTIVE',profileContent='probe')),
-         self.group:page(obj('betaGroups','G',name=a.BUILTIN,isInternalGroup=True,hasAccessToAllBuilds=False)),
+         self.group:page(obj('betaGroups','G',isInternalGroup=True,hasAccessToAllBuilds=True),
+                         obj('betaGroups','H',isInternalGroup=True,hasAccessToAllBuilds=False)),
+         '/v1/betaGroups/H/betaTesters':page(),
+         '/v1/betaTesters':page(obj('betaTesters','T',email=self.mail,state='INSTALLED')),
          self.members:page(obj('betaTesters','T',email=self.mail.upper(),state='INSTALLED')),
-         a.ROOT+'/builds':page(obj('builds','A',version='20',processingState='VALID')),
+         '/v1/builds':page(obj('builds','A',version='20',processingState='VALID')),
          a.ROOT+'/buildUploads':page(obj('buildUploads','U',cfBundleVersion='22',platform='IOS',state=dict(state='FAILED')))}
     def get(self,path):
+        if urlsplit(path).path=='/v1/builds':
+            self.assertEqual(a.u.parse_qs(urlsplit(path).query)['filter[app]'],[a.APP])
+        if urlsplit(path).path=='/v1/betaTesters':
+            self.assertEqual(a.u.parse_qs(urlsplit(path).query)['filter[apps]'],[a.APP])
         return self.db[urlsplit(path).path]
     def runprobe(self):
         return self.original(self.get,self.team,self.mail,lambda _:self.p)
@@ -56,17 +63,95 @@ class Test(unittest.TestCase):
             with patch.dict(self.db[self.members]['data'][0]['attributes'],{k:v}):self.assertRaises(ValueError,self.runprobe)
         self.db[self.members]=page()
         self.assertRaises(ValueError,self.runprobe)
-    def test_auto(self):
-        first=self.db[self.group]['data'][0]
-        self.db[self.group]=page(first,obj('betaGroups','X',name='Test',isInternalGroup=True,hasAccessToAllBuilds=True))
-        self.db['/v1/betaGroups/X/betaTesters']=page(obj('betaTesters','X',email='x'+self.mail,state='ACCEPTED'))
-        self.assertRaises(ValueError,self.runprobe)
-    def test_standard(self):
-        for k,v in [('name','unbekannt'),('isInternalGroup',False),('hasAccessToAllBuilds',None)]:
+    def test_gruppen(self):
+        for k,v in [('isInternalGroup',False),('isInternalGroup',None),('hasAccessToAllBuilds',None),('hasAccessToAllBuilds',False)]:
             with patch.dict(self.db[self.group]['data'][0]['attributes'],{k:v}):self.assertRaises(ValueError,self.runprobe)
+        first=self.db[self.group]['data'][0]
+        self.db[self.group]=page(first)
+        self.assertRaises(ValueError,self.runprobe)
+    def test_manuell(self):
+        k='/v1/betaGroups/H/betaTesters'
+        self.db[k]=self.db[self.members]
+        self.assertEqual(self.runprobe(),'23')
+        for tid,mail,state in [('X',self.mail,'INSTALLED'),('T',self.mail,'ACCEPTED'),('X','x'+self.mail,'INSTALLED'),('T',self.mail,'INVITED')]:
+            self.db[k]=page(obj('betaTesters',tid,email=mail,state=state))
+            self.assertRaises(ValueError,self.runprobe)
+    def test_appweit(self):
+        person=self.db[self.members]['data'][0]
+        for group in [page(),page(person,obj('betaTesters','X',email=self.mail,state='INSTALLED')),
+                      page(obj('betaTesters','X',email=self.mail,state='INSTALLED'))]:
+            self.db['/v1/betaTesters']=group
+            self.assertRaises(ValueError,self.runprobe)
+    def test_nur_manuell(self):
+        self.db['/v1/betaGroups/H/betaTesters']=self.db[self.members]
+        self.db[self.members]=page()
+        self.assertRaises(ValueError,self.runprobe)
+    def test_verlauf(self):
+        history=[]
+        check=lambda:a.run(self.get,self.team,self.mail,lambda _:self.p,history)
+        self.assertEqual(check(),check())
+        self.db['/v1/betaGroups/H/betaTesters']=self.db[self.members]
+        self.assertRaises(ValueError,check)
+    def test_app_pagination(self):
+        p=self.db['/v1/betaTesters']
+        p['meta']['paging']['total']=2
+        self.assertRaises(ValueError,self.runprobe)
     def test_build(self):
         for k,v in [('state',dict(state='PROCESSING')),('cfBundleVersion','1.2.3'),('platform','TV_OS')]:
             with patch.dict(self.db[a.ROOT+'/buildUploads']['data'][0]['attributes'],{k:v}):self.assertRaises(ValueError,self.runprobe)
+    def blocked(self,path,code=403):
+        def read(url):
+            if urlsplit(url).path==path:
+                a.http_status=code
+                raise a.HTTPFailure(code)
+            return self.get(url)
+        return read
+    def test_utc(self):
+        history=[]
+        read=self.blocked(a.ROOT+'/buildUploads')
+        check=lambda:a.run(read,self.team,self.mail,lambda _:self.p,history)
+        with patch.object(a,'utc_number',return_value='202612231007') as now,contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(check(),'202612231007')
+            now.return_value='202612231008'
+            self.assertEqual(check(),'202612231007')
+            self.assertIsNone(a.http_status)
+            now.assert_called_once()
+            self.assertEqual(out.getvalue(),'BuildUploads · HTTP 403 · UTC-Prüfung\n'*2)
+            self.db['/v1/builds']['data'][0]['attributes']['version']='202612231007'
+            self.assertRaises(ValueError,check)
+    def test_utc_verboten(self):
+        path=a.ROOT+'/buildUploads'
+        for target,code in [('/v1/builds',403),(path,401),(path,404),(path,429),(path,500)]:
+            with patch.object(a,'utc_number') as now:
+                self.assertRaises(a.HTTPFailure,a.next_number,self.blocked(target,code))
+                now.assert_not_called()
+        for state in ('PROCESSING','UNKNOWN',None):
+            with patch.dict(self.db['/v1/builds']['data'][0]['attributes'],processingState=state):
+                self.assertRaises(ValueError,a.next_number,self.blocked(path))
+        with patch.object(a,'utc_number',return_value='202612161000'),contextlib.redirect_stdout(io.StringIO()):
+            self.assertRaises(ValueError,a.next_number,self.blocked(path))
+            self.assertRaises(ValueError,a.next_number,self.blocked(path),('202612231010',False))
+        self.db['/v1/builds']=page()
+        self.assertRaises(ValueError,a.next_number,self.blocked(path))
+    def test_utc_seite_zwei(self):
+        path=a.ROOT+'/buildUploads'
+        first=self.db[path]
+        first['meta']['paging']['total']=2
+        def read(url):
+            if 'cursor=' in url:
+                a.http_status=403
+                raise a.HTTPFailure(403)
+            if urlsplit(url).path==path:
+                first['links']['next']='https://'+a.HOST+url+'&cursor=two'
+            return self.get(url)
+        self.assertRaises(a.HTTPFailure,a.next_number,read)
+    def test_utc_gruppe(self):
+        history=[]
+        get=self.blocked(a.ROOT+'/buildUploads')
+        with patch.object(a,'utc_number',return_value='202612231007'),contextlib.redirect_stdout(io.StringIO()):
+            a.run(get,self.team,self.mail,lambda _:self.p,history)
+            self.db[self.members]=page()
+            self.assertRaises(ValueError,a.run,get,self.team,self.mail,lambda _:self.p,history)
     def test_pagination(self):
         first=self.db[self.members]
         first['meta']['paging']['total']=2

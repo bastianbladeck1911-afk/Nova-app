@@ -1,0 +1,67 @@
+name: Lichtreflex · Nur internes TestFlight
+on:
+  push:
+    branches: [freigabe/lichtreflex-utc-2312]
+permissions:
+  contents: read
+concurrency:
+  group: bauen-refs/heads/main
+  cancel-in-progress: false
+env:
+  XCODE_PFAD: /Applications/Xcode_26.3.app
+  XCODEGEN_ADRESSE: "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip"
+  XCODEGEN_PRUEFSUMME: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+jobs:
+  intern:
+    if: github.event.created && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && !github.event.repository.fork && !github.event.repository.private && github.run_attempt == 1
+    runs-on: macos-15-intel
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Herkunft und Spielbaum
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ runner.debug }}" != 1
+          test "$(git rev-parse HEAD^)" = 000e76c243f89b49e387dcd38667de9abf296d08
+          test "$(git rev-parse HEAD:spiel)" = f20a6da26c9b62729852334f227cb4d830f8f0ef
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/lichtreflex-intern.yml vorprobe/apple.py vorprobe/intern.py vorprobe/test_intern.py vorprobe/tests.py)"
+          test "$(git rev-parse HEAD^^)" = fbd23ff9ec6176659fbd37747586e61b3ddab13f
+          git diff --exit-code --quiet HEAD -- spiel vorprobe
+          test -z "$(git status --porcelain --untracked-files=all -- spiel vorprobe)"
+          test -x /usr/local/opt/openssl@3/bin/openssl
+          test -x "$DEVELOPER_DIR/usr/bin/xcodebuild"
+          echo "8c9b2f7592557c62d15a37fa1e483dcabb45d6e9af7414eb76e47c53f4b39dcb  vorprobe/apple.py" | shasum -a 256 -c -
+          echo "e1aee770f124aaf510f5fd2a8b66594e401b132a703d4bda551f170ed09eb45f  vorprobe/intern.py" | shasum -a 256 -c -
+          echo "07a25919914f8c5f1cb7614d0cda802d1182f2c14172731c73f955c1518512ec  vorprobe/test_intern.py" | shasum -a 256 -c -
+          echo "f9d569461f6b2c2d8ef340d8d0662a367f508bc2f1f2bd636a703dea1be340e3  vorprobe/tests.py" | shasum -a 256 -c -
+          PROBE_SIGNATUR=1 python3 -IB vorprobe/tests.py
+          python3 -IB vorprobe/test_intern.py
+          python3 -B spiel/Tests/regeln.py
+      - name: Geprüftes Projekt erzeugen
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --proto "=https" --proto-redir "=https" -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_ADRESSE"
+          echo "$XCODEGEN_PRUEFSUMME  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          cd spiel
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+          git diff --quiet HEAD -- .
+          test -z "$(git status --porcelain --untracked-files=all -- Quellen)"
+      - name: Zweimal prüfen und einmal intern an Xcode übergeben
+        shell: bash
+        env:
+          TEAM: ${{ secrets.TEAM_KENNUNG }}
+          KID: ${{ secrets.APPLE_SCHLUESSEL_KENNUNG }}
+          ISSUER: ${{ secrets.APPLE_AUSSTELLER_KENNUNG }}
+          KEY: ${{ secrets.APPLE_SCHLUESSEL }}
+          EXPECTED: ${{ secrets.LICHTREFLEX_TESTER_EMAIL }}
+        run: |
+          set +x
+          ulimit -c 0
+          exec python3 -IB vorprobe/intern.py 2>/dev/null
