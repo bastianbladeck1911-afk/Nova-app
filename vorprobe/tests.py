@@ -35,7 +35,7 @@ class Test(unittest.TestCase):
     def test_erfolg(self):
         self.assertEqual(self.runprobe(),'23')
     def test_einstieg(self):
-        with patch.dict(os.environ,dict(GITHUB_ACTIONS='true',EXPECTED=self.mail,TEAM=self.team,KEY='fake',KID='fake',ISSUER='fake'),clear=True),patch.object(a,'make_signer',return_value=None),patch.object(a,'transport',return_value=self.get),patch.object(a,'run',side_effect=lambda *args:self.runprobe()):
+        with patch.dict(os.environ,dict(GITHUB_ACTIONS='true',EXPECTED=self.mail,TEAM=self.team,KEY='fake',KID='fake',ISSUER='fake'),clear=True),patch.object(a,'make_signer',return_value=None),patch.object(a,'transport',return_value=self.get),patch.object(a,'run',side_effect=lambda *args,**kw:self.runprobe()):
             with contextlib.redirect_stdout(io.StringIO()) as out:self.assertEqual(a.main(),0)
             self.assertEqual(out.getvalue(),'Vorprüfung bestanden. Kein Upload.\n')
     def test_kein_protokoll(self):

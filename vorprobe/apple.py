@@ -237,7 +237,7 @@ def next_number(get):
     return str(max(values)+1)
 
 
-def run(get,team,expected,decode=profile):
+def run(get,team,expected,decode=profile,check=audience):
     global stage
     stage="App-Zuordnung"
     item=get(ROOT+'?fields%5Bapps%5D=bundleId')
@@ -247,12 +247,12 @@ def run(get,team,expected,decode=profile):
     stage="Team/Profil"
     check_team(get,team,decode)
     stage="Gruppenumfang"
-    audience(get,expected)
+    check(get,expected)
     stage="Buildnummer"
     return next_number(get)
 
 
-def main():
+def main(check=audience):
     global stage,http_status
     stage="Laufumgebung"
     http_status=None
@@ -264,7 +264,7 @@ def main():
         team=os.environ.pop('TEAM')
         stage="API-Anmeldung"
         sign=make_signer(os.environ.pop('KEY'),os.environ.pop('KID'),os.environ.pop('ISSUER'))
-        run(transport(sign),team,expected)
+        run(transport(sign),team,expected,check=check)
     except BaseException:
         status = (' · HTTP '+str(http_status)) if http_status is not None else ''
         print('Gesperrt · '+stage+status+' · Kein Upload')

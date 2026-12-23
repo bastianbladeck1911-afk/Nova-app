@@ -1,0 +1,42 @@
+name: Lichtreflex · Gruppendiagnose
+on:
+  push:
+    branches: [pruefung/lichtreflex-gruppen-2312]
+permissions:
+  contents: read
+jobs:
+  lesen:
+    if: github.event.created && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && !github.event.repository.fork && !github.event.repository.private && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Herkunft und Spielbaum
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ runner.debug }}" != 1
+          test "$(git rev-parse HEAD^)" = 000e76c243f89b49e387dcd38667de9abf296d08
+          test "$(git rev-parse HEAD:spiel)" = f20a6da26c9b62729852334f227cb4d830f8f0ef
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/lichtreflex-gruppen.yml vorprobe/apple.py vorprobe/diagnose.py vorprobe/test_diagnose.py vorprobe/tests.py)"
+          echo "97a7eb140c455453d0fbaebf5944608e1e19fc071b7a96dc8bde9189744d1ddc  vorprobe/apple.py" | sha256sum --check --status
+          echo "067808fd1fefef84c3f178dff8e4d094a0e1740c0c02668adf5d7351d86b46e5  vorprobe/diagnose.py" | sha256sum --check --status
+          echo "c01fc8610ef4c2db83566d3f255a4dc5debef8ace398d2d1566f39772f62b4cf  vorprobe/test_diagnose.py" | sha256sum --check --status
+          echo "3bccad21406fb33907ba1175b190948ce088bfc0a03f7db12a803514ba0b948e  vorprobe/tests.py" | sha256sum --check --status
+          PROBE_SIGNATUR=1 /usr/bin/python3 -IB vorprobe/tests.py
+          /usr/bin/python3 -IB vorprobe/test_diagnose.py
+      - name: Apple nur lesen
+        shell: bash
+        env:
+          TEAM: ${{ secrets.TEAM_KENNUNG }}
+          KID: ${{ secrets.APPLE_SCHLUESSEL_KENNUNG }}
+          ISSUER: ${{ secrets.APPLE_AUSSTELLER_KENNUNG }}
+          KEY: ${{ secrets.APPLE_SCHLUESSEL }}
+          EXPECTED: ${{ secrets.LICHTREFLEX_TESTER_EMAIL }}
+        run: |
+          set +x
+          ulimit -c 0
+          exec /usr/bin/python3 -IB vorprobe/diagnose.py 2>/dev/null
