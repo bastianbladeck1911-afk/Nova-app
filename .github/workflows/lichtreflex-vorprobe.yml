@@ -1,0 +1,38 @@
+name: Lichtreflex · Nur Apple-Vorprüfung
+on:
+  push:
+    branches: [pruefung/lichtreflex-asc-2312]
+permissions:
+  contents: read
+jobs:
+  lesen:
+    if: github.event.created && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && !github.event.repository.fork && !github.event.repository.private && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Herkunft und Spielbaum
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ runner.debug }}" != 1
+          test "$(git rev-parse HEAD^)" = fbd23ff9ec6176659fbd37747586e61b3ddab13f
+          test "$(git rev-parse HEAD:spiel)" = f20a6da26c9b62729852334f227cb4d830f8f0ef
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/lichtreflex-vorprobe.yml vorprobe/apple.py vorprobe/tests.py)"
+          echo "3f7320df7b7a0ce8d39cfe6d4856c09e03cc6b7f25bcbb7062918d0950c43141  vorprobe/apple.py" | sha256sum --check --status
+          PROBE_SIGNATUR=1 /usr/bin/python3 -IB vorprobe/tests.py
+      - name: Apple nur lesen
+        shell: bash
+        env:
+          TEAM: ${{ secrets.TEAM_KENNUNG }}
+          KID: ${{ secrets.APPLE_SCHLUESSEL_KENNUNG }}
+          ISSUER: ${{ secrets.APPLE_AUSSTELLER_KENNUNG }}
+          KEY: ${{ secrets.APPLE_SCHLUESSEL }}
+          EXPECTED: ${{ secrets.LICHTREFLEX_TESTER_EMAIL }}
+        run: |
+          set +x
+          ulimit -c 0
+          exec /usr/bin/python3 -IB vorprobe/apple.py 2>/dev/null
