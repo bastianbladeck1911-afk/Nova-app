@@ -1,0 +1,125 @@
+name: Lichtreflex · einmalig nur internes TestFlight
+on:
+  push:
+    branches:
+      - freigabe/lichtreflex-landung-202612240849
+permissions: {}
+concurrency:
+  group: lichtreflex-landung-202612240849
+  cancel-in-progress: false
+env:
+  XCODE_PFAD: /Applications/Xcode_26.3.app
+  XCODEGEN_ADRESSE: "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip"
+  XCODEGEN_PRUEFSUMME: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+jobs:
+  intern:
+    if: >-
+      github.event_name == 'push' &&
+      github.event.created == true &&
+      github.event.deleted == false &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.ref == 'refs/heads/freigabe/lichtreflex-landung-202612240849' &&
+      github.repository == 'bastianbladeck1911-afk/Nova-app' &&
+      github.repository_id == '1495449950' &&
+      github.repository_owner == 'bastianbladeck1911-afk' &&
+      github.repository_owner_id == '285071653' &&
+      github.event.repository.private == false &&
+      github.event.repository.fork == false &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.actor_id == github.repository_owner_id
+    runs-on: macos-15-intel
+    timeout-minutes: 55
+    steps:
+      - name: Öffentlichen Parent und Prüfcode verifizieren
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ runner.debug }}" != 1
+          test -x /usr/local/opt/openssl@3/bin/openssl
+          test -x "$DEVELOPER_DIR/usr/bin/xcodebuild"
+          export GIT_TERMINAL_PROMPT=0
+          test "$GITHUB_REPOSITORY" = 'bastianbladeck1911-afk/Nova-app'
+          test "$GITHUB_REF" = refs/heads/freigabe/lichtreflex-landung-202612240849
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          git init -q
+          git fetch -q --no-tags --depth=2 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA" 2>/dev/null
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          parent=03cedb32f867c7d0182a9eed8f80fafb94c23d56
+          test "$(git rev-list --parents -n 1 FETCH_HEAD)" = "$GITHUB_SHA $parent"
+          test "$(git rev-parse "$parent^{tree}")" = 6d1651bcffd1c4f34e01dfa8803472df0a250714
+          test "$(git rev-parse "$parent:spiel")" = 1257d5ea5fd95b3827a0125f3edc441de88a3f7f
+          test "$(git rev-parse FETCH_HEAD:spiel)" = 1257d5ea5fd95b3827a0125f3edc441de88a3f7f
+          paths=$(printf '%s\n' .github/workflows/landung-intern.yml vorprobe/apple.py vorprobe/freigabe.py vorprobe/intern.py vorprobe/simulator.py vorprobe/test_filter.py vorprobe/test_intern.py vorprobe/tests.py vorprobe/xcode_filter.py)
+          test "$(git diff --name-only --no-renames "$parent" FETCH_HEAD)" = "$paths"
+          test "$(git rev-parse FETCH_HEAD:vorprobe)" = 249848d36a445743e471914e2a2949f62a3f432f
+          git restore --source=FETCH_HEAD --staged --worktree -- vorprobe spiel
+          git diff --exit-code --quiet FETCH_HEAD -- vorprobe spiel
+          test -z "$(git ls-files --others -- vorprobe spiel)"
+          python3 -IB vorprobe/tests.py
+          python3 -IB vorprobe/test_intern.py
+          python3 -IB vorprobe/test_filter.py
+          python3 -B spiel/Tests/regeln.py
+      - name: Exakten vorherigen Simulatorlauf anonym nachweisen
+        id: nachweis
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -IB vorprobe/simulator.py
+          echo "parent=03cedb32f867c7d0182a9eed8f80fafb94c23d56" >> "$GITHUB_OUTPUT"
+      - name: Eigentümerprüfung und erstmaligen Lauf abgleichen
+        id: owner
+        shell: bash
+        env:
+          OWNER_RECORD: ${{ secrets.LICHTREFLEX_OWNER_CHECK }}
+        run: |
+          set -euo pipefail
+          set +x
+          ulimit -c 0
+          exec python3 -IB vorprobe/freigabe.py 2>/dev/null
+      - name: Geprüftes Projekt erzeugen
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --proto "=https" --proto-redir "=https" -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_ADRESSE" 2>/dev/null
+          echo "$XCODEGEN_PRUEFSUMME  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+      - name: Team vor XcodeGen in privater Arbeitskopie setzen
+        shell: bash
+        env:
+          TEAM: ${{ secrets.TEAM_KENNUNG }}
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          [[ "$TEAM" =~ ^[A-Z0-9]{10}$ ]]
+          cp -R spiel "$RUNNER_TEMP/spiel"
+          cd "$RUNNER_TEMP/spiel"
+          test "$(grep -c TEAM-KENNUNG-PLATZHALTER project.yml)" = 1
+          sed -i '' -e "s/TEAM-KENNUNG-PLATZHALTER/$TEAM/" project.yml
+          unset TEAM
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate >/dev/null 2>&1
+          diff -qr "$GITHUB_WORKSPACE/spiel/Quellen" Quellen >/dev/null
+      - name: Zweimal prüfen und einmal intern an Xcode übergeben
+        if: success() && steps.nachweis.outputs.parent == '03cedb32f867c7d0182a9eed8f80fafb94c23d56' && runner.debug != '1'
+        shell: bash
+        env:
+          RUN_CREATED: ${{ steps.owner.outputs.created }}
+          OWNER_RECORD: ${{ secrets.LICHTREFLEX_OWNER_CHECK }}
+          SIMULATOR_SHA: ${{ steps.nachweis.outputs.parent }}
+          TEAM: ${{ secrets.TEAM_KENNUNG }}
+          KID: ${{ secrets.APPLE_SCHLUESSEL_KENNUNG }}
+          ISSUER: ${{ secrets.APPLE_AUSSTELLER_KENNUNG }}
+          KEY: ${{ secrets.APPLE_SCHLUESSEL }}
+          EXPECTED: ${{ secrets.LICHTREFLEX_TESTER_EMAIL }}
+        run: |
+          set -euo pipefail
+          set +x
+          ulimit -c 0
+          test "$(git rev-parse FETCH_HEAD:vorprobe)" = 249848d36a445743e471914e2a2949f62a3f432f
+          git diff --exit-code --quiet FETCH_HEAD -- vorprobe spiel
+          test -z "$(git ls-files --others -- vorprobe spiel)"
+          exec python3 -IB vorprobe/intern.py 2>/dev/null
