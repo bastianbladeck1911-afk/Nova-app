@@ -11,6 +11,11 @@ WURZEL = Path(__file__).resolve().parents[1]
 QUELLE = WURZEL / "quelltext"
 MANIFEST = Path(__file__).with_name("nova_simulator_manifest.json")
 ZIELE = {"ButlerTests": 173, "ButlerUITests": 4}
+VARIANTEN = {"normal": 1, "heim": 2}
+LISTE_LIMIT = 60
+BOOT_LIMIT = 600
+BAUTEST_LIMIT = 1500
+ERGEBNIS_LIMIT = 90
 PFLICHT = {
     "testNeustart",
     "testTrennenVerliertKeinenHaken",
@@ -77,11 +82,16 @@ def kontrollieren(stand, baum, methoden):
     verlangen(len(erledigt) == len(methoden) and set(erledigt) == methoden, "Pflichtfälle fehlen oder sind doppelt")
     return anzahl
 
-def befehl(*args):
-    return subprocess.check_output(args, stderr=subprocess.PIPE, text=True)
+def befehl(*args, timeout):
+    return subprocess.check_output(args, stderr=subprocess.PIPE, text=True, timeout=timeout)
 
 def geraete():
-    daten = json.loads(befehl("xcrun","simctl","list","devices","available","-j"))
+    try:
+        daten = json.loads(befehl("xcrun","simctl","list","devices","available","-j",timeout=LISTE_LIMIT))
+    except subprocess.TimeoutExpired:
+        raise PruefFehler(f"Zeitlimit der Simulatorliste ({LISTE_LIMIT} Sekunden)") from None
+    except (subprocess.CalledProcessError, ValueError):
+        raise PruefFehler("Simulatorliste nicht prüfbar") from None
     for runtime,liste in sorted(daten["devices"].items(),reverse=True):
         if not re.search(r"\.iOS-(?:18|2[0-9])-",runtime):
             continue
@@ -189,43 +199,83 @@ def diagnosen(protokoll, dateinamen, symbole):
         ergebnis.add((stelle,compilertext(m[4],symbole)))
     return sorted(ergebnis)[:12]
 
+def fehler_ausgabe(protokoll, erwartet):
+    # Keine Rohdaten. Quellbasenamen/Compilerphrasen/Testnamen sind auf den
+    # manifestgeprüften öffentlichen Quellbaum und feste Texte beschränkt.
+    fehler = protokoll.read_text(errors="replace") if protokoll.is_file() else ""
+    dateinamen={Path(p).name for p in json.loads(MANIFEST.read_text())["dateien"] if p.endswith(".swift")}
+    for stelle, meldung in diagnosen(fehler,dateinamen,quell_symbole()):
+        print("::error::Fehler in " + stelle + " – " + meldung,flush=True)
+    namen = sorted({t for z in fehler.splitlines() if "failed" in z or "error:" in z for t in erwartet if t in z})
+    for name in namen[:12]:
+        print("::error::Fehlgeschlagen – " + name,flush=True)
+    return fehler
+
+def letzter_testmarker(protokoll, erwartet):
+    # Kein Rohtext, keine Testdaten. Ein Statusmarker bedeutet nicht, dass
+    # dieser Test den Timeout verursacht hat; er ist nur das letzte Lebenszeichen.
+    pat=re.compile(r"Test Case '(?:-\[[A-Za-z0-9_.]+ (test[A-Za-z0-9_]+)\]|[A-Za-z0-9_.]+\.(test[A-Za-z0-9_]+)\(\))' (started|passed|failed)\b")
+    letzter=None
+    for zeile in protokoll.splitlines():
+        m=pat.search(zeile)
+        if not m:
+            continue
+        name=m[1] or m[2]
+        if name in erwartet:
+            letzter=(name,{"started":"gestartet","passed":"bestanden","failed":"fehlgeschlagen"}[m[3]])
+    return "Letzter bekannter Testmarker: " + letzter[0] + " " + letzter[1] + "." if letzter else "Kein eindeutiger Testmarker protokolliert."
+
+def ergebnis_lesen(nr, art, ausgabe):
+    verlangen(art in ("summary","tests"),"Unzulässige Ergebnisart")
+    try:
+        return json.loads(befehl("xcrun","xcresulttool","get","test-results",art,"--path",str(ausgabe),timeout=ERGEBNIS_LIMIT))
+    except subprocess.TimeoutExpired:
+        raise PruefFehler(f"Simulator {nr}: Zeitlimit beim Lesen der Ergebnisart {art} ({ERGEBNIS_LIMIT} Sekunden)") from None
+    except (subprocess.CalledProcessError, ValueError):
+        raise PruefFehler(f"Simulator {nr}: Ergebnisart {art} nicht prüfbar") from None
+
 def probe(nr, geraet, erwartet):
+    verlangen(nr in VARIANTEN.values(),"Unzulässige Simulatorvariante")
+    art = "Heim-WLAN-Schalter (nur synthetisch)" if nr==2 else "normaler Schalterstand"
     flags = "$(inherited) DEBUG APP_TESTS" + (" HEIMWLAN_PROBE" if nr==2 else "")
     temp = Path(os.environ["RUNNER_TEMP"])
-    # Ein frisches Gerät je Lauf; keine UID/Protokolle der Umgebung offenlegen.
-    start = subprocess.run(["xcrun","simctl","bootstatus",geraet,"-b"],capture_output=True,timeout=420)
-    verlangen(start.returncode==0,"Simulator nicht bereit")
+    # Ein frisches Gerät je Matrixjob. Keine UID oder Pfade der Umgebung offenlegen.
+    print(f"Simulator {nr} ({art}): Starten, Limit {BOOT_LIMIT} Sekunden.",flush=True)
+    try:
+        start = subprocess.run(["xcrun","simctl","bootstatus",geraet,"-b"],capture_output=True,timeout=BOOT_LIMIT)
+    except subprocess.TimeoutExpired:
+        raise PruefFehler(f"Simulator {nr}: Zeitlimit beim Starten ({BOOT_LIMIT} Sekunden), App-Bau wurde nicht begonnen") from None
+    verlangen(start.returncode==0,f"Simulator {nr}: Start fehlgeschlagen, App-Bau wurde nicht begonnen")
+    print(f"Simulator {nr}: bereit. App-Bau und {len(erwartet)} Tests starten, Limit {BAUTEST_LIMIT} Sekunden.",flush=True)
     ausgabe = temp/f"nova-{nr}.xcresult"
     protokoll = temp/f"nova-{nr}.log"
-    with protokoll.open("w") as log:
-        lauf = subprocess.run([
-            "xcodebuild","test","-project","Butler.xcodeproj","-scheme","Butler",
-            "-configuration","Debug","-destination","platform=iOS Simulator,id="+geraet,
-            "-resultBundlePath",str(ausgabe),"-derivedDataPath",str(temp/f"nova-bau-{nr}"),
-            "-parallel-testing-enabled","NO","-maximum-concurrent-test-simulator-destinations","1",
-            "-test-timeouts-enabled","YES","-maximum-test-execution-time-allowance","300",
-            "-disableAutomaticPackageResolution","-skipPackageUpdates",
-            "CODE_SIGNING_ALLOWED=NO","CODE_SIGNING_REQUIRED=NO","CODE_SIGN_IDENTITY=",
-            "DEVELOPMENT_TEAM=","CODE_SIGN_ENTITLEMENTS=","SWIFT_ACTIVE_COMPILATION_CONDITIONS="+flags,
-        ],stdout=log,stderr=subprocess.STDOUT,timeout=1200)
+    try:
+        with protokoll.open("w") as log:
+            lauf = subprocess.run([
+                "xcodebuild","test","-project","Butler.xcodeproj","-scheme","Butler",
+                "-configuration","Debug","-destination","platform=iOS Simulator,id="+geraet,
+                "-resultBundlePath",str(ausgabe),"-derivedDataPath",str(temp/f"nova-bau-{nr}"),
+                "-parallel-testing-enabled","NO","-maximum-concurrent-test-simulator-destinations","1",
+                "-test-timeouts-enabled","YES","-maximum-test-execution-time-allowance","300",
+                "-disableAutomaticPackageResolution","-skipPackageUpdates",
+                "CODE_SIGNING_ALLOWED=NO","CODE_SIGNING_REQUIRED=NO","CODE_SIGN_IDENTITY=",
+                "DEVELOPMENT_TEAM=","CODE_SIGN_ENTITLEMENTS=","SWIFT_ACTIVE_COMPILATION_CONDITIONS="+flags,
+            ],stdout=log,stderr=subprocess.STDOUT,timeout=BAUTEST_LIMIT)
+    except subprocess.TimeoutExpired:
+        fehler=fehler_ausgabe(protokoll,erwartet)
+        print(letzter_testmarker(fehler,erwartet),flush=True)
+        raise PruefFehler(f"Simulator {nr}: Zeitlimit bei App-Bau oder Tests ({BAUTEST_LIMIT} Sekunden)") from None
     if lauf.returncode:
-        # Ausschließlich feste Meldungen, Testnamen und Quellpositionen. Keine Rohdaten.
-        fehler = protokoll.read_text(errors="replace")
-        dateinamen={Path(p).name for p in json.loads(MANIFEST.read_text())["dateien"] if p.endswith(".swift")}
-        for stelle, meldung in diagnosen(fehler,dateinamen,quell_symbole()):
-            print("::error::Fehler in " + stelle + " – " + meldung)
-        namen = sorted({t for z in fehler.splitlines() if "failed" in z or "error:" in z for t in erwartet if t in z})
-        for name in namen[:12]:
-            print("::error::Fehlgeschlagen – " + name)
-        raise PruefFehler("App-Bau, Typprüfung oder Simulator-Test fehlgeschlagen")
-    def lesen(art):
-        return json.loads(befehl("xcrun","xcresulttool","get","test-results",art,"--path",str(ausgabe)))
-    bestanden=kontrollieren(lesen("summary"),lesen("tests"),erwartet)
-    art = "Heim-WLAN-Schalter (nur synthetisch)" if nr==2 else "normaler Schalterstand"
+        fehler=fehler_ausgabe(protokoll,erwartet)
+        print(letzter_testmarker(fehler,erwartet),flush=True)
+        raise PruefFehler(f"Simulator {nr}: App-Bau, Typprüfung oder Simulator-Test fehlgeschlagen")
+    print(f"Simulator {nr}: xcodebuild beendet. Ergebnis lesen und Vollständigkeit prüfen.",flush=True)
+    bestanden=kontrollieren(ergebnis_lesen(nr,"summary",ausgabe),ergebnis_lesen(nr,"tests",ausgabe),erwartet)
     zeile=f"Simulator {nr} ({art}): {bestanden} Pflichtfälle bestanden."
     print(zeile,flush=True)
     with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as bericht:
         print("- "+zeile,file=bericht)
+        print("- Nur unsignierter Simulator; keine reale Biometrie, Hardware, Verbindung oder Verteilung.",file=bericht)
 
 def main():
     nur_pruefen = sys.argv[1:]==["--check"]
@@ -233,13 +283,16 @@ def main():
     if nur_pruefen:
         print(f"Geprüfter Projektbaum und {len(erwartet)} Pflichtfälle.")
         return
-    verlangen(not sys.argv[1:] and Path.cwd().resolve()==QUELLE.resolve(),"Nur im Projektstamm ausführen")
+    argumente=sys.argv[1:]
+    verlangen(len(argumente)==2 and argumente[0]=="--variant" and argumente[1] in VARIANTEN
+              and Path.cwd().resolve()==QUELLE.resolve(),"Genau eine Matrixvariante aus dem Projektstamm ausführen")
     verlangen((QUELLE/"Butler.xcodeproj"/"project.pbxproj").is_file(),"XcodeGen-Projekt fehlt")
+    nr=VARIANTEN[argumente[1]]
+    print(f"Matrixvariante {nr}: verfügbare iPhone-Simulatoren prüfen.",flush=True)
     wahl=geraete()
-    verlangen(len(wahl)==2,"Zwei passende iPhone-Simulatoren fehlen")
-    for nr,geraet in enumerate(wahl,1):
-        probe(nr,geraet,erwartet)
-    print("Zwei abgeschlossene unsignierte Simulatorläufe. Keine reale Biometrie, Hardware, Verbindung oder Verteilung.")
+    verlangen(len(wahl)==2,"Zwei passende iPhone-Größen fehlen im Simulatorangebot")
+    probe(nr,wahl[nr-1],erwartet)
+    print("Genau diese Matrixvariante vollständig geprüft. Keine Aussage über die andere Variante.",flush=True)
 
 if __name__=="__main__":
     try:
@@ -247,6 +300,6 @@ if __name__=="__main__":
     except PruefFehler as e:
         raise SystemExit("Prüfung gestoppt – " + str(e) + ".") from None
     except subprocess.TimeoutExpired:
-        raise SystemExit("Prüfung gestoppt – Zeitlimit beim Simulator oder App-Bau erreicht.") from None
+        raise SystemExit("Prüfung gestoppt – Zeitlimit eines nicht zugeordneten Werkzeugs erreicht.") from None
     except Exception:
         raise SystemExit("Prüfung gestoppt – Werkzeug oder Ergebnis nicht prüfbar.") from None
