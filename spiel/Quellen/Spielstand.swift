@@ -4,16 +4,23 @@ import Foundation
 final class Spielstand {
     private static let zugriff = NSLock()
     private let datei: URL?
-    init(datei: URL? = nil) {
-        if let datei { self.datei = datei; return }
+    private let alt: URL?
+    init(datei: URL? = nil, alt: URL? = nil) {
+
+        if let datei { self.alt = alt; self.datei = datei; return }
         let ordner = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                   appropriateFor: nil, create: true)
-        self.datei = ordner?.appendingPathComponent("spielstand.json")
+        self.alt = ordner?.appendingPathComponent("spielstand.json")
+        self.datei = ordner?.appendingPathComponent("spielstand-mond.json")
     }
 
-    private func lesen(_ ort: URL) throws -> [String:String] {
+    // Nur ein echter Dateifehlt-Fehler erlaubt den Rückgriff auf den Altbestand.
+    private func lesen(_ ort: URL, migration: Bool = false) throws -> [String:String] {
         do { return try JSONDecoder().decode([String:String].self, from: Data(contentsOf: ort)) }
-        catch let fehler as CocoaError where fehler.code == .fileReadNoSuchFile { return [:] }
+        catch let fehler as CocoaError where fehler.code == .fileReadNoSuchFile {
+            if migration, let alt { return try lesen(alt) }
+            return [:]
+        }
     }
 
     /// Die erste Änderung einer bestehenden Datei erhält eine unveränderte Rückkopie.
@@ -24,11 +31,11 @@ final class Spielstand {
         Self.zugriff.lock()
         defer { Self.zugriff.unlock() }
         do {
-            var liste = try lesen(datei)
-            if liste[schluessel] == wert { return true }
+            var liste = try lesen(datei, migration:true)
+            if liste[schluessel] == wert && (alt == nil || FileManager.default.fileExists(atPath:datei.path)) { return true }
             let sicherung = datei.appendingPathExtension("vor-staub")
             let fm = FileManager.default
-            if !liste.isEmpty && !fm.fileExists(atPath:sicherung.path) {
+            if !liste.isEmpty && fm.fileExists(atPath:datei.path) && !fm.fileExists(atPath:sicherung.path) {
                 try fm.copyItem(at:datei,to:sicherung)
                 guard try lesen(sicherung) == liste else { return false }
             }
@@ -41,7 +48,7 @@ final class Spielstand {
     func snapshot() -> String? {
         Self.zugriff.lock()
         defer { Self.zugriff.unlock() }
-        guard let datei, let liste = try? lesen(datei),
+        guard let datei, let liste = try? lesen(datei, migration:true),
               let daten = try? JSONEncoder().encode(liste) else { return nil }
         return String(data:daten,encoding:.utf8)
     }

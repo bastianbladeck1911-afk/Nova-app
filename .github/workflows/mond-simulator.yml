@@ -1,0 +1,64 @@
+name: Mond im iPhone-Simulator
+on:
+  push:
+    branches:
+      - pruefung/mond-speicher-83ec5cb
+permissions: {}
+jobs:
+  simulator:
+    if: github.event.repository.private == false && github.event.repository.fork == false && github.ref == 'refs/heads/pruefung/mond-speicher-83ec5cb'
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - name: Exakten öffentlichen Spielbaum ohne Anmeldung laden
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          git init -q
+          git fetch -q --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA" 2>/dev/null
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse FETCH_HEAD:spiel)" = 79c17e1f4ff0331f674f4ba589d55b10e6f72bc9
+          git restore --source=FETCH_HEAD --worktree -- spiel
+          python3 -B spiel/Tests/regeln.py
+      - name: Simulatorprojekt erzeugen
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd spiel
+          curl --proto '=https' --proto-redir '=https' -fsSL -o "$RUNNER_TEMP/gen.zip" "$GITHUB_SERVER_URL/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip" 2>/dev/null
+          echo "ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53  $RUNNER_TEMP/gen.zip" | shasum -a 256 -c --status -
+          unzip -q "$RUNNER_TEMP/gen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+      - name: App und fünf Pflichtfälle im Simulator prüfen
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd spiel
+          xcodebuild -version
+          sim=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          devices=json.load(sys.stdin)["devices"]
+          choices=[(tuple(map(int,k.split(".iOS-")[1].split("-"))),d["udid"])
+                   for k,ds in devices.items() if ".iOS-" in k for d in ds
+                   if d["name"].startswith("iPhone ") and d["isAvailable"]]
+          if not choices or max(choices)[0][0]<17: sys.exit("Kein geeigneter Simulator")
+          print(max(choices)[1])')
+          result="$RUNNER_TEMP/Mond.xcresult"
+          xcodebuild test -project Spiel.xcodeproj -scheme Spiel -configuration Debug \
+            -sdk iphonesimulator -destination "platform=iOS Simulator,id=$sim" \
+            -parallel-testing-enabled NO -resultBundlePath "$result" \
+            CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM= > /dev/null 2>&1 || { echo "Simulatorbau oder Tests fehlgeschlagen"; exit 1; }
+          xcrun xcresulttool get test-results tests --path "$result" | python3 -c '
+          import json,sys
+          required={"testSpielStartUndKarte","testSpeicherUeberNeustart","testDorfUndStaubBleibenGetrennt",
+                    "testLokalerKaufUndWiederherstellung","testMigrationKameraUndWiederanlauf"}
+          def check(nodes):
+              for n in nodes:
+                  if n.get("nodeType")=="Test Case":
+                      if n.get("result")!="Passed": sys.exit("Test nicht bestanden")
+                      required.discard(n["name"].split("(")[0].split(".")[-1])
+                  check(n.get("children",[]))
+          check(json.load(sys.stdin)["testNodes"])
+          if required: sys.exit("Pflichttests fehlen")
+          print("Alle fünf Pflichtfälle bestanden")'

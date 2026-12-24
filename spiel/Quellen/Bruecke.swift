@@ -12,7 +12,17 @@ import WebKit
 @MainActor
 final class Bruecke: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     // Startwerte ohne eigenen init: Bruecke() bleibt so ohne Actor-Bindung erzeugbar (für @StateObject)
-    private let speicher = Spielstand()
+    private var speicher = Spielstand()
+    private var seite = ""
+    private var isoliert = false
+
+    #if DEBUG
+    func testSpeicher(_ datei: Spielstand) {
+        precondition(ansicht == nil)
+        speicher = datei
+        isoliert = true
+    }
+    #endif
     private let laden = Laden()
     private weak var ansicht: WKWebView?
     private lazy var leicht = UIImpactFeedbackGenerator(style: .light)
@@ -23,6 +33,7 @@ final class Bruecke: NSObject, ObservableObject, WKScriptMessageHandler, WKNavig
 
     func ansichtBauen() -> WKWebView {
         let einstellung = WKWebViewConfiguration()
+        if isoliert { einstellung.websiteDataStore = .nonPersistent() }
         let inhalt = einstellung.userContentController
         for name in ["speichern", "ruckeln", "laden", "neuLaden"] {
             inhalt.add(self, name: name)
@@ -46,17 +57,18 @@ final class Bruecke: NSObject, ObservableObject, WKScriptMessageHandler, WKNavig
         laden.melden = { [weak self] daten in
             self?.anSpiel("ladenAntwort", daten)
         }
-        laden.starten()
+        if !isoliert { laden.starten() }
         seiteLaden(ansicht)
         return ansicht
     }
 
     /// Lädt die Seite aus dem App-Paket; vorher wird der Spielstand aus der Datei bereitgelegt.
-    private func seiteLaden(_ ansicht: WKWebView) {
+    private func seiteLaden(_ ansicht: WKWebView, wiederanlauf: Bool = false) {
         let inhalt = ansicht.configuration.userContentController
         inhalt.removeAllUserScripts()
         let stand = speicher.snapshot()
-        let quelle = "window.APP_SPEICHER = \(stand ?? "{}"); window.dateiFehlt = \(stand == nil);"
+        seite = UUID().uuidString
+        let quelle = "window.wiederanlauf = \(wiederanlauf); window.speicherSeite = '\(seite)'; window.APP_SPEICHER = \(stand ?? "{}"); window.dateiFehlt = \(stand == nil);"
         inhalt.addUserScript(WKUserScript(source: quelle,
                                           injectionTime: .atDocumentStart, forMainFrameOnly: true))
         guard let datei = Self.spielDatei() else { return }
@@ -95,16 +107,20 @@ final class Bruecke: NSObject, ObservableObject, WKScriptMessageHandler, WKNavig
     func userContentController(_ steuerung: WKUserContentController, didReceive nachricht: WKScriptMessage) {
         switch nachricht.name {
         case "speichern":
-            guard let daten = nachricht.body as? [String: Any], let schluessel = daten["k"] as? String else { return }
-            guard daten["v"] is String || daten["v"] is NSNull else { return }
-            if !speicher.setzen(schluessel, daten["v"] as? String) {
-                ansicht?.evaluateJavaScript("window.speicherFehler?.(); void 0;", completionHandler:nil)
-            }
+            guard nachricht.frameInfo.isMainFrame, nachricht.webView === ansicht,
+                  let daten = nachricht.body as? [String: Any],
+                  daten["seite"] as? String == seite,
+                  let nummer = daten["nr"] as? Int, nummer > 0,
+                  let k = daten["k"] as? String,
+                  daten["v"] is String || daten["v"] is NSNull else { return }
+            let ok = speicher.setzen(k, daten["v"] as? String)
+            anSpiel("speicherAntwort", ["seite": seite, "nr": nummer, "ok": ok])
         case "neuLaden":
             if let ansicht { seiteLaden(ansicht) }
         case "ruckeln":
             if let art = nachricht.body as? String { ruckeln(art) }
         case "laden":
+            guard !isoliert else { return }
             guard let daten = nachricht.body as? [String: Any], let art = daten["art"] as? String else { return }
             let was = daten["was"] as? String
             Task { await self.laden.ausfuehren(art: art, was: was) }
@@ -127,7 +143,7 @@ final class Bruecke: NSObject, ObservableObject, WKScriptMessageHandler, WKNavig
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         // WebKit-Prozess vom System beendet (z. B. Speicherdruck): Seite mit dem Stand aus der Datei neu laden
-        seiteLaden(webView)
+        seiteLaden(webView, wiederanlauf: true)
     }
 
     // MARK: WKUIDelegate: keine neuen Fenster (window.open, target=_blank)
