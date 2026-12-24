@@ -66,8 +66,13 @@ struct GespraechAnsicht: View {
                         }
                         ForEach(nova.fragen) { frage in
                             FrageKarte(frage: frage)
+                                .disabled(nova.offeneAntworten.contains(frage.kennung))
                         }
-                        if !nova.weggelegt.isEmpty {
+                        if !nova.offeneAntworten.isEmpty {
+                            Text("Eine Antwort ist unbestätigt. Ich sende sie nicht erneut.").font(.footnote)
+                            Button("Offene Fragen prüfen") { Task { await nova.auffrischen() } }
+                        }
+                        if !nova.weggelegt.isEmpty || nova.auftragsliste.hatVerborgene {
                             Button {
                                 nova.kartenZurueckholen()
                             } label: {
@@ -78,8 +83,20 @@ struct GespraechAnsicht: View {
                         if let vorschlag = nova.vorschlag {
                             VorschlagKarte(vorschlag: vorschlag)
                         }
-                        if let karte = nova.auftragskarte {
+                        ForEach(nova.auftragsliste.sichtbar, id: \.nummer) { karte in
                             AuftragKarteAnsicht(karte: karte)
+                                .disabled(nova.auftragsliste.gesperrt(karte))
+                        }
+                        if !nova.auftragsliste.hinweis.isEmpty {
+                            Text(nova.auftragsliste.hinweis).font(.footnote)
+                        }
+                        if nova.auftragsliste.wartet {
+                            Button("Auftragsstand prüfen") { Task { await nova.auffrischen() } }
+                        }
+                        if !nova.lokaleAntwort.isEmpty { Text(nova.lokaleAntwort) }
+                        if let b = nova.buch, b.offen {
+                            Text(b.hinweis).font(.footnote)
+                            Button("Abgleich prüfen") { Task { await nova.abgleichen() } }
                         }
                         if let meldung = nova.meldung {
                             Text(meldung)
@@ -113,12 +130,15 @@ struct GespraechAnsicht: View {
                 .onChange(of: nova.gespraech.beitraege.last?.nr) { _, _ in
                     nachUnten(rolle)
                 }
+                .onChange(of: nova.lokaleAntwort) { _, text in
+                    if !text.isEmpty { nachUnten(rolle) }
+                }
                 .onChange(of: nova.unterwegs) { _, offen in
                     if offen == nil && vorlesen {
                         vorlesen = false
                         if phase == .active, Morgenblick.offen(Date()), nova.meldung == nil, !zuhoerer.hoert,
                            let letzte = nova.gespraech.beitraege.last, letzte.vonNova {
-                            sprecher.lies(letzte.text, mit: nova)
+                            sprecher.liesAntwort(letzte, mit: nova)
                         }
                     }
                     nachUnten(rolle)
@@ -150,8 +170,10 @@ struct GespraechAnsicht: View {
                         .accessibilityIdentifier("gedanken-ordnen")
                         if sprecher.spricht {
                             Button("Stopp") { sprecher.stopp() }
+                        } else if !nova.lokaleAntwort.isEmpty && sprecher.wahl != "aus" {
+                            Button("Vorlesen") { sprecher.lies(nova.lokaleAntwort, mit:nova, nurLokal:true) }
                         } else if let letzte = nova.gespraech.beitraege.last, letzte.vonNova, sprecher.wahl != "aus" {
-                            Button("Vorlesen") { sprecher.lies(letzte.text, mit: nova) }
+                            Button("Vorlesen") { sprecher.liesAntwort(letzte, mit: nova) }
                         }
                     }
                     .font(.subheadline.weight(.semibold))
@@ -189,7 +211,7 @@ struct GespraechAnsicht: View {
                         return false
                     }
                     let angenommen = nova.senden(text, gesprochen: gesprochen)
-                    if angenommen { vorlesen = gesprochen && Morgenblick.offen(Date()) }
+                    if angenommen { nachEingabe(gesprochen) }
                     return false   // Erst die bestätigte Antwort leert den Entwurf.
                 }
             }
@@ -202,7 +224,7 @@ struct GespraechAnsicht: View {
                 guard phase == .active, vorlage?.betrifft(nova.chatEntwurf) == true,
                       nova.nachAbbruchGeaendert else { return }
                 if nova.senden(nova.chatEntwurf, gesprochen: neuGesprochen, nachAbbruch: true) {
-                    vorlesen = neuGesprochen && Morgenblick.offen(Date())
+                    nachEingabe(neuGesprochen)
                 }
                 vorlage = nil
             }
@@ -239,13 +261,18 @@ struct GespraechAnsicht: View {
             sprecher.stopp()
         }
         .task {
-            await nova.auffrischen()
+            await nova.auffrischen(automatisch: true)
         }
-        .onChange(of: phase) { _, neu in                  // zurück in der App: neue Nachrichten holen
+        .onChange(of: phase) { _, neu in
             if neu != .active { vorlage = nil; neueFrage = false; vorlesen = false }
-            if neu == .active {
-                Task { await nova.auffrischen() }
-            }
+        }
+    }
+
+    private func nachEingabe(_ gesprochen: Bool) {
+        vorlesen = gesprochen && Morgenblick.offen(Date())
+        if !nova.lokaleAntwort.isEmpty {
+            if vorlesen && phase == .active { sprecher.lies(nova.lokaleAntwort, mit:nova, nurLokal:true) }
+            vorlesen = false
         }
     }
 

@@ -11,19 +11,25 @@ struct WurzelAnsicht: View {
     @StateObject private var sprecher = Sprecher()
     @AppStorage("NovaStimme") private var stimmwahl = "mann"
     @StateObject private var daten = Geraetedaten()
+    #if DEBUG && APP_TESTS && targetEnvironment(simulator)
+    @StateObject private var nova = simulatorStart()
+    #else
     @StateObject private var nova = Nova()
+    #endif
     @StateObject private var mappe = Tagesmappe()
     @StateObject private var wache = Verbindungswache()
-    @AppStorage(AppAblauf.abgleich.schluessel) private var abgleichAktiv = true
     @ObservedObject private var mitteilungen = Mitteilungen.gemeinsam
     @AppStorage(Aussehen.merkname) private var aussehen = Aussehen.automatisch.rawValue
     @Environment(\.scenePhase) private var phase
     @State private var weg = NavigationPath()
     @State private var menueOffen = false
+    @State private var entscheidung: EntscheidungsHinweis?
 
     var body: some View {
         ZStack {
-            if nova.gekoppelt && nova.basis == nil {
+            if nova.nurAufgaben {
+                LokaleAufgabenAnsicht()
+            } else if nova.gekoppelt && nova.basis == nil {
                 AnmeldenAnsicht()
             } else {
                 NavigationStack(path: $weg) {
@@ -60,6 +66,7 @@ struct WurzelAnsicht: View {
         .task(id: nova.basis != nil) { await nova.pruefeLaufzeit() }
         .onChange(of: nova.basis != nil) { _, offen in
             if !offen {
+                daten.auswahlZuruecksetzen()
                 mappe.schliessen()
                 sprecher.stopp()
                 zuhoerer.abbrechen()
@@ -73,25 +80,10 @@ struct WurzelAnsicht: View {
                 }
             }
         }
-        .onChange(of: abgleichAktiv) { _, an in
-            if !an { UserDefaults.standard.set(true, forKey: "Nova.LeerungOffen") }
-            if phase == .active { Task { await nova.tagesblickSenden() } }
-        }
         .onReceive(NotificationCenter.default.publisher(for: .novaPrivatwahl)) { _ in
+            daten.auswahlZuruecksetzen()
+            sprecher.stopp()
             if phase == .active { Task { await nova.tagesblickSenden() } }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)
-            .debounce(for: .seconds(2), scheduler: RunLoop.main)) { _ in
-            if phase == .active && nova.basis != nil {
-                Task { await nova.tagesblickSenden() }
-            }
-        }
-        .task(id: phase == .active && nova.basis != nil) {
-            guard phase == .active && nova.basis != nil else { return }
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(600)) } catch { return }
-                await nova.tagesblickSenden()
-            }
         }
         .modifier(NovaTinte())
         .environmentObject(erlaubnisse)
@@ -106,13 +98,14 @@ struct WurzelAnsicht: View {
             do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
             if !Task.isCancelled { nova.entwuerfeSichern() }
         }
+        .onChange(of: wache.verbunden) { _, da in
+            if da == false { nova.netzVerloren() }
+        }
         .onChange(of: wache.zurueck) { _, _ in
-            guard phase == .active, nova.basis != nil else { return }
+            guard phase == .active else { return }
             Task {
-                // Nur lesend oder eine ersetzbare Übersicht. Keine Aktionen erneut senden.
-                await nova.auffrischen()
-                guard phase == .active, nova.basis != nil else { return }
-                await nova.tagesblickSenden()
+                guard phase == .active else { return }
+                await nova.netzZurueck()
             }
         }
         .task(id: phase == .active && nova.basis != nil && wache.verbunden == true && mappe.bereit) {
@@ -127,26 +120,57 @@ struct WurzelAnsicht: View {
                 do { try await Task.sleep(for: .seconds(45)) } catch { return }
             }
         }
+        .task(id: nova.basis != nil && !nova.basisLaedt ? mitteilungen.zuOeffnen : nil) {
+            guard nova.basis != nil, !nova.basisLaedt, let weg = mitteilungen.zuOeffnen else { return }
+            await nova.auffrischen()
+            guard !Task.isCancelled, nova.basis != nil, mitteilungen.zuOeffnen == weg else { return }
+            mitteilungen.zuOeffnen = nil
+            entscheidung = weg
+        }
+        .sheet(item: $entscheidung) { weg in
+            NavigationStack {
+                ScrollView {
+                    if let k = nova.karteAusHinweis(weg) {
+                        if nova.auftragsliste.sichtbar.contains(k) {
+                            AuftragKarteAnsicht(karte:k).padding()
+                        } else {
+                            Button("Offene Karten wieder anzeigen") { nova.kartenZurueckholen() }
+                        }
+                    } else {
+                        Text("Keine eindeutig offene Freigabe. Bitte prüfe den Stand im Gespräch.").padding()
+                    }
+                }
+                .navigationTitle("Auftrag prüfen")
+                .toolbar { Button("Schließen") { entscheidung = nil } }
+            }.environmentObject(nova)
+        }
         .environmentObject(nova)
         .task {
             await mitteilungen.pruefen()
         }
         .onChange(of: mitteilungen.kennung) { _, kennung in
-            guard let kennung else { return }
+            guard let kennung else { nova.pushZuruecksetzen(); return }
             Task { await nova.pushAnmelden(kennung) }
+        }
+        .onChange(of: nova.basisLaedt) { _, laedt in
+            if !laedt && nova.basis != nil && nova.buch?.offen == true {
+                Task { await nova.abgleichen() }
+            }
         }
         .preferredColorScheme(schema)
         .onChange(of: phase) { _, neu in
             if neu == .active {
-                erlaubnisse.auffrischen()      // der Nutzer kann in den iPhone-Einstellungen etwas geändert haben
-                guard !nova.gekoppelt || nova.basis != nil else { return }
+                erlaubnisse.auffrischen()
+                Task { await mitteilungen.pruefen() }
+                guard nova.gekoppelt, nova.basis != nil else { return }
                 Task {
-                    await nova.auffrischen()   // Verlauf und offene Fragen frisch vom Mini-PC
+                    await nova.auffrischen(automatisch: true)
                     await nova.tagesblickSenden()
                 }
             } else {
                 if nova.basis != nil { nova.entwuerfeSichern() }
                 if neu == .background && nova.gekoppelt {
+                    entscheidung = nil
                     nova.sperren(beimNaechstenOeffnen: true)
                     weg = NavigationPath()
                     menueOffen = false

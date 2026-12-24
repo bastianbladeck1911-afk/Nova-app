@@ -62,8 +62,8 @@ enum Schluesselbund {
     /// Unterschreibt genau diesen Text und gibt die Unterschrift als Hex-Text zurück.
     /// Beim Freigabe-Schlüssel fragt das iPhone dabei von selbst nach Face ID; „anzeige“ steht dann im Fenster.
     /// Nicht auf dem Faden der Oberfläche aufrufen: Das Warten auf Face ID würde sie anhalten.
-    static func unterschreiben(_ text: String, mit art: SchluesselArt, anzeige: String) throws -> String {
-        let kontext = LAContext()
+    static func unterschreiben(_ text: String, mit art: SchluesselArt, anzeige: String,
+                               kontext: LAContext = LAContext()) throws -> String {
         kontext.localizedReason = anzeige
         let suche: [String: Any] = [
             kSecClass as String: kSecClassKey,

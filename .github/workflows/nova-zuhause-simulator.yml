@@ -1,0 +1,54 @@
+name: Nova Zuhause - unsigned simulator
+on:
+  push:
+    branches:
+      - probe/nova-zuhause-2412-bd6d6bf
+permissions:
+  contents: read
+jobs:
+  simulator:
+    if: github.repository == 'bastianbladeck1911-afk/Nova-app' && github.event.repository.private == false && github.event.repository.fork == false && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/probe/nova-zuhause-2412-bd6d6bf' && github.event.created == true && github.run_attempt == 1
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - name: Exakten Prüfstand lesen
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /quelltext/
+            /bauablauf/nova_simulator.py
+            /bauablauf/nova_simulator_guard.py
+            /bauablauf/nova_simulator_manifest.json
+      - name: Baumsperre und Negativproben
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(uname -m)" = x86_64
+          test -d "$DEVELOPER_DIR"
+          xcrun --sdk iphonesimulator --show-sdk-version
+          python3 -IB bauablauf/nova_simulator_guard.py
+          python3 -IB bauablauf/nova_simulator.py --check
+      - name: XcodeGen mit fester Prüfsumme holen
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --proto-redir '=https' -fsSL --max-time 90 \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip \
+            -o "$RUNNER_TEMP/generator.zip"
+          cd "$RUNNER_TEMP"
+          echo "ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53  generator.zip" | shasum -a 256 -c -
+          unzip -q generator.zip
+      - name: Zwei iPhone-Simulatoren prüfen (ohne Signierung)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd quelltext
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+          python3 -IB ../bauablauf/nova_simulator.py

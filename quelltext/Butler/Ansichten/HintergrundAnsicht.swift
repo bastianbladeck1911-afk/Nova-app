@@ -23,18 +23,20 @@ struct HintergrundAnsicht: View {
                 }
                 if !nova.gekoppelt {
                     VerbindenHinweis(satz: "Hier siehst du, was Nova im Hintergrund prüft. Dafür muss die App einmal mit Nova zu Hause verbunden werden.")
-                } else if let hintergrund = nova.gesamtstand?.hintergrund {
-                    Text(verbatim: HintergrundRechnung.zusammenfassung(hintergrund.liste))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(farbe.tinte)
-                    if nova.gesamtstand?.veraltet == true {
-                        Text(verbatim: "Die Angaben sind nicht mehr ganz frisch (Stand " + (nova.gesamtstand?.aktualisiert ?? "") + ").")
-                            .font(.footnote)
-                            .foregroundStyle(farbe.tinte2)
-                    }
-                    ForEach(hintergrund.liste) { eintrag in
-                        karte(eintrag)
-                        ServerAblauf(eintrag: eintrag)
+                } else if let stand = nova.gesamtstand, let hintergrund = stand.hintergrund, !hintergrund.liste.isEmpty {
+                    TimelineView(.everyMinute) { zeit in
+                        if stand.frisch(am: zeit.date) && nova.stand == .verbunden {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text(verbatim: HintergrundRechnung.zusammenfassung(hintergrund.liste))
+                                    .font(.subheadline.weight(.semibold))
+                                ForEach(hintergrund.liste) { eintrag in
+                                    karte(eintrag)
+                                    ServerAblauf(eintrag: eintrag)
+                                }
+                            }
+                        } else {
+                            Text("Der Stand der Hintergrundaufgaben ist nicht aktuell. Bitte neu laden.")
+                        }
                     }
                 } else if nova.gesamtstand != nil || nova.projekte != nil {
                     Text(verbatim: "Zurzeit gibt es keine Angaben zu den Hintergrundaufgaben. Deshalb zeigt Nova hier nichts.")

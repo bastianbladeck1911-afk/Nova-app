@@ -8,7 +8,7 @@
 // Das Fertig-Wort (Fund F1 der Sicherheit): Nach den richtigen Ziffern zeigt der Mini-PC ein kurzes Wort. Die App
 // rechnet dasselbe Wort selbst und vergleicht, was du eintippst, bei sich. Sie fragt dazu keinen Server und zeigt das
 // Wort nie an. Erst mit dem richtigen Wort gilt die App als verbunden: Ein fremder Server kann antworten, was er will.
-// Adressen nimmt die App nur aus dem privaten Netz von Tailscale an, als Zahlen, nie als Namen.
+// Der alte Koppelweg bleibt unverändert. Das WLAN-Prüfformat erfordert eine eigene Auswahl.
 import Foundation
 
 /// Inhalt des gescannten Bildes.
@@ -16,6 +16,22 @@ struct Koppelbild: Equatable {
     let adresse: String          // Rechner und Port im privaten Netz von Tailscale, nur Zahlen
     let fingerabdruck: String    // 64 Hex-Zeichen: nur mit diesem Schlüssel redet die App
     let code: String             // 32 Hex-Zeichen, gilt einmal und nur 5 Minuten
+
+    var heimWLAN = false
+
+    // Strikt getrennt vom bisherigen Text und JSON. Keine Suche nach Geräten.
+    static func auswahl(_ text: String, heimWLAN: Bool) -> Koppelbild? {
+        guard heimWLAN else { return lesen(text) }
+        #if HEIMWLAN_PROBE
+        guard text.utf8.count <= 400 else { return nil }
+        let teile = text.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard teile.count == 4, teile[0] == "nova-wlan1", istHeimziel(teile[1]),
+              istHex(teile[2], laenge: 64), istHex(teile[3], laenge: 32) else { return nil }
+        return Koppelbild(adresse: teile[1], fingerabdruck: teile[2], code: teile[3], heimWLAN: true)
+        #else
+        return nil
+        #endif
+    }
 
     private struct Roh: Decodable {
         let v: Int
@@ -50,22 +66,33 @@ struct Koppelbild: Equatable {
     /// Sieht der Text nach einem Koppeltext aus (auch nach einem kaputten oder halben)? Dann wird die Zwischenablage
     /// nach dem Einfügen geleert. Alles andere in der Zwischenablage gehört nicht der App und bleibt, wie es ist.
     static func istKoppeltext(_ text: String) -> Bool {
-        textTeile(String(text.prefix(2_000))) != nil
+        text.hasPrefix("nova-wlan1/") || textTeile(String(text.prefix(2_000))) != nil
     }
 
     static func istHex(_ text: String, laenge: Int) -> Bool {
-        text.count == laenge && text.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) }
+        text.utf8.count == laenge && text.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
 
     /// Rechner und Port, sonst nichts, und nur aus dem privaten Netz von Tailscale (Fund F1): vier Zahlen mit Punkten,
     /// die erste 100, die zweite 64 bis 127, dann Doppelpunkt und Port. Kein Name (den könnte jemand woandershin zeigen
     /// lassen), keine andere Adresse, keine führenden Nullen, kein Pfad. Spiegel: tailnet_adresse im Dienst.
     static func istAdresse(_ text: String) -> Bool {
-        let haelften = text.split(separator: ":", omittingEmptySubsequences: false)
-        guard text.utf8.count <= 21, haelften.count == 2, let port = zahl(haelften[1], hoechstens: 65_535), port >= 1 else { return false }
-        let teile = haelften[0].split(separator: ".", omittingEmptySubsequences: false).map { zahl($0, hoechstens: 255) }
-        guard teile.count == 4, let a = teile[0], let b = teile[1], teile[2] != nil, teile[3] != nil else { return false }
+        guard let (a,b,_) = zahlen(text) else { return false }
         return a == 100 && (64...127).contains(b)
+    }
+
+    static func istHeimziel(_ text: String) -> Bool {
+        guard let (a,b,d) = zahlen(text), (1...254).contains(d) else { return false }
+        return a == 10 || (a == 172 && (16...31).contains(b)) || (a == 192 && b == 168)
+    }
+
+    private static func zahlen(_ text: String) -> (Int,Int,Int)? {
+        guard text.utf8.count <= 21, text.utf8.allSatisfy({ $0 < 128 }) else { return nil }
+        let haelften = text.split(separator: ":", omittingEmptySubsequences: false)
+        guard text.utf8.count <= 21, haelften.count == 2, let port = zahl(haelften[1], hoechstens: 65_535), port >= 1 else { return nil }
+        let teile = haelften[0].split(separator: ".", omittingEmptySubsequences: false).map { zahl($0, hoechstens: 255) }
+        guard teile.count == 4, let a = teile[0], let b = teile[1], teile[2] != nil, let d = teile[3] else { return nil }
+        return (a,b,d)
     }
 
     /// Eine Zahl aus den Ziffern 0 bis 9, ohne Vorzeichen und ohne führende Null. Alles andere: nil.
@@ -82,6 +109,23 @@ struct Kopplung: Codable, Equatable {
     var fingerabdruck: String
     var geraet: String           // Kennung, die der Dienst diesem iPhone gegeben hat
     var bestaetigt: Bool         // Fertig-Wort vom Mini-PC richtig eingetippt? Nur dann gilt die App als verbunden.
+    var heimWLAN: Bool? = nil    // fehlend bei vorhandenen Kopplungen
+    var erlaubt: Bool {
+        guard Koppelbild.istHex(fingerabdruck,laenge:64) else { return false }
+        if heimWLAN == true {
+            #if HEIMWLAN_PROBE
+            return Koppelbild.istHeimziel(adresse)
+            #else
+            return false
+            #endif
+        }
+        return Koppelbild.istAdresse(adresse)
+    }
+
+    func zielPasst(host: String, port: Int, abdruck: String) -> Bool {
+        erlaubt && adresse == host + ":" + String(port) && abdruck == fingerabdruck
+    }
+
     var laufnummer: Int          // letzte benutzte laufende Nummer
 }
 
@@ -225,7 +269,7 @@ enum VerbindungsStand: Equatable {
         case .nichtGekoppelt: return "Noch nicht mit Nova zu Hause verbunden."
         case .wartetAufBestaetigung: return "Fast fertig: Ziffern am Mini-PC eintippen, dann das Fertig-Wort hier."
         case .verbunden: return "Verbunden mit Nova zu Hause."
-        case .nichtErreichbar: return "Nicht verbunden. Ist Tailscale an?"
+        case .nichtErreichbar: return "Offline. Bitte die gewählte Verbindung prüfen."
         case .abgelehnt(let grund): return grund.satz
         }
     }

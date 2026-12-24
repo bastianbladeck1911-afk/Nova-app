@@ -1,5 +1,5 @@
 // Nova · Mein Bereich. Kein freies Eingabefeld für Zugänge.
-// Alle Änderungen zeigen den genauen Auftrag vor der Unterschrift.
+// Änderungen am Server zeigen den genauen Auftrag vor der Unterschrift.
 import SwiftUI
 
 struct AnmeldenAnsicht: View {
@@ -16,8 +16,17 @@ struct AnmeldenAnsicht: View {
                 Text("Willkommen bei Nova").font(.title2.weight(.semibold))
                 Text(nova.basisMeldung.isEmpty ? "Öffne deinen persönlichen Bereich." : nova.basisMeldung)
                     .foregroundStyle(f.tinte2).multilineTextAlignment(.center)
+                if case .nichtErreichbar = nova.stand, nova.abgleich == KalenderText.wartet {
+                    Text(nova.abgleich).font(.footnote)
+                }
                 if nova.basisLaedt {
                     ProgressView()
+                } else if neuVerbinden, let warnung = nova.trennWarnung {
+                    Text(warnung).multilineTextAlignment(.center)
+                    Text("Melde dich besser zuerst an, sobald der Nova-Server erreichbar ist. Dann gleicht Nova alles ab.")
+                        .font(.footnote).foregroundStyle(f.tinte2).multilineTextAlignment(.center)
+                    Button("Abbrechen") { neuVerbinden = false }
+                    Button("Trotzdem trennen", role: .destructive) { nova.entkoppeln(trotzAusstehend: true) }
                 } else if neuVerbinden {
                     Text("Nur die Verbindung auf diesem Gerät entfernen? Danach brauchst du den Nova-Server zum erneuten Verbinden. Deine Aufgaben bleiben erhalten. Der alte Eintrag kann danach unter „Deine Geräte“ stehen. Sperre ihn nur, wenn du ihn sicher erkennst.")
                         .multilineTextAlignment(.center)
@@ -36,6 +45,9 @@ struct AnmeldenAnsicht: View {
                     .buttonStyle(.plain)
                     Text("Bis zu 15 Minuten. Beim Verlassen wirst du abgemeldet.")
                         .font(.footnote).foregroundStyle(f.tinte2).multilineTextAlignment(.center)
+                    if case .nichtErreichbar = nova.stand {
+                        Button("Lokale Aufgaben mit Face ID öffnen") { Task { await nova.lokalOeffnen() } }
+                    }
                     Button("Gerät neu verbinden") { neuVerbinden = true }
                 }
             }
@@ -55,6 +67,7 @@ struct FundamentAnsicht: View {
     @Environment(\.colorScheme) private var schema
     @EnvironmentObject private var mappe: Tagesmappe
     @State private var uebernahme: Tagesaufgabe?
+    @State private var parkentwurf: Parkentwurf?
     @State private var titel = ""
     @State private var plan: BasisPlan?
     @State private var archiv = false
@@ -91,6 +104,9 @@ struct FundamentAnsicht: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .task { await nova.basisLaden() }
+        .sheet(item: $parkentwurf) { entwurf in
+            ParkplatzAnsicht(entwurf: entwurf)
+        }
     }
 
     @ViewBuilder private func inhalt(_ s: MeineBasis) -> some View {
@@ -196,6 +212,45 @@ struct FundamentAnsicht: View {
         } footer: {
             Text("Bis zu 100 Zeichen. Keine Zugangsdaten eintragen. Du entscheidest selbst, was erledigt wird.")
         }.listRowBackground(farbe.flaeche)
+        if let buch = nova.buch, buch.offen {
+            Text(buch.hinweis)
+            ForEach(buch.ausgang.filter { nova.ohneBeleg.contains($0.nummer) }, id: \.nummer) { post in
+                Section("Kein Empfangsbeleg") {
+                    Text(post.ziel.titel + " · " + buch.meldung(fuer: post.ziel))
+                    Button("Diese Änderung erneut senden") {
+                        Task { await nova.abgleichen(wiederholen: post) }
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+            ForEach(buch.ausgang.filter { $0.phase == "konflikt" }, id: \.nummer) { a in
+                if let alt = s.aufgaben.first(where: { $0.platz == a.ziel.platz }), let f = alt.fassung {
+                    Text("Server · " + alt.titel + " · " + alt.stand + " " + (alt.faellig ?? ""))
+                    Text("iPhone · " + a.ziel.titel + " · " + (a.ziel.status == "fertig" ? "Erledigt" : "Offen") + " " + a.ziel.termin)
+                    Button("Serverfassung behalten") { nova.konflikt(a, fassung:f, lokal:false) }
+                    if alt.offen {
+                        Button("iPhone-Fassung verwenden") {
+                            nova.konflikt(a, fassung:f, lokal:true)
+                            Task { await nova.abgleichen() }
+                        }
+                    }
+                } else { Text("Ziel unklar. Lokale Fassung bleibt erhalten.") }
+            }
+            Button("Stand prüfen") { Task { await nova.abgleichen() } }
+            ForEach(buch.liste.filter { $0.status != "archiv" }) { a in
+                LokaleAufgabenzeile(buch: buch, eintrag: a)
+            }
+        } else if nova.aufgabenstand == nil {
+            if !nova.basisLaedt {
+                Text("Der Aufgabenstand ist unklar. Bitte aktualisieren.")
+                    .listRowBackground(farbe.flaeche)
+            }
+        } else {
+            aufgabenliste(s)
+        }
+    }
+
+    @ViewBuilder private func aufgabenliste(_ s: MeineBasis) -> some View {
         let liste = s.aufgaben.filter { ($0.status == "archiv") == archiv }
         if liste.isEmpty {
             Text(archiv ? "Das Archiv ist leer." : "Hier ist gerade nichts offen.").listRowBackground(farbe.flaeche)
@@ -203,6 +258,9 @@ struct FundamentAnsicht: View {
         ForEach(liste) { a in
             Section {
                 Text(a.titel).font(.body.weight(.semibold))
+                if let termin = a.faellig, a.gedanke?.wann != termin {
+                    Label(termin, systemImage: "clock").font(.subheadline)
+                }
                 if let p = a.gedanke {
                     Text(p.kurz).font(.footnote).foregroundStyle(farbe.tinte2)
                     if a.offen { Text("Erster Schritt · " + p.schritt) }
@@ -211,6 +269,18 @@ struct FundamentAnsicht: View {
                 if archiv {
                     Button("Zurückholen") { plan = BasisPlan(s, "„\(a.titel)“ zurückholen?", "zurueck", a.platz) }
                 } else {
+                    if let entwurf = mappe.parkplatz(fuer: a) {
+                        Button { parkentwurf = entwurf } label: {
+                            Label(entwurf.aktion, systemImage: entwurf.abgeschlossen ? "checkmark.circle" :
+                                  (entwurf.bisher == nil ? "bookmark" : "bookmark.fill"))
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityHint(entwurf.abgeschlossen ? "Den Abschluss der Aufgabe ansehen." :
+                                           "Letzten Schritt und offene Frage auf diesem iPhone ansehen oder speichern.")
+                    } else if a.offen && !mappe.bereit {
+                        Text("Dein lokaler Stand ist gerade nicht verfügbar.")
+                            .font(.footnote).foregroundStyle(farbe.tinte2)
+                    }
                     if a.offen {
                         if !mappe.plan.punkte.contains(where: { $0.quelle == a.platz }) {
                             Button("Kopie in Mein Tag planen") {
@@ -219,8 +289,18 @@ struct FundamentAnsicht: View {
                         } else {
                             NavigationLink("Kopie in Mein Tag öffnen") { TagesplanAnsicht() }
                         }
-                        Button("Als erledigt markieren") {
-                            plan = BasisPlan(s, "„\(a.titel)“ als erledigt markieren?", "erledigt", a.platz)
+                        if s.aufgabenVersion == 1 {
+                            if let b = nova.buch, let lokal = b.liste.first(where: { $0.platz == a.platz }),
+                               lokal.version == a.fassung, b.darfAbhaken(lokal) {
+                                Button("Auf dem iPhone abhaken") { nova.lokalAbhaken(lokal) }
+                                    .buttonStyle(.borderless)
+                            } else {
+                                Text("Lokale Ablage nicht verfügbar. Bitte den Stand prüfen.")
+                            }
+                        } else {
+                            Button("Als erledigt markieren") {
+                                plan = BasisPlan(s, "„\(a.titel)“ als erledigt markieren?", "erledigt", a.platz)
+                            }
                         }
                         if s.kannZaehlen && s.konten.contains(where: { $0.lesen }) {
                             ForEach(s.konten.filter { $0.lesen }) { k in
@@ -274,5 +354,127 @@ struct FundamentAnsicht: View {
         } header: { Text("Deine Geräte").textCase(nil) }
         footer: { Text("Beim Verlassen der App wirst du abgemeldet. Ein altes Gerät kann nach dem erneuten Verbinden doppelt erscheinen. Sperre nur Geräte, die du sicher erkennst. Wenn du kein zweites Gerät hast, ist die Sperre am Nova-Server möglich.") }
         .listRowBackground(farbe.flaeche)
+    }
+}
+
+private struct ParkplatzAnsicht: View {
+    @EnvironmentObject private var nova: Nova
+    @EnvironmentObject private var mappe: Tagesmappe
+    @Environment(\.dismiss) private var schliessen
+    @State private var entwurf: Parkentwurf
+    @State private var fehler = ""
+
+    init(entwurf: Parkentwurf) {
+        _entwurf = State(initialValue: entwurf)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                let stand = mappe.parkstand(entwurf, in: nova.aufgabenstand)
+                if let aufgabe = stand, aufgabe.status == "fertig" {
+                    Section {
+                        Text(aufgabe.titel).font(.headline)
+                        Label("Erledigt", systemImage: "checkmark.circle")
+                        if !aufgabe.ergebnis.isEmpty && aufgabe.ergebnis != "Erledigt" {
+                            Text(aufgabe.ergebnis)
+                        }
+                    }
+                } else if let aufgabe = stand, aufgabe.offen {
+                    Section {
+                        Text(aufgabe.titel).font(.headline)
+                    } footer: {
+                        Text("Der Stand bleibt auf diesem iPhone. Es wird kein Auftrag gestartet.")
+                    }
+                    Section("Letzter Schritt") {
+                        TextField("Bis wohin bist du gekommen?", text: $entwurf.notiz.schritt, axis: .vertical)
+                    }
+                    Section("Offene Frage") {
+                        TextField("Was ist noch unklar?", text: $entwurf.notiz.frage, axis: .vertical)
+                    }
+                    Section {
+                        Button("Stand speichern") {
+                            if let aktuell = mappe.parkstand(entwurf, in: nova.aufgabenstand),
+                               mappe.parken(entwurf, bei: aktuell) {
+                                schliessen()
+                            } else {
+                                fehler = mappe.meldung
+                            }
+                        }
+                        .disabled(!entwurf.speicherbar || nova.basisLaedt)
+                        if !fehler.isEmpty { Text(fehler) }
+                    } footer: {
+                        if entwurf.bisher == nil {
+                            Text("Nach dem Speichern findest du beides über „Weiter“ an dieser Aufgabe.")
+                        }
+                    }
+                } else {
+                    Text("Diese Aufgabe ist gerade nicht verfügbar. Bitte öffne deine Aufgaben erneut.")
+                }
+            }
+            .navigationTitle(entwurf.aktion)
+            .navigationBarTitleDisplayMode(.inline)
+            .interactiveDismissDisabled(entwurf.notiz != (entwurf.bisher ?? Parknotiz()))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(entwurf.notiz == (entwurf.bisher ?? Parknotiz()) ? "Schließen" : "Abbrechen") {
+                        schliessen()
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct LokaleAufgabenzeile: View {
+    @EnvironmentObject private var nova: Nova
+    let buch: Aufgabenbuch
+    let eintrag: Eigenstand
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(eintrag.titel).font(.headline)
+            if !eintrag.termin.isEmpty { Text(eintrag.termin) }
+            Label(buch.meldung(fuer: eintrag), systemImage: eintrag.status == "fertig" ? "checkmark.circle.fill" : "circle")
+                .font(.footnote)
+            if buch.darfAbhaken(eintrag) {
+                Button("Auf dem iPhone abhaken") { nova.lokalAbhaken(eintrag) }
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel(eintrag.titel + " abhaken")
+            }
+        }
+    }
+}
+
+struct LokaleAufgabenAnsicht: View {
+    @EnvironmentObject private var nova: Nova
+    @State private var eingabe = ""
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Nur auf diesem iPhone") {
+                    Text(nova.lokalerSchritt)
+                    Text("Der Stand auf dem Nova-Server kann abweichen.").font(.footnote)
+                    Button("Mit Face ID anmelden und abgleichen") { Task { await nova.lokalAnmelden() } }
+                        .disabled(nova.basisLaedt)
+                        .frame(minHeight: 44)
+                    if let b = nova.buch {
+                        ForEach(b.liste.filter { $0.status != "archiv" }) { a in
+                            LokaleAufgabenzeile(buch: b, eintrag: a)
+                        }
+                        if b.offen { Text(b.hinweis) }
+                    }
+                }
+                Section {
+                    TextField("Aufgabe ändern", text: $eingabe)
+                    Button("Lokal speichern") {
+                        nova.chatEntwurf = eingabe
+                        if nova.senden(eingabe, gesprochen: false) { eingabe = "" }
+                    }
+                    if !nova.lokaleAntwort.isEmpty { Text(nova.lokaleAntwort) }
+                    Button("Sperren und zurück") { nova.sperren() }
+                }
+            }.navigationTitle("Meine Aufgaben")
+        }
     }
 }

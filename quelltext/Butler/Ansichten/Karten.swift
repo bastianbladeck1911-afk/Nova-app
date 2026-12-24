@@ -9,7 +9,7 @@ struct JaNeinKarte: View {
     let symbol: String
     let text: String
     let zusatz: String?
-    let ja: String
+    let ja: String?
     let nein: String
     let weglegen: () -> Void
     let antworten: (Bool) async -> Void
@@ -51,8 +51,10 @@ struct JaNeinKarte: View {
                 .disabled(unterwegs)
             }
             HStack(spacing: 12) {
-                Button(ja) { antworte(true) }
-                    .buttonStyle(Hauptknopf(breit: true))
+                if let ja {
+                    Button(ja) { antworte(true) }
+                        .buttonStyle(Hauptknopf(breit: true))
+                }
                 Button(nein) { antworte(false) }
                     .accessibilityIdentifier("kartennein")
                     .buttonStyle(Nebenknopf())
@@ -113,7 +115,7 @@ struct VorschlagKarte: View {
 }
 
 /// Karte zu einem Auftrag an Zero (042). Die Zusammenfassung ist nur ein Vorschlag; es gelten die eigenen Worte des Nutzers.
-/// Das Ja unterschreibt Face ID; erst dann bekommt Zero den Auftrag.
+/// Die Übergabe bleibt gesperrt. Die Karte kann weiterhin abgelehnt werden.
 struct AuftragKarteAnsicht: View {
     let karte: AuftragKarte
     @EnvironmentObject private var nova: Nova
@@ -126,14 +128,18 @@ struct AuftragKarteAnsicht: View {
     }
 
     private var zusatz: String {
-        var z = "Deine Worte: " + karte.original
+        var z = "Übergabe gesperrt. Der Nachweis für Face ID und einen getrennten lokalen Code fehlt.\nEin einzelner Entwicklungsauftrag an Zero mit folgendem Umfang\n" + karte.original
+        z += "\nNach einer Übergabe könnte Zero den Auftrag lesen. Die Übergabe lässt sich nicht zurückholen. Keine System- oder Veröffentlichungsrechte."
+        if let bis = karte.bis {
+            z += "\nGültig bis " + Date(timeIntervalSince1970:Double(bis)).formatted(date:.abbreviated,time:.standard)
+        } else { z += "\nAltstand ohne gültige Freigabe." }
         if karte.eingefuegt { z += "\nEnthält eingefügten Text. Der gilt nur als Information." }
         return z
     }
 
     var body: some View {
-        JaNeinKarte(symbol: "faceid", text: text, zusatz: zusatz, ja: "Ja, an Zero (Face ID)", nein: "Nein", weglegen: { nova.auftragAusblenden(karte) }) { wahl in
-            await nova.auftragBeantworten(ja: wahl)
+        JaNeinKarte(symbol: "lock", text: text, zusatz: zusatz, ja: nil, nein: "Ablehnen", weglegen: { nova.auftragAusblenden(karte) }) { wahl in
+            await nova.auftragBeantworten(karte, ja: wahl)
         }
     }
 }

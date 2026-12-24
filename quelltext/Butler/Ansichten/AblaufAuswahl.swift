@@ -2,13 +2,11 @@ import SwiftUI
 
 enum AppAblauf: String, CaseIterable, Identifiable {
     case morgen = "Morgenübersicht"
-    case abgleich = "Termine automatisch abgleichen"
     case haus = "Licht und Wetter aktualisieren"
     var id: String { rawValue }
     var schluessel: String {
         switch self {
         case .morgen: return "Nova.Ablauf.Morgen"
-        case .abgleich: return "Nova.Ablauf.Abgleich"
         case .haus: return "Nova.Ablauf.Haus"
         }
     }

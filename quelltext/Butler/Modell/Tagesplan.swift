@@ -72,10 +72,23 @@ struct Tagesaufgabe: Identifiable, Codable, Equatable {
     }
 }
 
+/// Gehört ausschließlich zur lokalen Tagesmappe der jeweiligen Kopplung.
+struct Parknotiz: Codable, Equatable {
+    var schritt = ""
+    var frage = ""
+
+    var vollstaendig: Bool {
+        [schritt, frage].allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+}
+
 struct Tagesplan: Codable, Equatable {
     var punkte: [Tagesaufgabe] = []
     var fokus: UUID?
     var pause: Sortierpause?
+
+    // Optional, damit Pläne von vor dem Parkplatz lesbar bleiben.
+    var parkplatz: [String: Parknotiz]?
 
     var offen: [Tagesaufgabe] {
         punkte.filter(\.aktiv).sorted { ($0.faellig ?? .distantFuture, $0.titel) < ($1.faellig ?? .distantFuture, $1.titel) }

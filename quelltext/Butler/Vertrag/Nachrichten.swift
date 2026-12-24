@@ -26,12 +26,12 @@ enum NachrichtArt: String, Codable {
     case browserBild = "browser_bild"
     case browserTabs = "browser_tabs"
     case browserEingabe = "browser_eingabe"
-    case browserAnmelden = "browser_anmelden"
     case browserEnde = "browser_ende"
     case basisVorlesen = "basis_vorlesen"
     case basisSortieren = "basis_sortieren"
     case basisAnfrage = "basis_anfrage"
     case basisStart = "basis_start"
+    case basisPosten = "basis_posten"
     case basisLesen = "basis_lesen"
     case basisEnde = "basis_ende"
     case basisAendern = "basis_aendern"
@@ -155,42 +155,30 @@ struct GeraetOeffnen: Codable {
 struct ChatSenden: Codable {
     let text: String
     let eingabe: String                // "text" oder "sprache"
-    var daten: String? = nil           // Termine und Erinnerungen, nur wenn danach gefragt wird (032)
     var vorgang: String? = nil
 }
 
+/// Nur eine einmalige Rückfrage. Frühere Server kennen diese Form nicht
+/// und können deshalb nicht versehentlich ihre gemeinsame Übersicht ersetzen.
 struct TagesblickSenden: Codable {
-    let daten: String                  // die nächsten Termine und Erinnerungen als JSON-Text (033)
+    let probe: String
+
+    init() { probe = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
 }
 
 struct TagesblickAblage: Decodable {
     let gespeichert: Bool
+    var geleert: Bool?
+    var probe: String?
 }
 
 /// Fernbedienung des Butler-Browsers (037): ein Tipp, Text, eine Taste oder Scrollen. Alle Felder sind immer da.
 struct BrowserEingabe: Codable {
-    let was: String                    // "klick", "text", "taste", "scroll", "gehe", "tab_neu" (Adresse in text), "tab_vor" oder "tab_zu" (Nummer in x), "anmelden_start" (Name der Seite in text)
+    let was: String
     let x: Int                         // Stelle im Bild in Tausendstel, 0 bis 1000
     let y: Int                         // beim Scrollen: 500 ist Mitte, kleiner = nach oben
-    let text: String                   // nur bei "text", sonst ""
+    let text: String
     let taste: String                  // "Enter", "Tab", "Backspace", "Escape", "ArrowDown", "ArrowUp" oder ""
-}
-
-/// Zugangsdaten aus der Passwörter-App des iPhones (Face ID). Der Dienst trägt sie ein und vergisst sie sofort.
-struct BrowserAnmelden: Codable {
-    let benutzer: String
-    let kennwort: String
-}
-
-/// Antwort auf „anmelden_start“: der Rechnername, auf dem der Dienst später die Zugangsdaten einträgt.
-struct BrowserZiel: Decodable {
-    let host: String
-}
-
-/// Antwort auf „browser_anmelden“: ob eingetragen wurde, sonst warum nicht („kein_feld“, „kein_kennwortfeld“, „falsche_seite“).
-struct BrowserAnmeldeErgebnis: Decodable {
-    let eingetragen: Bool
-    let warum: String
 }
 
 /// Stand der Anmeldungen im Browser (038): „angemeldet“, „abgemeldet“, „unklar“ oder „unbekannt“ je Seite.
@@ -250,6 +238,7 @@ struct VorschlagAntwort: Codable {
 
 /// Das Ja (nur mit Face ID) oder Nein zu einer Auftragskarte (042).
 struct AuftragAntwort: Codable {
+    var fassung: Int? = nil
     let nummer: String
     let pruefwert: String
     let entscheidung: String           // "ja" oder "nein"
@@ -258,6 +247,8 @@ struct AuftragAntwort: Codable {
 /// Karte zu einem Auftrag an Zero: was, warum, woran man merkt, dass es fertig ist, dazu die eigenen Worte des Nutzers.
 /// Die Zusammenfassung ist nur ein Vorschlag der KI (Daten); es gelten seine eigenen Worte.
 struct AuftragKarte: Decodable, Equatable {
+    var fassung: Int? = nil
+    var bis: Int? = nil
     let nummer: String
     let pruefwert: String
     let laeuft_ab_in: Int
@@ -408,7 +399,7 @@ struct StandGesamt: Decodable, Equatable {
         let liste: [Eintrag]
     }
     struct Gesundheit: Decodable, Equatable {
-        let stufe: String              // "gut", "hinweis" oder "warnung"
+        let stufe: String              // "ok", "hinweis" oder "unbekannt"
         let zeit: String
         let platte_prozent: Int?
         let auffaellig: [String]
@@ -431,12 +422,42 @@ struct StandGesamt: Decodable, Equatable {
             let waehrung: String
             let betrag: Double
         }
+        struct Tagespruefung: Decodable, Equatable {
+            struct Bot: Decodable, Equatable {
+                let name: String
+                let positionen: Int
+                let kaeufe: Int
+                let verkaeufe: Int
+                let gesperrt: Int
+            }
+            let beschlossen: Int
+            let kursdatum: String
+            let fuer: String
+            let bots: [Bot]
+            let naechste_pruefung: Int?
+        }
         let berechnet: String
         let von: String
         let bis: String
         let punkte: [String]
         let ansaetze: [Ansatz]
         let trades: [Handel]
+        let tagespruefung: Tagespruefung?
+
+        private enum CodingKeys: String, CodingKey {
+            case berechnet, von, bis, punkte, ansaetze, trades, tagespruefung
+        }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            berechnet = try c.decode(String.self, forKey: .berechnet)
+            von = try c.decode(String.self, forKey: .von)
+            bis = try c.decode(String.self, forKey: .bis)
+            punkte = try c.decode([String].self, forKey: .punkte)
+            ansaetze = try c.decode([Ansatz].self, forKey: .ansaetze)
+            trades = try c.decode([Handel].self, forKey: .trades)
+            // Eine ältere Gegenstelle oder ein kaputtes optionales Feld lässt die Zahlen sichtbar.
+            tagespruefung = try? c.decodeIfPresent(Tagespruefung.self, forKey: .tagespruefung)
+        }
     }
     /// Hintergrundaufgaben (Auftrag 045): Name, Takt und „ki“ stehen fest im Dienst; aus der Datei kommen nur Ergebnis und Alter.
     struct Hintergrund: Decodable, Equatable {
@@ -493,10 +514,67 @@ struct Frage: Decodable, Identifiable, Equatable {
     var id: String { kennung }
 }
 
+struct Abschluss: Decodable, Equatable {
+    let nummer: String
+    let entscheidung: String
+}
+
 struct Fragen: Decodable {
     let fragen: [Frage]
+    var auftraege: [AuftragKarte]?
+    var abschluesse: [Abschluss]?
 }
 
 struct Entschieden: Decodable {
     let entscheidung: String
+}
+
+
+extension StandGesamt {
+    /// Auch eine lange geöffnete Seite kann inzwischen veraltet sein.
+    func frisch(am jetzt: Date) -> Bool {
+        guard !veraltet else { return false }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = TimeZone(identifier: "Europe/Berlin")
+        format.dateFormat = "dd.MM.yyyy HH:mm"
+        format.isLenient = false
+        guard let zeit = format.date(from: aktualisiert), format.string(from: zeit) == aktualisiert else { return false }
+        return (-600...7200).contains(jetzt.timeIntervalSince(zeit))
+    }
+
+    /// Der Gesamtstand kann neuer sein als die darin genannte Serverprüfung.
+    /// Wie beim Erstellen des Berichts gilt höchstens ein Alter von 36 Stunden.
+    func ohneBefund(am jetzt: Date) -> Bool {
+        guard frisch(am: jetzt), vollstaendig, let gesundheit,
+              gesundheit.stufe == "ok", gesundheit.auffaellig.isEmpty,
+              let zone = TimeZone(identifier: "Europe/Berlin") else { return false }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = zone
+        format.dateFormat = "yyyy dd.MM. HH:mm"
+        format.isLenient = false
+        var kalender = Calendar(identifier: .gregorian)
+        kalender.timeZone = zone
+        let jahr = kalender.component(.year, from: jetzt)
+        // Die Kurzzeit enthält kein Jahr. Am Jahreswechsel kann der Lauf aus Dezember sein.
+        for j in [jahr, jahr - 1] {
+            let text = "\(j) " + gesundheit.zeit
+            guard let lauf = format.date(from: text), format.string(from: lauf) == text else { continue }
+            if (0...129_600).contains(jetzt.timeIntervalSince(lauf)) { return true }
+        }
+        return false
+    }
+
+    var vollstaendig: Bool {
+        guard let karten, let fragen, let auftraege, let wartet, let gesundheit else { return false }
+        return !fragen.zeit.isEmpty && !gesundheit.zeit.isEmpty &&
+            ["ok", "hinweis"].contains(gesundheit.stufe) &&
+            karten.anzahl >= karten.liste.count && fragen.anzahl >= fragen.liste.count &&
+            auftraege.anzahl >= auftraege.liste.count && wartet >= 0
+    }
+
+    var ohneOffeneEintraege: Bool {
+        vollstaendig && karten?.anzahl == 0 && fragen?.anzahl == 0 && auftraege?.anzahl == 0 && wartet == 0
+    }
 }

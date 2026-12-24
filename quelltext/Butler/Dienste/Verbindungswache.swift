@@ -28,6 +28,8 @@ struct Betriebsanzeige: View {
     @State private var zeit: Date?
 
     @MainActor private func lesen() async {
+        werte = nil
+        zeit = nil
         if await nova.basisLaden(mitKosten: true), !Task.isCancelled {
             werte = nova.basis?.stimme
             zeit = Date()

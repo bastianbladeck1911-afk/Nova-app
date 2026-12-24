@@ -1,6 +1,18 @@
 import SwiftUI
 import CryptoKit
 
+/// Die Aufgabe bleibt auf dem Server. Die beiden Notizen bleiben auf dem Gerät.
+struct Parkentwurf: Identifiable {
+    let id: String
+    fileprivate let lauf: UUID
+    let abgeschlossen: Bool
+    let bisher: Parknotiz?
+    var notiz: Parknotiz
+
+    var aktion: String { abgeschlossen || bisher != nil ? "Weiter" : "Später weiter" }
+    var speicherbar: Bool { !abgeschlossen && notiz.vollstaendig && notiz != bisher }
+}
+
 /// Nur nach Anmeldung. Ein eigener, geschützter Ordner je Kopplung.
 @MainActor
 final class Tagesmappe: ObservableObject {
@@ -66,6 +78,45 @@ final class Tagesmappe: ObservableObject {
             schritt = nil
         }
         return true
+    }
+
+    // An die vorhandene Aufgabe binden, auch bei gleichlautenden Titeln.
+    func parkplatz(fuer aufgabe: Merkaufgabe) -> Parkentwurf? {
+        guard bereit, !aufgabe.platz.isEmpty else { return nil }
+        let bisher = plan.parkplatz?[aufgabe.platz]
+        if aufgabe.status == "fertig", bisher != nil {
+            // Die Notiz bleibt lokal erhalten, gelangt aber nicht in die Abschlussansicht.
+            return Parkentwurf(id: aufgabe.platz, lauf: lauf, abgeschlossen: true,
+                               bisher: nil, notiz: Parknotiz())
+        }
+        guard aufgabe.offen else { return nil }
+        return Parkentwurf(id: aufgabe.platz, lauf: lauf, abgeschlossen: false,
+                           bisher: bisher, notiz: bisher ?? Parknotiz())
+    }
+
+    // Auch ein schon geöffnetes Blatt folgt der aktuellen Aufgabe und Kopplung.
+    func parkstand(_ entwurf: Parkentwurf, in basis: MeineBasis?) -> Merkaufgabe? {
+        guard bereit, lauf == entwurf.lauf,
+              let aktuell = basis?.aufgaben.first(where: { $0.platz == entwurf.id }),
+              aktuell.status == "fertig" || (aktuell.offen && !entwurf.abgeschlossen) else { return nil }
+        return aktuell
+    }
+
+    func parken(_ entwurf: Parkentwurf, bei aufgabe: Merkaufgabe) -> Bool {
+        guard aufgabe.offen, !entwurf.abgeschlossen,
+              let aktuell = parkplatz(fuer: aufgabe), aktuell.id == entwurf.id,
+              aktuell.lauf == entwurf.lauf, entwurf.notiz.vollstaendig else {
+            meldung = "Bitte öffne die Aufgabe erneut und prüfe beide Felder."
+            return false
+        }
+        if aktuell.bisher == entwurf.notiz { return true }
+        guard aktuell.bisher == entwurf.bisher else {
+            meldung = "Der Stand hat sich geändert. Öffne die Aufgabe bitte erneut."
+            return false
+        }
+        var neu = plan
+        neu.parkplatz = (plan.parkplatz ?? [:]).merging([entwurf.id: entwurf.notiz]) { _, neu in neu }
+        return schreiben(neu)
     }
 
     func rueckgaengig() {

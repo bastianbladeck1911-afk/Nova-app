@@ -4,8 +4,7 @@
 import SwiftUI
 import UIKit
 
-/// Was unter der Adressleiste aufgeklappt ist: nichts, Text tippen oder Anmelden.
-private enum Fenster { case zu, text, anmelden }
+private enum Fenster { case zu, text }
 
 struct BrowserAnsicht: View {
     @EnvironmentObject private var nova: Nova
@@ -15,11 +14,7 @@ struct BrowserAnsicht: View {
     @State private var bild: BrowserBild?
     @State private var eingabe = ""
     @State private var adresse = ""
-    @State private var benutzer = ""
-    @State private var kennwort = ""
-    @State private var anmeldeSeite = ""
-    @State private var anmeldungLaeuft = false
-    @State private var anmeldeHinweis = ""
+    @State private var textHinweis = ""
     @State private var fenster: Fenster = .zu
     @State private var tabs: [BrowserTab] = []
     @State private var konten: KontenStand?
@@ -31,7 +26,7 @@ struct BrowserAnsicht: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if !nova.gekoppelt {
-                    VerbindenHinweis(satz: "Hier bedienst du den Browser am Mini-PC, zum Beispiel zum Anmelden bei einer Seite. Dafür muss die App einmal mit Nova zu Hause verbunden werden.")
+                    VerbindenHinweis(satz: "Verbinde zuerst dieses iPhone mit dem Nova-Server.")
                 } else if !laeuft {
                     startblock
                 } else {
@@ -76,6 +71,9 @@ struct BrowserAnsicht: View {
         }
         .onChange(of: phase) { _, neu in
             if neu != .active, laeuft {
+                eingabe = ""
+                adresse = ""
+                fenster = .zu
                 laeuft = false
                 bild = nil
                 Task { await nova.browserBeenden() }      // im Hintergrund bleibt keine Sitzung offen
@@ -93,7 +91,7 @@ struct BrowserAnsicht: View {
     private var startblock: some View {
         VStack(alignment: .leading, spacing: 14) {
             kontenBlock
-            Text("Hier siehst du den Browser am Mini-PC und kannst ihn bedienen, zum Beispiel um dich bei einer Seite anzumelden. Zum Start brauchst du Face ID. Nach zwei Minuten ohne Eingabe endet die Sitzung von selbst.")
+            Text("Du bedienst den Browser nach Face ID. Nach zwei Minuten ohne Eingabe endet die Sitzung.")
                 .font(.body)
                 .foregroundStyle(farbe.tinte)
             Button {
@@ -141,7 +139,7 @@ struct BrowserAnsicht: View {
                 HStack(spacing: 8) {
                     knopf(konten.prueft ? "Prüft …" : "Jetzt prüfen", symbol: "arrow.clockwise") { kontenAktualisieren(jetzt: true) }
                 }
-                Text("Konto hinzufügen oder neu anmelden: Starte unten den Browser mit Face ID, tippe das Symbol mit dem Schlüssel und wähle die Seite. Das Kennwort holt deine Passwörter-App.")
+                Text("Melde dich nur direkt am Rechner an. Gib in Nova keine Zugangsdaten ein.")
                     .font(.footnote)
                     .foregroundStyle(farbe.tinte2)
             } else {
@@ -165,7 +163,7 @@ struct BrowserAnsicht: View {
         let wann = konto.vor_minuten < 0 ? "" : (konto.vor_minuten < 60 ? " (vor \(konto.vor_minuten) Min.)" : " (vor \(konto.vor_minuten / 60) Std.)")
         switch konto.status {
         case "angemeldet": return "Angemeldet" + wann
-        case "abgemeldet": return "Bitte neu anmelden" + wann
+        case "abgemeldet": return "Am Rechner anmelden" + wann
         case "unklar": return "Unklar, bitte im Browser ansehen" + wann
         default: return "Noch nicht geprüft"
         }
@@ -194,7 +192,6 @@ struct BrowserAnsicht: View {
             werkzeuge
             switch fenster {
             case .text: textFenster
-            case .anmelden: anmeldeFenster
             case .zu: EmptyView()
             }
             if let bild {
@@ -302,7 +299,7 @@ struct BrowserAnsicht: View {
         .modifier(Glas(form: Capsule()))
     }
 
-    /// Eine Reihe mit Symbolen: Bild bewegen, Tasten, und die beiden Fenster „Text“ und „Anmelden“.
+    /// Navigation und gewöhnliche Textfelder.
     private var werkzeuge: some View {
         HStack(spacing: 8) {
             symbolKnopf("chevron.up", "Nach oben") { Task { _ = await nova.browserEingabe("scroll", y: 250) } }
@@ -311,13 +308,13 @@ struct BrowserAnsicht: View {
             symbolKnopf("arrow.right.to.line", "Tabulator") { Task { _ = await nova.browserEingabe("taste", taste: "Tab") } }
             symbolKnopf("delete.left", "Zeichen löschen") { Task { _ = await nova.browserEingabe("taste", taste: "Backspace") } }
             symbolKnopf("keyboard", "Text tippen") { fenster = (fenster == .text) ? .zu : .text }
-            symbolKnopf("person.badge.key", "Anmelden") { fensterAnmelden() }
         }
     }
 
-    private var textFenster: some View {
+    @ViewBuilder private var textFenster: some View {
         HStack(spacing: 8) {
-            TextField("Text für das Feld im Bild", text: $eingabe, prompt: Text("Text für das Feld im Bild"), axis: .horizontal)
+            TextField("Text ohne Zugangsdaten", text: $eingabe, axis: .horizontal)
+                .textContentType(nil)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled(true)
                 .submitLabel(.send)
@@ -327,125 +324,7 @@ struct BrowserAnsicht: View {
                 .modifier(Glas(form: Capsule()))
             symbolKnopf("paperplane", "Senden") { sendeText() }
         }
-    }
-
-    /// Anmelden in zwei Schritten. Erst eine Seite: eine neue per Name, oder „diese Seite“ (die gerade vorne steht,
-    /// auch nachdem du im Bild auf „Login“ getippt hast). Dann die Zugangsdaten aus der Passwörter-App (Face ID); sind
-    /// beide Felder gefüllt, geht es von selbst. Nichts wird gemerkt.
-    private var anmeldeFenster: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if anmeldeSeite.isEmpty {
-                Text("Auf welcher Seite willst du dich anmelden?")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(farbe.tinte)
-                knopf("Diese Seite (vorne im Bild)", symbol: "checkmark.circle") { anmeldungStarten("") }
-                HStack(spacing: 8) {
-                    TextField("Oder eine andere, z. B. GitHub", text: $adresse, prompt: Text("Oder eine andere, z. B. GitHub"), axis: .horizontal)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled(true)
-                        .submitLabel(.go)
-                        .onSubmit { anmeldungStarten(adresse) }
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: Mass.fingerziel)
-                        .modifier(Glas(form: Capsule()))
-                    symbolKnopf("arrow.right", "Seite öffnen und anmelden") { anmeldungStarten(adresse) }
-                }
-            } else {
-                Text("Anmeldung auf \(anmeldeSeite). Tippe in „Benutzername“ und wähle über der Tastatur den Eintrag, der zu \(anmeldeSeite) gehört, nicht den einer anderen Seite. Nach Face ID trägt der Mini-PC beides ein und drückt die Eingabetaste.")
-                    .font(.footnote)
-                    .foregroundStyle(farbe.tinte)
-                TextField("Benutzername", text: $benutzer, prompt: Text("Benutzername"), axis: .horizontal)
-                    .textContentType(.username)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled(true)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: Mass.fingerziel)
-                    .modifier(Glas(form: Capsule()))
-                    .onChange(of: benutzer) { alt, neu in if neu.count - alt.count >= 3 { anmeldungAbsenden() } }
-                SecureField("Kennwort", text: $kennwort, prompt: Text("Kennwort"))
-                    .textContentType(.password)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: Mass.fingerziel)
-                    .modifier(Glas(form: Capsule()))
-                    .onChange(of: kennwort) { alt, neu in if neu.count - alt.count >= 3 { anmeldungAbsenden() } }
-                HStack(spacing: 8) {
-                    knopf("Eintragen", symbol: "key") { anmeldungAbsenden() }
-                    knopf("Abbrechen", symbol: "xmark") { anmeldungEnde() }
-                }
-            }
-            if !anmeldeHinweis.isEmpty {
-                Text(anmeldeHinweis)
-                    .font(.footnote)
-                    .foregroundStyle(farbe.tinte)
-            }
-        }
-    }
-
-    private func fensterAnmelden() {
-        if fenster == .anmelden {
-            anmeldungEnde()
-            fenster = .zu
-        } else {
-            anmeldeHinweis = ""
-            fenster = .anmelden
-        }
-    }
-
-    /// Leerer Name: die vordere Seite. Sonst öffnet der Dienst die Seite in einem neuen Tab.
-    private func anmeldungStarten(_ roh: String) {
-        let name = roh.trimmingCharacters(in: .whitespacesAndNewlines)
-        adresse = ""
-        anmeldeHinweis = ""
-        Task {
-            if let host = await nova.browserAnmeldeStart(String(name.prefix(300))) {
-                anmeldeSeite = host
-                if let liste = await nova.browserTabs() { tabs = liste }
-            } else {
-                anmeldeHinweis = name.isEmpty
-                    ? "Die vordere Seite lässt sich so nicht nutzen. Öffne im Bild zuerst die Seite, bei der du dich anmelden willst."
-                    : "Dazu kenne ich keine Anmeldeseite. Schreibe zum Beispiel GitHub oder eine Adresse mit .de oder .com."
-            }
-        }
-    }
-
-    /// Sendet von selbst, wenn ein Feld auf einmal mit mehreren Zeichen gefüllt wird (so füllt die Passwörter-App) und das
-    /// andere schon voll ist, sonst erst auf den Knopf. So geht von Hand getippt nie ein halbes Kennwort raus.
-    private func anmeldungAbsenden() {
-        guard !anmeldungLaeuft, !benutzer.isEmpty, !kennwort.isEmpty else { return }
-        anmeldungLaeuft = true
-        let b = String(benutzer.prefix(300)), k = String(kennwort.prefix(300))
-        benutzer = ""
-        kennwort = ""
-        Task {
-            let ergebnis = await nova.browserAnmelden(benutzer: b, kennwort: k)
-            anmeldungLaeuft = false
-            guard let ergebnis else {
-                anmeldeHinweis = "Das hat nicht geklappt. Nichts wurde gespeichert. Versuche es noch einmal."
-                return
-            }
-            if ergebnis.eingetragen {
-                anmeldeHinweis = ""
-                anmeldeSeite = ""
-                fenster = .zu
-            } else if ergebnis.warum == "kein_feld" {
-                // Es wurde nichts getippt; die Seite bleibt gewählt, du kannst im Bild weitergehen und es noch einmal versuchen.
-                anmeldeHinweis = "Auf dieser Seite gibt es noch kein Eingabefeld. Tippe im Bild auf „Anmelden“ oder „Login“, bis Benutzername und Kennwort zu sehen sind, und trage dann noch einmal ein."
-            } else if ergebnis.warum == "falsche_seite" {
-                anmeldeSeite = ""
-                anmeldeHinweis = "Die Seite hat gewechselt. Aus Sicherheitsgründen habe ich nichts eingetragen. Wähle die Seite bitte neu."
-            } else {
-                anmeldeSeite = ""
-                anmeldeHinweis = "Das Kennwortfeld ist nicht erschienen. Wähle die Seite bitte neu und versuche es noch einmal."
-            }
-        }
-    }
-
-    private func anmeldungEnde() {
-        benutzer = ""
-        kennwort = ""
-        anmeldeSeite = ""
-        anmeldeHinweis = ""
-        anmeldungLaeuft = false
+        if !textHinweis.isEmpty { Text(textHinweis).font(.footnote) }
     }
 
     /// Ein Name wie „GitHub“ oder eine Adresse; der Dienst macht daraus die Seite (und prüft sie).
@@ -502,7 +381,12 @@ struct BrowserAnsicht: View {
         let text = String(eingabe.prefix(300))
         guard !text.isEmpty else { return }
         eingabe = ""
-        Task { _ = await nova.browserEingabe("text", text: text) }
+        textHinweis = ""
+        Task {
+            if !(await nova.browserEingabe("feldtext", text: text)) {
+                textHinweis = "Text nicht bestätigt. Nur normale Textfelder sind erlaubt. Prüfe das Bild."
+            }
+        }
     }
 
     private func symbolKnopf(_ symbol: String, _ beschreibung: String, tun: @escaping () -> Void) -> some View {

@@ -17,6 +17,7 @@ struct KoppelAnsicht: View {
     @EnvironmentObject private var nova: Nova
     @EnvironmentObject private var erlaubnisse: Erlaubnisse
     @Environment(\.colorScheme) private var schema
+    @State private var heimWLAN = false
     @State private var scannt = false
     @State private var meldetAn = false
     @State private var trennenFragen = false
@@ -35,7 +36,12 @@ struct KoppelAnsicht: View {
                 case .verbunden, .nichtErreichbar:
                     verbunden
                 case .nichtGekoppelt, .abgelehnt:
-                    koppeln
+                    if nova.ruhend {
+                        absatz("Auf diesem iPhone ist noch eine Verbindung gespeichert, die diese App-Version nicht nutzen kann. Sie bleibt unberührt, bis du sie trennst. Erst danach kannst du neu koppeln.")
+                        trennknopf
+                    } else {
+                        koppeln
+                    }
                 }
                 if let meldung = nova.meldung {
                     Text(meldung)
@@ -68,6 +74,10 @@ struct KoppelAnsicht: View {
             schritt(3, "Die sechs Ziffern, die dann hier stehen, am Mini-PC eintippen.")
             schritt(4, "Das Fertig-Wort, das der Mini-PC danach zeigt, hier eintippen.")
         }
+        #if HEIMWLAN_PROBE
+        Toggle("Direkt im Heim-WLAN koppeln", isOn: $heimWLAN)
+            .disabled(scannt || meldetAn)
+        #endif
         if scannt {
             if Scanner.verfuegbar {
                 Scanner { text in
@@ -114,7 +124,8 @@ struct KoppelAnsicht: View {
             .frame(minHeight: Mass.fingerziel)
             .accessibilityLabel("Koppeltext einfügen")
         }
-        absatz("Tailscale muss auf dem iPhone an sein. Bild und Text bitte nie fotografieren, weiterschicken oder woanders einfügen.")
+        absatz(heimWLAN ? "Nur im Heim-WLAN mit dem eigenen Nova-Server koppeln. Der Zugriff auf das lokale Netzwerk wird benötigt." : "Tailscale muss auf dem iPhone an sein.")
+        absatz("Bild und Text bitte nie fotografieren, weiterschicken oder woanders einfügen.")
     }
 
     /// Du hast auf „Einfügen“ getippt. War es ein Koppeltext (auch ein kaputter), wird die Zwischenablage geleert.
@@ -124,7 +135,7 @@ struct KoppelAnsicht: View {
             return
         }
         Zwischenablage.leeren()
-        guard let bild = Koppelbild.lesen(text) else {
+        guard let bild = Koppelbild.auswahl(text, heimWLAN: heimWLAN) else {
             nova.meldung = "Der Koppeltext ist unvollständig. Bitte am Mini-PC neu starten und den ganzen Text kopieren."
             return
         }
@@ -132,7 +143,7 @@ struct KoppelAnsicht: View {
     }
 
     private func gefunden(_ text: String) {
-        guard scannt, let bild = Koppelbild.lesen(text) else { return }      // alles andere ist kein Koppelbild
+        guard scannt, !meldetAn, let bild = Koppelbild.auswahl(text, heimWLAN: heimWLAN) else { return }      // alles andere ist kein Koppelbild
         anmelden(bild)
     }
 
@@ -218,7 +229,20 @@ struct KoppelAnsicht: View {
             .foregroundStyle(farbe.tinte)
         absatz("Die App redet nur mit Nova auf deinem Mini-PC, über dein privates Netz. In der App liegt kein Passwort. Die Schlüssel liegen im geschützten Chip dieses iPhones.")
         if mitteilungen.erlaubt {
-            absatz("Mitteilungen sind eingeschaltet. Nachts kommt nichts.")
+            if mitteilungen.fehlgeschlagen {
+                absatz("Das iPhone konnte Mitteilungen nicht anmelden.")
+            } else if mitteilungen.kennung == nil {
+                absatz("Auf dem iPhone erlaubt. Die Anmeldung steht noch aus.")
+            } else {
+                absatz(nova.pushStatus)
+            }
+            Button("Anmeldung erneut prüfen") {
+                Task {
+                    let vorher = mitteilungen.kennung
+                    await mitteilungen.pruefen()
+                    if let vorher, mitteilungen.kennung == vorher { await nova.pushAnmelden(vorher) }
+                }
+            }
         } else if mitteilungen.abgelehnt {
             absatz("Mitteilungen sind aus. Du kannst sie in den Einstellungen des iPhones bei Nova erlauben.")
         } else {
@@ -237,11 +261,17 @@ struct KoppelAnsicht: View {
             }
             .buttonStyle(Hauptknopf(breit: true))
         }
+        trennknopf
+    }
+
+    /// Trennen fragt immer nach. Liegt noch etwas nur auf dem iPhone, steht das vor der Entscheidung da.
+    @ViewBuilder
+    private var trennknopf: some View {
         if trennenFragen {
-            absatz("Wirklich trennen? Danach musst du am Mini-PC neu koppeln.")
+            absatz(nova.trennWarnung ?? "Wirklich trennen? Danach musst du am Mini-PC neu koppeln.")
             HStack(spacing: 12) {
-                Button("Ja, trennen") {
-                    nova.entkoppeln()
+                Button(nova.trennWarnung == nil ? "Ja, trennen" : "Trotzdem trennen") {
+                    nova.entkoppeln(trotzAusstehend: true)
                     trennenFragen = false
                 }
                 .buttonStyle(Hauptknopf(breit: true))

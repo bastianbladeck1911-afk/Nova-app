@@ -1,5 +1,5 @@
 // Liest auf dem iPhone, was das Dashboard zeigt (Auftrag 023): Termine, offene Erinnerungen, Anzahl der Kontakte,
-// Anzahl der Fotos. Nur lesend. Nichts davon wird gespeichert oder protokolliert (Senden: nur KalenderText.swift); es lebt nur, solange
+// Anzahl der Fotos. Nur lesend. Die Inhalte bleiben auf dem iPhone und leben nur, solange
 // die App offen ist. Von Kontakten und Fotos wird nur gezählt: keine Namen, keine Nummern, kein Bild.
 import SwiftUI
 import EventKit
@@ -23,27 +23,39 @@ final class Geraetedaten: ObservableObject {
     @Published private(set) var kontakte = Zaehlung.offen
     @Published private(set) var fotos = Zaehlung.offen
 
-    /// Liest alles neu, wofür es eine Erlaubnis gibt. Ohne Erlaubnis bleibt der Teil leer.
-    func laden(_ erlaubnisse: Erlaubnisse) async {
-        let jetzt = Date()
+    private var lesefolge = 0
 
+    func auswahlZuruecksetzen() {
+        lesefolge += 1
+        termine = nil
+        termineGesamt = 0
+        aufgaben = nil
+        aufgabenGesamt = 0
+    }
+
+    /// Alte Rückmeldungen dürfen nach einem Widerruf keine Einträge zurückbringen.
+    func laden(_ erlaubnisse: Erlaubnisse) async {
+        auswahlZuruecksetzen()
+        let folge = lesefolge
+        let wahl = Privatwahl.aktuell
+        let jetzt = Date()
         if erlaubnisse.stand(.kalender).lesbar {
             let gelesen = await Task.detached { Leser.termine(ab: jetzt) }.value
-            let alle = Uebersicht.ohneDoppelte(gelesen, kalender: Calendar.current)     // Geburtstage nicht doppelt
-            termine = Uebersicht.naechste(alle)
-            termineGesamt = alle.count
-        } else {
-            termine = nil
-            termineGesamt = 0
+            guard folge == lesefolge, !Task.isCancelled, wahl == Privatwahl.aktuell else { return }
+            if let gelesen, erlaubnisse.stand(.kalender).lesbar {
+                let alle = Uebersicht.ohneDoppelte(gelesen, kalender: Calendar.current)
+                termine = Uebersicht.naechste(alle)
+                termineGesamt = alle.count
+            }
         }
 
         if erlaubnisse.stand(.erinnerungen).lesbar {
             let alle = await Leser.aufgaben()
-            aufgaben = Uebersicht.offene(alle)
-            aufgabenGesamt = alle.count
-        } else {
-            aufgaben = nil
-            aufgabenGesamt = 0
+            guard folge == lesefolge, !Task.isCancelled, wahl == Privatwahl.aktuell else { return }
+            if let alle, erlaubnisse.stand(.erinnerungen).lesbar {
+                aufgaben = Uebersicht.offene(alle)
+                aufgabenGesamt = alle.count
+            }
         }
 
         if erlaubnisse.stand(.kontakte).lesbar {
@@ -70,18 +82,18 @@ enum Leser {
             .joined(separator: " ").split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
     /// Termine von jetzt bis in sieben Tagen, auch laufende.
-    static func termine(ab jetzt: Date) -> [Termin] {
+    static func termine(ab jetzt: Date) -> [Termin]? {
         let speicher = EKEventStore()
         let kalender = Calendar.current
         guard let ende = kalender.date(byAdding: .day, value: Uebersicht.tage, to: kalender.startOfDay(for: jetzt)) else {
-            return []
+            return nil
         }
         let wahl = Privatwahl.aktuell
         let freigabe = wahl.erlaubt(.event, in: speicher)
-        guard !freigabe.isEmpty else { return [] }
+        guard !freigabe.isEmpty, freigabe.count == wahl.kalender.count else { return nil }
         let auswahl = speicher.predicateForEvents(withStart: jetzt, end: ende, calendars: freigabe)
         let treffer = speicher.events(matching: auswahl)
-        guard wahl == Privatwahl.aktuell else { return [] }
+        guard wahl == Privatwahl.aktuell, wahl.termineFreigegeben else { return nil }
         return treffer.compactMap { eintrag in
             guard eintrag.status != .canceled, let k = eintrag.calendar,
                   wahl.kalender.contains(k.calendarIdentifier), Privatwahl.zulaessig(k, art: .event) else { return nil }
@@ -93,16 +105,19 @@ enum Leser {
     }
 
     /// Alle offenen Erinnerungen.
-    static func aufgaben() async -> [Aufgabe] {
+    static func aufgaben() async -> [Aufgabe]? {
         let speicher = EKEventStore()
         let wahl = Privatwahl.aktuell
         let freigabe = wahl.erlaubt(.reminder, in: speicher)
-        guard !freigabe.isEmpty else { return [] }
+        guard !freigabe.isEmpty, freigabe.count == wahl.listen.count else { return nil }
         let auswahl = speicher.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: freigabe)
-        return await withCheckedContinuation { (weiter: CheckedContinuation<[Aufgabe], Never>) in
+        return await withCheckedContinuation { (weiter: CheckedContinuation<[Aufgabe]?, Never>) in
             _ = speicher.fetchReminders(matching: auswahl) { gefunden in
-                guard wahl == Privatwahl.aktuell else { weiter.resume(returning: []); return }
-                let liste = (gefunden ?? []).compactMap { eintrag -> Aufgabe? in
+                guard let gefunden, wahl == Privatwahl.aktuell, wahl.listenFreigegeben else {
+                    weiter.resume(returning: nil)
+                    return
+                }
+                let liste = gefunden.compactMap { eintrag -> Aufgabe? in
                     guard let k = eintrag.calendar, wahl.listen.contains(k.calendarIdentifier),
                           Privatwahl.zulaessig(k, art: .reminder) else { return nil }
                     return Aufgabe(id: eintrag.calendarItemIdentifier, titel: einzeilig(eintrag.title),

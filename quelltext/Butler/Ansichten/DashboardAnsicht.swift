@@ -74,7 +74,7 @@ struct DashboardAnsicht: View {
     private var kalender: some View {
         if let termine = daten.termine {
             if termine.isEmpty {
-                leer(Privatwahl.aktuell.kalender.isEmpty ? "Wähle zuerst deinen privaten Kalender." : "Nichts in den nächsten sieben Tagen.")
+                leer("Nichts in den nächsten sieben Tagen.")
             } else {
                 let jetzt = Date()
                 let gleich = Uebersicht.gleichDran(termine, jetzt: jetzt)
@@ -101,7 +101,7 @@ struct DashboardAnsicht: View {
                 rest(daten.termineGesamt)
             }
         } else {
-            ProgressView()
+            leer(Privatwahl.aktuell.kalender.isEmpty ? "Wähle zuerst deinen eigenen Kalender." : "Kalender noch nicht vollständig gelesen.")
         }
     }
 
@@ -109,7 +109,7 @@ struct DashboardAnsicht: View {
     private var erinnerungen: some View {
         if let aufgaben = daten.aufgaben {
             if aufgaben.isEmpty {
-                leer(Privatwahl.aktuell.listen.isEmpty ? "Wähle zuerst deine private Liste." : "Keine offenen Erinnerungen.")
+                leer("Keine offenen Erinnerungen.")
             } else {
                 let jetzt = Date()
                 ForEach(aufgaben) { aufgabe in
@@ -136,7 +136,7 @@ struct DashboardAnsicht: View {
                 rest(daten.aufgabenGesamt)
             }
         } else {
-            ProgressView()
+            leer(Privatwahl.aktuell.listen.isEmpty ? "Wähle zuerst deine eigene Liste." : "Listen noch nicht vollständig gelesen.")
         }
     }
 

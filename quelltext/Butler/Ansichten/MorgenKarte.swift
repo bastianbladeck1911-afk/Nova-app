@@ -12,8 +12,8 @@ struct MorgenKarte: View {
     @State private var text: String?
     @State private var zugeklappt = false
     @State private var einrichten = false
-    @State private var cedarFrage = false
-    @State private var zumLesen: String?
+    @State private var unvollstaendig = false
+    @State private var gelesenMit: Privatwahl?
 
     var body: some View {
         TimelineView(.everyMinute) { zeit in
@@ -35,17 +35,18 @@ struct MorgenKarte: View {
                         NavigationLink { TagesplanAnsicht() } label: {
                             Label("Mein Tag", systemImage: "checklist").font(.subheadline.weight(.medium))
                         }
-                        if let text {
+                        if unvollstaendig {
+                            Text("Ein Teil deiner Auswahl ist nicht lesbar. Die Übersicht ist unvollständig.")
+                            Button("Erneut prüfen") { erneuern += 1 }
+                        }
+                        if let text, gelesenMit == Privatwahl.aktuell {
                             Text(text).font(.body).fixedSize(horizontal: false, vertical: true)
                             HStack {
                                 if sprecher.spricht {
                                     Button("Stopp") { sprecher.stopp() }
                                 } else if sprecher.wahl != "aus" {
-                                    Button {
-                                        if sprecher.wahl == "cedar" { zumLesen = text; cedarFrage = true }
-                                        else { lesen() }
-                                    } label: {
-                                        Label(sprecher.wahl == "cedar" ? "Mit Cedar vorlesen" : "Vorlesen", systemImage: "speaker.wave.2")
+                                    Button { lesen() } label: {
+                                        Label("Auf dem iPhone vorlesen", systemImage: "speaker.wave.2")
                                     }.disabled(zuhoerer.hoert)
                                 }
                                 Spacer()
@@ -66,54 +67,46 @@ struct MorgenKarte: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .novaPrivatwahl)) { _ in
+            sprecher.stopp()
             text = nil
             erneuern += 1
         }
-        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)
-            .debounce(for: .seconds(2), scheduler: RunLoop.main)) { _ in
-                erneuern += 1
+        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
+            sprecher.stopp()
+            text = nil
+            erneuern += 1
         }
         .onChange(of: mappe.plan.punkte) { _, _ in erneuern += 1 }
-        .onChange(of: text) { _, neu in
-            if zumLesen != neu { cedarFrage = false; zumLesen = nil }
-        }
         .onChange(of: phase) { _, neu in
-            if neu != .active { text = nil; cedarFrage = false; zumLesen = nil }
-        }
-        .alert("Mit Cedar vorlesen?", isPresented: $cedarFrage) {
-            Button("Einmal vorlesen") {
-                if let zumLesen, zumLesen == text, sprecher.wahl == "cedar" { lesen() }
-                zumLesen = nil
-            }
-            Button("Abbrechen", role: .cancel) { zumLesen = nil }
-        } message: {
-            Text("Der kurze Überblick geht dafür an OpenAI. Wenn Cedar nicht verfügbar ist, übernimmt die iPhone-Stimme.")
+            if neu != .active { text = nil; sprecher.stopp() }
         }
     }
 
     private func lesen() {
-        guard let text, phase == .active, !zuhoerer.hoert, nova.basis != nil,
+        guard let text, gelesenMit == Privatwahl.aktuell, phase == .active, !zuhoerer.hoert, nova.basis != nil,
               Morgenblick.offen(Date()) else { return }
-        sprecher.lies(text, mit: nova)
+        sprecher.lies(text, mit: nova, nurLokal: true)
     }
 
     private func laden(_ jetzt: Date) async {
         let w = Privatwahl.aktuell
-        let speicher = EKEventStore()
-        let termine = !w.erlaubt(.event, in: speicher).isEmpty
-        let listen = !w.erlaubt(.reminder, in: speicher).isEmpty
+        if gelesenMit != w {
+            if gelesenMit != nil { sprecher.stopp() }
+            text = nil
+        }
         var ereignisse: [Termin]?
         var aufgaben: [Aufgabe]?
-        if termine {
-            let t = await Task.detached { Leser.termine(ab: jetzt) }.value
+        if !w.kalender.isEmpty, let t = await Task.detached(operation: { Leser.termine(ab: jetzt) }).value {
             ereignisse = Uebersicht.ohneDoppelte(t, kalender: .current)
         }
-        if listen { aufgaben = await Leser.aufgaben() }
+        if !w.listen.isEmpty { aufgaben = await Leser.aufgaben() }
         guard !Task.isCancelled, w == Privatwahl.aktuell, phase == .active, nova.basis != nil else { return }
+        gelesenMit = w
+        unvollstaendig = (!w.kalender.isEmpty && ereignisse == nil) || (!w.listen.isEmpty && aufgaben == nil)
         let lokal = mappe.plan.offen.filter { $0.faellig != nil }.map {
             Aufgabe(id: $0.id.uuidString, titel: $0.titel, faellig: $0.faellig)
         }
-        if !lokal.isEmpty { aufgaben = (aufgaben ?? []) + lokal }
+        if !lokal.isEmpty && (w.listen.isEmpty || aufgaben != nil) { aufgaben = (aufgaben ?? []) + lokal }
         text = Morgenblick.text(jetzt: jetzt, termine: ereignisse, erinnerungen: aufgaben)
         einrichten = text == nil
     }

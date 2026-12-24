@@ -34,7 +34,12 @@ final class PaketTests: XCTestCase {
 
     func testNetzAngabeStehtImPaket() {
         let ats = Bundle.main.object(forInfoDictionaryKey: "NSAppTransportSecurity") as? [String: Any]
+        // Bestandsschutz bis zur gesonderten ATS-Abnahme, keine Forderung nach einer Ausnahme.
+        XCTAssertEqual(ats?.count,1)
         XCTAssertEqual(ats?["NSAllowsArbitraryLoads"] as? Bool, true)
+        let zweck = Bundle.main.object(forInfoDictionaryKey:"NSLocalNetworkUsageDescription") as? String
+        XCTAssertEqual(zweck,"Nova gleicht deine Aufgaben im Heim-WLAN direkt mit dem von dir gekoppelten Nova-Server ab.")
+        XCTAssertNil(Bundle.main.object(forInfoDictionaryKey:"NSBonjourServices"))
     }
 }
 #endif

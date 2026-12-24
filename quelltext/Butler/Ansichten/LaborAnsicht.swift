@@ -54,14 +54,24 @@ struct LaborAnsicht: View {
     }
 
     @ViewBuilder private func ergebnis(_ labor: StandGesamt.Labor, tag: Int) -> some View {
-        let bestaetigt = nova.gesamtstand?.veraltet == false && nova.meldung == nil
+        let jetzt = Date()
+        let bestaetigt = nova.gesamtstand?.frisch(am: jetzt) == true && nova.stand == .verbunden && nova.meldung == nil
+        let pruefung = LaborRechnung.aktuellePruefung(labor, bestaetigt: bestaetigt, jetzt: jetzt)
         VStack(alignment: .leading, spacing: 6) {
             Text("Tag \(tag) · Spielgeld").font(.title2.weight(.bold))
             Text("Start am 17.12.2026 mit je 200 €").font(.subheadline)
-            Label(bestaetigt ? "Trend und Momentum laufen" : "Laufstatus gerade unklar",
-                  systemImage: bestaetigt ? "clock.arrow.circlepath" : "clock.badge.questionmark")
+            Label(LaborRechnung.laufstatus(labor, bestaetigt: bestaetigt, jetzt: jetzt),
+                  systemImage: pruefung != nil ? "checkmark.circle" : "clock.badge.questionmark")
                 .font(.subheadline.weight(.semibold))
-            Text("Letzter Tagesstand vom " + labor.bis).font(.footnote)
+            Text("Letzter Tagesstand vom " + labor.bis + " (UTC)").font(.footnote)
+            if let p = pruefung {
+                Text("Entscheidung vom " + LaborRechnung.laufzeit(p.beschlossen)).font(.footnote)
+                Text("Letzte abgeschlossene Kursdaten: " + p.kursdatum + " (UTC)").font(.footnote)
+                Text("Geplant für den Tagesbeginn " + p.fuer + " (UTC)").font(.footnote)
+                if let naechste = LaborRechnung.naechstePruefung(p, jetzt: jetzt) {
+                    Text("Nächste geplante Prüfung: " + naechste).font(.footnote)
+                }
+            }
         }
         .foregroundStyle(farbe.tinte)
         if let hinweis = LaborRechnung.zeitreihe(tag: tag, anzahl: labor.punkte.count) {
@@ -77,8 +87,13 @@ struct LaborAnsicht: View {
                 Text(LaborRechnung.euro(bot.ende)).font(.title.bold()).monospacedDigit()
                 Text(LaborRechnung.unterschied(bot.ende)).font(.subheadline)
                 if tag > 1 { kurve(Array(bot.kurve.dropFirst())) }
+                if let p = pruefung, let satz = LaborRechnung.entscheidung(p, bot: bot.name) {
+                    Text(satz).font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("Aktuelle Entscheidung nicht bestätigt.").font(.body).fixedSize(horizontal: false, vertical: true)
+                }
                 if let satz = LaborRechnung.gelernt(bot.name) {
-                    Text(satz).font(.body).fixedSize(horizontal: false, vertical: true)
+                    Text(satz).font(.footnote).foregroundStyle(farbe.tinte2).fixedSize(horizontal: false, vertical: true)
                 }
                 Text("Größter Rückgang vom Hoch " + LaborRechnung.prozent(bot.rueckgang))
                     .font(.footnote).foregroundStyle(farbe.tinte2)

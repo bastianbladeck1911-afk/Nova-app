@@ -108,3 +108,84 @@ enum HausRegeln {
             : nil
     }
 }
+
+/// Anzeigenamen der vier Raumtasten. Der Dienst verwendet zum Teil die kurzen Namen.
+enum LichtRaum: String, CaseIterable, Identifiable {
+    case wohnen = "Wohnzimmer", essen = "Esszimmer", kueche = "Küche", schlafen = "Schlafzimmer"
+
+    var id: String { rawValue }
+    var symbol: String {
+        switch self {
+        case .wohnen: return "sofa"
+        case .essen: return "fork.knife"
+        case .kueche: return "stove"
+        case .schlafen: return "bed.double"
+        }
+    }
+
+    init?(name: String) {
+        switch name {
+        case "Wohnen", "Wohnzimmer": self = .wohnen
+        case "Essen", "Esszimmer": self = .essen
+        case "Küche": self = .kueche
+        case "Schlafen", "Schlafzimmer": self = .schlafen
+        default: return nil
+        }
+    }
+
+    func finden(in raeumen: [Raum]) -> Raum? {
+        let passend = raeumen.filter { LichtRaum(name: $0.name) == self }
+        guard passend.count == 1, let raum = passend.first else { return nil }
+        // Auch ein Ziel, das anderswo noch einmal auftaucht, ist nicht eindeutig.
+        let alle = raeumen.flatMap(\.geraete)
+        guard raum.geraete.allSatisfy({ kachel in
+            !kachel.kennung.isEmpty && alle.filter { $0.kennung == kachel.kennung }.count == 1
+        }) else { return nil }
+        return raum
+    }
+}
+
+/// Ein fester Wunsch für genau die angezeigten Lampen. In einem teilweise
+/// beleuchteten Raum schaltet ein kurzer Tipp das verbleibende Licht aus.
+struct RaumSchaltung: Equatable {
+    let raum: LichtRaum
+    let lampen: [Kachel]
+    let einschalten: Bool
+
+    var wunsch: Schaltwunsch { Schaltwunsch(aktion: einschalten ? .an : .aus, wert: 0) }
+    var ziele: [Kachel] { lampen.filter { $0.an != einschalten } }
+
+    init?(_ raum: LichtRaum, in raeumen: [Raum], einschalten: Bool? = nil) {
+        guard let gefunden = raum.finden(in: raeumen) else { return nil }
+        let lampen = HausRegeln.geraete(gefunden)
+        guard !lampen.isEmpty, lampen.allSatisfy(\.erreichbar) else { return nil }
+        let an = einschalten ?? !lampen.contains(where: \.an)
+        guard lampen.contains(where: { $0.an != an }) else { return nil }
+        self.raum = raum
+        self.lampen = lampen
+        self.einschalten = an
+    }
+
+    func bestaetigt(_ antwort: Kachel, fuer lampe: Kachel) -> Bool {
+        antwort.art == .licht && antwort.kennung == lampe.kennung &&
+        antwort.name == lampe.name && antwort.erreichbar && antwort.an == einschalten
+    }
+}
+
+extension HausRegeln {
+    static func aktuell(_ stand: Date?, jetzt: Date) -> Bool {
+        guard let stand else { return false }
+        return (0...90).contains(jetzt.timeIntervalSince(stand))
+    }
+
+    static func raumstand(_ raum: Raum) -> String {
+        let lampen = geraete(raum)
+        guard !lampen.isEmpty else { return "Keine Lampen" }
+        let fehlen = lampen.filter { !$0.erreichbar }.count
+        if fehlen > 0 { return "\(fehlen) nicht erreichbar" }
+        let an = anzahlAn(raum)
+        if lampen.count == 1 { return an == 1 ? "An" : "Aus" }
+        if an == 0 { return "Alle aus" }
+        return an == lampen.count ? "Alle an" : "\(an) von \(lampen.count) an"
+    }
+}
