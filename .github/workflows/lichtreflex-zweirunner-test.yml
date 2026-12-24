@@ -1,0 +1,126 @@
+name: Lichtreflex · TEST ONLY · künstliche CMS-Zwei-Runner-Probe
+on:
+  push:
+    branches:
+      - pruefung/lichtreflex-zweirunner-test-2412
+permissions: {}
+jobs:
+  produce:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref_type == 'branch' &&
+      github.event.created == true &&
+      github.event.deleted == false &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.ref == 'refs/heads/pruefung/lichtreflex-zweirunner-test-2412' &&
+      github.repository_id == '1495449950' &&
+      github.repository_owner_id == '285071653' &&
+      github.event.repository.private == false &&
+      github.event.repository.fork == false &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.actor_id == github.repository_owner_id
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
+    steps:
+      - name: Exakten öffentlichen TEST-Quellbaum laden
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          test "$GITHUB_REF" = refs/heads/pruefung/lichtreflex-zweirunner-test-2412
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          git init -q
+          git fetch -q --no-tags --depth=2 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA" 2>/dev/null
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          parent=9d4222e743f214fb9afdb87b6eaeffac88526df6
+          test "$(git rev-list --parents -n 1 FETCH_HEAD)" = "$GITHUB_SHA $parent"
+          test "$(git rev-parse "$parent^{tree}")" = b2f6baf1e38b4abd131a0d4f2744e8904b28237a
+          test "$(git rev-parse FETCH_HEAD:spiel)" = 1257d5ea5fd95b3827a0125f3edc441de88a3f7f
+          test "$(git rev-parse FETCH_HEAD:zweirunnertest)" = 498a6c87829b7faae239062b2b51db111dce29da
+          paths=$(printf '%s\n' .github/workflows/lichtreflex-zweirunner-test.yml zweirunnertest/PLAN.md zweirunnertest/fetch.py zweirunnertest/test_transport.py zweirunnertest/transport.py)
+          test "$(git diff --name-only --no-renames "$parent" FETCH_HEAD)" = "$paths"
+          git restore --source=FETCH_HEAD --staged --worktree -- zweirunnertest
+          git diff --exit-code --quiet FETCH_HEAD -- zweirunnertest
+      - name: Nur künstliche Daten und lokale Negativfälle
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          ulimit -c 0
+          python3 -IB zweirunnertest/test_transport.py
+          python3 -IB zweirunnertest/transport.py produce "$RUNNER_TEMP/synthetic-fixture-only"
+      - name: Ein künstliches Artefakt · ausdrücklich öffentliches Testmaterial
+        id: upload
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: lichtreflex-synthetic-cms-only-v1
+          path: |
+            ${{ runner.temp }}/synthetic-fixture-only/payload.cms
+            ${{ runner.temp }}/synthetic-fixture-only/synthetic-context.json
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: false
+      - name: Temporäres künstliches Material entfernen
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/synthetic-fixture-only"
+  consume:
+    needs: produce
+    if: needs.produce.result == 'success'
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    steps:
+      - name: Exakten öffentlichen TEST-Quellbaum unabhängig laden
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          test "$RUNNER_ARCH" = X64
+          test "$GITHUB_REF" = refs/heads/pruefung/lichtreflex-zweirunner-test-2412
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          git init -q
+          git fetch -q --no-tags --depth=2 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA" 2>/dev/null
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          parent=9d4222e743f214fb9afdb87b6eaeffac88526df6
+          test "$(git rev-list --parents -n 1 FETCH_HEAD)" = "$GITHUB_SHA $parent"
+          test "$(git rev-parse "$parent^{tree}")" = b2f6baf1e38b4abd131a0d4f2744e8904b28237a
+          test "$(git rev-parse FETCH_HEAD:spiel)" = 1257d5ea5fd95b3827a0125f3edc441de88a3f7f
+          test "$(git rev-parse FETCH_HEAD:zweirunnertest)" = 498a6c87829b7faae239062b2b51db111dce29da
+          paths=$(printf '%s\n' .github/workflows/lichtreflex-zweirunner-test.yml zweirunnertest/PLAN.md zweirunnertest/fetch.py zweirunnertest/test_transport.py zweirunnertest/transport.py)
+          test "$(git diff --name-only --no-renames "$parent" FETCH_HEAD)" = "$paths"
+          git restore --source=FETCH_HEAD --staged --worktree -- zweirunnertest
+          git diff --exit-code --quiet FETCH_HEAD -- zweirunnertest
+      - name: Nur Testartefakt-ID und tatsächlichen ZIP-Digest lesend prüfen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_ARTIFACT_ID: ${{ needs.produce.outputs.artifact_id }}
+          EXPECTED_DIGEST: ${{ needs.produce.outputs.artifact_digest }}
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          ulimit -c 0
+          python3 -IB zweirunnertest/fetch.py "$RUNNER_TEMP/synthetic-fixture.zip"
+      - name: Native Mac-CMS-Kompatibilität ohne Zugangsdaten prüfen
+        shell: bash
+        env:
+          EXPECTED_DIGEST: ${{ needs.produce.outputs.artifact_digest }}
+        run: |
+          set -euo pipefail
+          umask 077
+          ulimit -c 0
+          python3 -IB zweirunnertest/transport.py consume "$RUNNER_TEMP/synthetic-fixture.zip"
+      - name: Temporäres künstliches Material entfernen
+        if: always()
+        shell: bash
+        run: rm -f -- "$RUNNER_TEMP/synthetic-fixture.zip"
