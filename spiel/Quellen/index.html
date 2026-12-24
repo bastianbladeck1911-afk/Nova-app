@@ -275,6 +275,30 @@ html.gross .eintrag,html.gross .karte p,html.gross #tafel p{font-size:18px}
 #staub:not(.spielt) #meldung{top:calc(var(--randoben) + 115px);bottom:auto;left:15px;right:15px;line-height:1.32}
 #staub #tank:enabled:after{content:"Dock";font-size:10px;font-weight:850;color:#94ffdb}
 #staub #tank:enabled .fort{width:26px}
+#orbit{overflow:auto;overscroll-behavior:contain;color:#fff;flex:1}
+#orbit,#orbit *{touch-action:pan-y}
+#orbit .orbArt{height:clamp(125px,22vh,205px);position:relative;background:radial-gradient(ellipse at 50% 50%,#34488d,#161e4a 62%,#091535);border-radius:20px;overflow:hidden}
+#orbit svg{width:100%;height:100%}
+#orbit small,#staub #plan{position:absolute;top:11px;left:11px;line-height:1.55}
+#staub #plan{left:auto;right:9px;top:7px;min-height:38px;font-size:12px;padding:5px 10px}
+#orbit .ports{display:flex;gap:4px;margin:9px 0}
+#staub #orbit button{font-size:13px;border:1px solid #ffffff20;background:#242d53;border-radius:13px;padding:6px;min-height:44px}
+#staub #orbit .ports button{flex:1;color:white;font-size:11px}
+#staub #orbit .ports span{display:block;color:var(--farbe);font-size:19px}
+#staub #orbit .ports [aria-pressed=true]{border-color:var(--ac);background:#394366}
+#orbit .bau,#staub #orbit .trip{display:flex;justify-content:space-between;align-items:center;text-align:left;background:#1a2543;border-radius:16px;padding:11px 13px;gap:6px}
+#staub #orbit .trip{width:100%;margin-bottom:5px}
+#staub #orbit .trip b{color:#ffe49e;white-space:nowrap}
+#orbit p,#orbit em{font:12px/1.35 system-ui;color:#c6d6ee;display:block;margin:3px 0 0}
+#staub #orbit strong{font-size:16px;color:var(--ac)}
+#staub #orbit #bauen{background:var(--ac);color:#132340;min-width:85px}
+#staub #orbit #anzug{width:100%;color:var(--ac);margin-top:5px}
+#orbit h3{margin:12px 0 4px;font-size:16px}
+#orbit .orbitNote{background:#a3ffe2;color:#162453;padding:12px;border-radius:14px;margin-bottom:8px;font-size:14px;font-weight:bold}
+#staub.flug:not(.spielt) nav{grid-template-columns:1fr 1fr}
+#staub.flug #ziel{filter:drop-shadow(0 1px 3px #201443) drop-shadow(0 0 3px #452432)}
+#staub.flug #kette{font-size:12px}
+
 #staub #fund[data-typ="1"]{color:#97fbff;border-color:#76deedaa}
 #staub #fund[data-typ="2"]{color:#ffbfe1;border-color:#f8afe2aa}
 #staub #fortschritt{font-weight:750;color:#c0f6ff;font-size:12px}
@@ -2294,7 +2318,7 @@ if (BEWEIS != null) {
  <div id="sicherheit" hidden role="alert"><p id="ursache"></p><button id="nochmal">3D erneut starten</button></div>
  <nav><button id="karte">Zonen</button><button id="aktion"></button><button id="werk">Werkstatt</button></nav>
  <button id="dorf">Zum bisherigen Dorfspiel</button>
- <div id="blattNeu" hidden><div class="titel"><h2 id="titel"></h2><button id="zu">Fertig</button></div><div id="liste"></div><div id="detail" hidden><div><strong id="skillname"></strong><div id="wirkung"></div><div id="bedingung"></div></div><button id="ausbauen"></button></div></div>
+ <div id="blattNeu" hidden><div class="titel"><h2 id="titel"></h2><button id="zu">Fertig</button></div><div id="orbit" hidden></div><div id="liste"></div><div id="detail" hidden><div><strong id="skillname"></strong><div id="wirkung"></div><div id="bedingung"></div></div><button id="ausbauen"></button></div></div>
 </main>
 <button id="heim" hidden>✦ Lichtreflex</button>
 <div role="alert" id="speicherWarnung" hidden></div>
@@ -2318,7 +2342,7 @@ const perks = [
  ['Prisma','Serienbonus +1'],['Sortierer','Jedes fünfte Teil bringt mehr Licht'],['Leuchtfeuer','Sektorbonus +25 %']
 ];
 const key = 'lichterdorf.staub.v1.', count = n => 75+15*n;
-const empty = () => ({v:1,seq:0,n:0,coins:0,lv:perks.map(()=>0),hp:[],cargo:0,done:false,round:0});
+const empty = () => ({v:1,seq:0,n:0,coins:0,lv:perks.map(()=>0),hp:[],cargo:0,done:false,round:0,tarif:2});
 function fresh(n){
  return Array.from({length:count(n)},(_,i)=>1+(n>=2 && i%5===0?1:0)+(n>=6 && i%7===0?1:0));
 }
@@ -2360,7 +2384,7 @@ for(let i=0;i<2;i++){
   }catch{damaged=true}
  }
 }
-const blocked=konflikt||window.dateiFehlt===true||(damaged&&!s.seq);
+const blocked=!orbitOK(s.orbit)||konflikt||window.dateiFehlt===true||(damaged&&!s.seq);
 let dateiFehler=false,nummer=0;
 const offen=new Map();
 function anzeige(){
@@ -2397,11 +2421,12 @@ window.dorfSchreiben=(k,v)=>{
  window.dateiSchreiben(k,v);anzeige();
 };
 if(!s.seq)s.hp=fresh(0);
+const rekord=()=>Number.isInteger(s.serien?.[s.n])&&s.serien[s.n]>0&&s.serien[s.n]<=s.hp.length?s.serien[s.n]:0;
 const level=i=>s.lv[i], capacity=()=>24+8*level(6);
 const zone=()=>zones[Math.floor(s.n/3)];
 let classic=false;
 function save(){
- if(blocked||classic)return;
+ if(blocked||classic||flight)return;
  s.seq++;
  const k=key+s.seq%2,d=JSON.stringify(s),v=JSON.stringify({d,p:Logik.pruefsumme(d)});
  try{lokal.setItem(k,v);storageError=false}catch{storageError=true}
@@ -2666,6 +2691,202 @@ function height(x,z){
 function shadow(x,z,r,d){
  shape(5,x,height(x,z)+.04,z,r*1.35,.055,d*1.39,'#656194',5);
 }
+// Orbitstand ist optional. Keine laufende Expedition darf die Kampagne speichern.
+const facilities=['Sonnensegel','Funkmast','Prismenlabor','Eisgarten','Schmelzwerk','Sternwarte'];
+const paints=['#ff657d','#ffda5c','#d395ff','#47e7fa','#ff5382','#93f47b'];
+const suits=['Koralle','Honig','Amethyst','Gletscher','Komet','Limette'];
+const jobs=['Funkpeilung','Rettung','Sternenlauf'];
+const tasks=['Im Ring loslassen, bis die Peilung steht.','Finde den kleinen Bot und bring ihn zur Basis.','Laufe von Tor zu Tor. Jedes Tor gibt Schub.'];
+const prices=[2600,6800,11800,18500],needs=[1,3,6,10];
+const blankOrbit=()=>({v:1,base:Array(6).fill(0),best:Array(72).fill(0),suit:-1});
+function orbitOK(o){
+ return o===undefined||!!(o&&o.v===1&&Array.isArray(o.base)&&o.base.length===6&&
+ o.base.every(k=>Number.isInteger(k)&&k>=0&&k<=4)&&Array.isArray(o.best)&&o.best.length===72&&
+ o.best.every(k=>Number.isSafeInteger(k)&&k>=0)&&Number.isInteger(o.suit)&&
+ (o.suit===-1||o.suit>=0&&o.suit<6&&o.base[o.suit]>0));
+}
+let flight=null,port=0,grade=0,note='';
+const unlocked=()=>!flight&&(s.round>0||s.n===17&&s.done);
+const medals=(o,i)=>o.best.slice(i*12,i*12+12).filter(Boolean).length;
+const prize=id=>1200+400*Math.floor(id%12/3);
+const timeText=n=>(n/10).toFixed(1).replace('.',',')+' s';
+function stationArt(o){
+ let parts='';
+ for(let i=0;i<6;i++){
+  const n=o.base[i],c=paints[i],a=i*60;
+  parts+='<g transform="rotate('+a+')" opacity="'+(n?1:.32)+'">'+
+   '<path d="M-5 -21V-72H5V-21" fill="#8095be"/><path d="M0 -21V-72" stroke="'+c+'" stroke-width="2"/>'+
+   (n>=2?'<path d="M-12 -49h-17v13h17m24 0h17v-13h-17" stroke="'+c+'" fill="#28477c"/><path d="M-24 -49v13m5 0v-13m38 0v13m5 0v-13" stroke="#97ccff"/>':'')+
+   '<rect x="-13" y="-75" width="26" height="38" rx="8" fill="url(#metal)" stroke="#d7efff"/><rect x="-11" y="-67" width="22" height="14" rx="6" fill="#142047"/>'+
+   '<circle cy="-60" r="5" fill="'+c+'"/>'+
+   (n>=3?'<path d="M-16 -70L-19 -85L-8 -74H8L19 -85L16 -70Z" fill="'+c+'"/>':'')+
+   (n===4?'<circle cy="-87" r="5" fill="'+c+'" stroke="#fff" stroke-width="2"/>':'')+'</g>';
+ }
+ return '<svg viewBox="-180 -98 360 196" role="img" aria-label="Orbitalstation mit '+o.base.reduce((a,b)=>a+b,0)+' von 24 Ausbauten">'+
+ '<defs><linearGradient id="metal"><stop stop-color="#788ac2"/><stop offset=".55" stop-color="#fafaff"/><stop offset="1" stop-color="#8294cf"/></linearGradient><radialGradient id="sea" cx=".2" cy=".2"><stop stop-color="#c1ffef"/><stop offset=".45" stop-color="#438ad9"/><stop offset="1" stop-color="#3e407d"/></radialGradient></defs>'+
+ '<circle cx="158" cy="89" r="71" fill="url(#sea)"/><path d="M91 68Q134 95 192 70M115 35Q156 60 196 45" fill="none" stroke="#ffffff47" stroke-width="8"/>'+
+ '<g fill="none" stroke="#9cc5ff66"><ellipse rx="159" ry="55" transform="rotate(-16)"/><circle r="63" stroke-width="6"/><circle r="88" stroke-dasharray="2 6"/></g>'+
+ parts+'<circle r="29" fill="url(#metal)"/><circle r="21" fill="#223568" stroke="#177794" stroke-width="4"/><path d="M0 -16L5 -5L16 0L5 5L0 16L-5 5L-16 0L-5 -5Z" fill="'+paints[port]+'"/></svg>';
+}
+function hangar(){
+ if(!unlocked()||blocked)return;
+ release();
+ const o=s.orbit||blankOrbit(),n=o.base[port],m=medals(o,port),panel=$('orbit');
+ $('blattNeu').hidden=false;$('blattNeu').classList.remove('baum');
+ $('liste').hidden=$('detail').hidden=true;panel.hidden=false;
+ $('titel').textContent='Orbit · ✦ '+s.coins.toLocaleString('de-DE');
+ const info=n===4?'Voll ausgebaut':m<needs[n]?'Noch '+(needs[n]-m)+((needs[n]-m)===1?' neue Route':' neue Routen'):s.coins<prices[n]?'Noch '+(prices[n]-s.coins)+' Licht':'Bereit zum Ausbau';
+ const rewards=['Anzug '+suits[port],'Solarflügel & Visier','Leitwerk & Flugbot','Leuchtkrone & Orbitstern'];
+ panel.style.setProperty('--ac',paints[port]);
+ panel.innerHTML='<div class="orbArt">'+stationArt(o)+'<small>KEPLER<br>'+o.base.reduce((a,b)=>a+b,0)+' / 24</small><button id="plan">Zonen</button></div>'+
+ '<div class="ports">'+paints.map((c,i)=>'<button aria-label="'+zones[i][0]+'" aria-pressed="'+(i===port)+'" style="--farbe:'+c+'"><span>'+['☀','⌁','◆','❄','✦','◉'][i]+'</span>'+medals(o,i)+'/12</button>').join('')+'</div>'+
+ '<div class="bau"><div><strong>'+facilities[port]+' · '+n+'/4</strong><p>'+(n===4?'Orbitstern erreicht':rewards[n])+'</p><p>'+info+'</p></div><button id="bauen" '+(n===4||m<needs[n]||s.coins<prices[n]?'disabled':'')+'>'+(n===4?'Fertig':'Bauen<br>✦ '+prices[n])+'</button></div>'+
+ (n?'<button id="anzug">'+(o.suit===port?'Standardanzug wählen':'Anlegen · '+suits[port])+'</button>':'')+
+ '<h3>'+zones[port][0]+' · Expeditionen</h3><div class="ports ranks">'+['Start','Profi','Elite','Meister'].map((l,i)=>'<button aria-pressed="'+(i===grade)+'">'+l+'</button>').join('')+'</div>'+
+ jobs.map((name,i)=>{
+  const id=port*12+grade*3+i,best=o.best[id];
+  return '<button class="trip"><span>'+name+'<em>'+(best?'Bestzeit '+timeText(best):tasks[i])+'</em></span><b>✦ '+(best?prize(id)/4:prize(id))+' ›</b></button>';
+ }).join('')+'<p>Freie Wahl ohne Zeitlimit. Nur abgeschlossene Flüge zählen. Deine Mondreise bleibt erhalten.</p>';
+ if(note){const msg=document.createElement('div');msg.className='orbitNote';msg.textContent=note;panel.prepend(msg);note=''}
+ $('plan').onclick=()=>panelMap();
+ panel.querySelectorAll('.ports:not(.ranks) button').forEach((b,i)=>b.onclick=()=>{port=i;hangar()});
+ panel.querySelectorAll('.ranks button').forEach((b,i)=>b.onclick=()=>{grade=i;hangar()});
+ panel.querySelectorAll('.trip').forEach((b,i)=>b.onclick=()=>launchTrip(port*12+grade*3+i));
+ $('bauen').onclick=()=>{
+  if(!unlocked()||blocked||n===4||o.base[port]!==n||m<needs[n]||s.coins<prices[n])return;
+  s.coins-=prices[n];o.base[port]++;o.suit=port;s.orbit=o;
+  note=facilities[port]+' · '+rewards[n];save();status();hangar();panel.scrollTop=0;
+ };
+ if(n)$('anzug').onclick=()=>{o.suit=o.suit===port?-1:port;save();hangar()};
+}
+function panelMap(){panel(false)}
+function launchTrip(id){
+ if(!unlocked()||blocked||!gpu||!Number.isInteger(id)||id<0||id>=72)return;
+ const kind=id%3,tier=Math.floor(id%12/3),n=Math.floor(id/12)*3+kind;
+ flight={home:s,id,kind,tier,at:0,hold:0,ms:0,boost:0,last:0,back:[px,pz,cx,cz,heading],turn,unload:!!unload};
+ s={...s,n,round:100+id,hp:fresh(n),done:false};
+ $('blattNeu').hidden=true;$('gewinn').hidden=true;
+ active=true;unload=combo=0;dirty=false;surprise=-1;
+ world='';prev=0;layout();status();wake();
+}
+function course(){
+ const f=flight,rand=randomSeries(9741+f.id*137),hub={x:0,y:1};
+ const steps=8+4*f.tier+(f.kind===2?4:0);
+ let p=hub;f.path=[];
+ for(let i=0;i<steps;i++){
+  if(f.kind===1&&i%2)p=hub;
+  else{
+   let best=-Infinity,target;
+   for(let j=0;j<20;j++){
+    const q=dots[Math.floor(rand()*dots.length)];
+    const score=hypot(q.x-p.x,q.y-p.y)+rand()*radius*.7-(i===0?abs(q.y-.4)*1.6:0)-
+     (f.path.includes(q)?100:0);
+    if(score>best){best=score;target=q}
+   }
+   p=target;
+  }
+  f.path.push(p);
+ }
+ dots=f.path;f.guide=route(f.at);
+}
+function tripStatus(){
+ const f=flight;if(!f.path)return;
+ $('staub').classList.add('flug');$('staub').classList.toggle('spielt',active);
+ $('sektor').textContent=zones[biome()][0]+' · '+['Start','Profi','Elite','Meister'][f.tier];
+ $('ort').textContent=jobs[f.kind];$('punkte').textContent=timeText(Math.round(f.ms/100));
+ $('sauber').textContent=['Signale','Etappen','Tore'][f.kind]+' · '+f.at+' / '+f.path.length;
+ $('strecke').style.width=f.at/f.path.length*100+'%';
+ $('kette').textContent='';
+ $('fund').hidden=$('tank').hidden=$('dorf').hidden=$('karte').hidden=true;
+ $('start').hidden=active;$('stick').hidden=!active;$('aktion').disabled=!gpu;
+ $('start').querySelector('small').textContent='EXPEDITION';
+ $('start').querySelector('h1').textContent='Pause';
+ $('auftrag').textContent=tasks[f.kind]+' Abbruch verwirft den Flug.';
+ $('aktion').textContent=active?'Pause':'Weiter';$('werk').hidden=active;$('werk').textContent='Abbrechen';
+ $('meldung').textContent='';$('effekt').hidden=!active;
+}
+function returnHome(won){
+ const f=flight;
+ $('staub').classList.remove('flug');$('werk').hidden=false;
+ release();active=false;s=f.home;flight=null;
+ turn=f.turn;unload=f.unload?performance.now()+400:0;
+ if(won){
+  const o=s.orbit||(s.orbit=blankOrbit()),prior=o.best[f.id],value=Math.max(1,Math.round(f.ms/100));
+  const pay=prior?prize(f.id)/4:prize(f.id);
+  if(!prior||value<prior)o.best[f.id]=value;
+  s.coins+=pay;
+  note=jobs[f.kind]+' · '+timeText(value)+' · +'+pay+' Licht'+(!prior?' · Neue Route':value<prior?' · Rekord':'');
+  save();
+ }
+ world='';prev=0;layout();[px,pz,cx,cz,heading]=f.back;
+ $('ziel').hidden=true;$('effekt').removeAttribute('data-art');status();hangar();$('orbit').scrollTop=0;
+}
+function tripStep(t){
+ const f=flight;
+ if(!active)return;
+ const dt=f.last?max(0,t-f.last):0;
+ f.last=t;f.ms+=dt;f.boost=max(0,f.boost-dt);
+ const p=dots[f.at],inside=hypot(px-p.x,pz-p.y)<1.36;
+ if(f.kind===0)f.hold=inside&&hypot(dx,dz)<.14?f.hold+min(dt,100):0;
+ const scan=700+f.tier*180;
+ if(inside&&(f.kind!==0||f.hold>=scan)){
+  f.hold=0;f.at++;
+  if(f.at===dots.length){returnHome(true);return}
+  if(f.kind===2)f.boost=1250;
+  f.guide=route(f.at);tripStatus();
+ }
+ const hint=f.kind===0?(inside?'Loslassen · '+Math.floor(f.hold/scan*100)+' %':'Zum Signal laufen & anhalten'):
+  f.kind===1?(f.at%2?'Bot an Bord · zur Basis':'Flugbot abholen'):f.boost?'Schub aktiv':'Durch die goldenen Tore';
+ $('effekt').textContent=hint;$('effekt').dataset.on=!!(f.boost||f.hold||f.kind===1&&f.at%2);
+ $('punkte').textContent=timeText(Math.round(f.ms/100));
+}
+function tripDraw(t){
+ const f=flight,p=dots[f.at],home=f.kind===1&&f.at%2;
+ const x=p.x,z=p.y,y=height(x,z),c=home?'#69ffdf':'#ffce42';
+ const a=f.guide(px,pz),theta=Math.atan2(a.x-px,a.y-pz);
+ const arrow=$('ziel');
+ arrow.hidden=!active||hypot(px-x,pz-z)<1.36;
+ const tx=clamp((px-cx)*cv.clientHeight*.86/camDist(),-64,64);
+ const ty=clamp((pz-cz)*cv.clientHeight*.47/camDist(),-55,55);
+ arrow.style.transform='translate(-50%,-50%) translate('+tx+'px,'+ty+'px) rotate('+(-theta)+'rad) translateY('+min(126,cv.clientWidth*.31)+'px)';
+ const dist=hypot(x-px,z-pz);
+ $('kette').textContent=dist<1.36?'Im Zielkreis':Math.ceil(dist)+' m zum Ziel';
+ if(dist>2.3){
+  shape(2,x,y+3.12+.14*sin(t*.004),z,.23,.33,.23,c,3);
+  shape(1,x,y+2.35,z,.028,.54,.028,c,3);
+ }
+ for(let i=0;i<20;i++){
+  const q=tau*i/20;
+  shape(1,x+1.24*sin(q),y+.074,z+1.24*cos(q),.175,.055,.073,i%4?c:white,3,q);
+ }
+ if(f.kind===2){
+  const last=f.at?dots[f.at-1]:{x:0,y:1},r=Math.atan2(x-last.x,z-last.y);
+  for(const sign of [-1,1]){
+   const u=x+sign*1.35*cos(r),v=z-sign*1.35*sin(r);
+   shape(1,u,y+1.03,v,.136,1.08,.136,navy);
+   shape(1,u,y+1.54,v,.148,.52,.148,c,3);
+  }
+  shape(1,x,y+2.17,z,1.53,.1,.13,c,3,r);
+ }else if(f.kind===0){
+  shape(1,x,y+.55,z,.11,.58,.11,navy);
+  shape(2,x,y+1.27,z,.38,.53,.38,c,3,t*.002);
+  for(let i=0;i<3;i++)shape(1,x,y+.2+i*.28,z,.14,.08,.14,ice,3);
+ }else if(home){
+  shape(0,x,y+.14,z,1.1,.16,1.1,navy);
+  shape(1,x,y+.32,z,.75,.05,.22,c,3);shape(1,x,y+.32,z,.22,.05,.75,c,3);
+ }
+ if(f.kind===1)bot(home?px-.87:x,home?pz+.54:z,t,c,1);
+}
+function bot(x,z,t,c,k){
+ const y=height(x,z)+1.2+.11*sin(t*.004);
+ shape(0,x,y,z,.49*k,.4*k,.36*k,c);
+ shape(0,x,y,z+.23*k,.36*k,.25*k,.16*k,navy);
+ for(const side of [-1,1]){
+  shape(0,x+side*.14*k,y,z+.38*k,.047*k,.095*k,.043*k,ice,3);
+  shape(1,x+side*.51*k,y+.07*k,z,.15*k,.071*k,.18*k,white);
+ }
+}
+
 const biome=()=>Math.floor(s.n/3);
 const regions=[
  // Boden, Ferne, Fels, Akzent, Atmosphäre, Staub, Mechanik
@@ -2883,13 +3104,15 @@ function layout(){
  gl.viewport(0,0,cv.width,cv.height);
  const id=s.n+':'+s.round;
  if(world!==id){
-  build();world=id;
+  build();if(flight)course();world=id;
   $('staub').dataset.zone=biome();
   $('auftrag').textContent=s.done?$('auftrag').textContent:biome()?regions[biome()][6]:'Zieh zum Laufen und Saugen.';
  }
 }
 const navy='#253050',white='#fffcf1',orange='#ff7028',ice='#56fff9';
 function pilot(t){
+ const style=s.orbit?.suit??-1,rankSuit=style<0?0:s.orbit.base[style],orange=style<0?'#ff7028':paints[style];
+ if(rankSuit>=3&&flight?.kind!==1)bot(px+1,pz+.45,t,orange,.67);
  const run=hypot(dx,dz),bounce=abs(sin(step))*.095*run+.018*sin(t*.004),ground=height(px,pz);
  const C=cos(heading),S=sin(heading);
  function part(i,x,y,z,a,b,c,col,m=0){
@@ -2928,7 +3151,7 @@ function pilot(t){
   ball(side*.35,.92,-.39,.12,.32,.13,ice);
   box(side*.35,.76,-.38,.125,.061,.14,navy);
  }
- ball(0,.84,0,.415,.458,.36,white);
+ ball(0,.84,0,.415,.458,.36,rankSuit?orange:white);
  box(0,.63,0,.37,.075,.32,navy);
  box(0,.88,.329,.214,.16,.046,orange);
  box(0,.91,.38,.14,.08,.019,navy);
@@ -2945,12 +3168,14 @@ function pilot(t){
   box(-.36,.74+i*.105,-.475,.058,.033,.036,'#ffb42c',3);
  }
  // Kugelhelm, eingelassene Scheibe und Leuchtaugen.
- ball(0,1.648,0,.628,.574,.58,white);
+ ball(0,1.648,0,.628,.574,.58,rankSuit?orange:white);
  for(const side of [-1,1]){
   ball(side*.557,1.63,.02,.128,.249,.233,navy);
   ball(side*.625,1.63,.02,.098,.189,.174,orange);
   ball(side*.72,1.63,.02,.048,.095,.095,white);
  }
+ if(rankSuit>=2)ball(0,1.7,.175,.633,.504,.39,ice,3);
+ if(rankSuit===4)for(let i=0;i<9;i++)ball(.46*sin(i*tau/9),2.33,.46*cos(i*tau/9),.064,.064,.064,orange,3);
  ball(0,1.686,.252,.574,.461,.391,navy);
  ball(0,1.695,.317,.532,.404,.396,'#173952',2);
  for(const side of [-1,1]){
@@ -3015,6 +3240,7 @@ function render(t){
  prints=prints.filter(p=>t-p.t<3200);
  for(const p of prints)shape(1,p.x,height(p.x,p.z)+.037,p.z,.07,.012,.12,'#8e82b2',4,p.a);
  const [mx,my,mz]=pilot(t);
+ if(flight){tripDraw(t);gpu.draw(lists,mx,mz);return}
  if(active&&surprise>=0){
   const c=['#ffda51','#7effff','#ff86dc'][surprise];
   shape(6,px,height(px,pz)+.12,pz,1.22,.11,1.22,c,6);
@@ -3127,7 +3353,7 @@ function advance(t){
   const sliding=biome()===3&&zoneEffect(px,pz);
   const damping=sliding?1-Math.exp(-9*dt):1;
   glideX+=(dx-glideX)*damping;glideZ+=(dz-glideZ)*damping;
-  const speed=dt*(3.74+.09*level(3))*(sliding?1.46:1);
+  const speed=dt*(flight?.boost?1.38:1)*(3.74+.09*level(3))*(sliding?1.46:1);
   travel(glideX*speed,glideZ*speed);
   if(hypot(dx,dz)>.02){
    const angle=Math.atan2(dx,dz)-heading;
@@ -3182,6 +3408,8 @@ cv.addEventListener('webglcontextlost',e=>{
 cv.addEventListener('webglcontextrestored',recover);
 $('nochmal').onclick=recover;
 function status(){
+ if(flight){tripStatus();return}
+ $('karte').hidden=false;$('karte').textContent=unlocked()?'Orbit':'Zonen';$('werk').textContent='Werkstatt';
  eventState();
  const flag=$('fund');
  flag.hidden=surprise<0||!active||s.done;
@@ -3198,7 +3426,7 @@ function status(){
  $('punkte').textContent='✦ '+s.coins.toLocaleString('de-DE');
  $('strecke').style.width=pct+'%';
  $('sauber').textContent=pct+' % sauber · '+left+' übrig';
- $('kette').textContent=combo>=3?'Serie × '+combo:'';
+ $('kette').textContent=combo>=3?'Serie × '+combo+(s.round&&rekord()>combo?' / '+rekord():''):'';
  $('effekt').hidden=!active||s.done||!biome();
  $('ladung').style.width=s.cargo/capacity()*100+'%';
  $('menge').textContent='Tank '+s.cargo+' / '+capacity();
@@ -3208,7 +3436,9 @@ function status(){
  $('tank').setAttribute('aria-label','Tank '+s.cargo+' von '+capacity()+'. Zum Entladen antippen');
  $('start').querySelector('small').textContent=s.done?'SEKTOR GEREINIGT' :'MONDPILOT · '+(s.n+1)+' / 18';
  $('start').querySelector('h1').textContent=s.done?(s.n===17?'Himmel klar!':'Sauber!'):'Lichtreflex';
- $('auftrag').textContent=s.done?'Bonus ✦ '+bonus()+' · '+(s.n===17?'Alle Zonen geschafft. Die Ausrüstung bleibt.':'Die nächste Landung ist bereit.'):biome()?regions[biome()][6]:'Zieh zum Laufen und Saugen.';
+ const erfolg=Number.isSafeInteger(s.praemie)&&s.praemie>=0?'Bonus ✦ '+s.praemie:'Sektor geschafft';
+ $('auftrag').textContent=s.done?erfolg+(rekord()?' · Beste Serie × '+rekord():'')+(s.n===17?' · Ausrüstung bleibt.':''):
+  s.round&&rekord()?'Runde '+(s.round+1)+' · Beste Serie × '+rekord():biome()?regions[biome()][6]:'Zieh zum Laufen und Saugen.';
  $('aktion').textContent=s.done?(s.n===17?'Neue Runde':'Weiter →'):active?'Pause':s.seq?'Weiter':'Spielen';
  $('aktion').disabled=blocked||!gpu;
  $('dorf').disabled=window.dateiFehlt===true||!!(dateiFehler&&storageError);
@@ -3258,6 +3488,10 @@ function suck(t){
   fx.push({...p,t});
   if(s.hp[i])continue;
   combo++;s.cargo++;
+  if(combo>rekord()){
+   if(!Array.isArray(s.serien)||s.serien.length!==18)s.serien=Array(18).fill(0);
+   s.serien[s.n]=combo;
+  }
   s.coins+=(surprise===0?2:1)*(2+Math.floor(s.n/4)+(combo>=6?1+level(9):0)+(i%5===0?level(10)*2:0))*(biome()===5&&zoneEffect(px,pz)?2:1);
   if(s.cargo>=capacity()){
    s.coins+=4*level(8);unload=t+(850-120*level(7))*(biome()===4&&zoneEffect(px,pz)?.45:1);break;
@@ -3266,7 +3500,7 @@ function suck(t){
  if(s.coins>oldCoins)reward(s.coins-oldCoins,t,pulse);
  if(!s.hp.some(Boolean)){
   finishAt=t;
-  s.done=true; s.coins+=bonus();s.cargo=0;unload=0;pointer=null;dx=dz=0;combo=0;$('stick').removeAttribute('style');$('stick').firstElementChild.removeAttribute('style');
+  s.done=true; s.praemie=bonus();s.coins+=s.praemie;s.cargo=0;unload=0;pointer=null;dx=dz=0;combo=0;$('stick').removeAttribute('style');$('stick').firstElementChild.removeAttribute('style');
   sound(true);buzz('erfolg');save();status();layout();
  }else{if(turn%2===1)sound(false);buzz(pulse?'mittel':'leicht');status()}
 }
@@ -3291,6 +3525,7 @@ function animate(t){
   }
  }else slow=0;
  advance(t);
+ if(flight){tripStep(t);if(flight){render(t);if(active)wake()}return}
  if(unload&&t>=unload){ringAt=t;s.cargo=0;unload=0;status();dirty=true}
  if(combo&&t-streak>1100+300*level(2)){combo=0;status()}
  if(active&&pointer!==null&&!s.done&&t>=next&&!unload){
@@ -3330,18 +3565,28 @@ cv.onpointerdown=e=>{
 cv.onpointermove=e=>{if(pointer===e.pointerId)move(e)};
 cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=e=>{if(pointer===e.pointerId)release()};
 function pause(){
+ if(flight)flight.last=0;
  release();$('ziel').hidden=true;$('fund').hidden=true;active=false;combo=0;status();layout();wake();
 }
 $('aktion').onclick=()=>{
  if(blocked||!gpu||background)return;
  if(active&&!s.done){pause();return}
+ if(flight){active=true;status();wake();return}
  if(s.done){
   if(s.n===17){s.round++;s.n=0}else s.n++;
-  s.hp=fresh(s.n);s.done=false;turn=0;
+  s.hp=fresh(s.n);s.done=false;delete s.praemie;turn=0;
  }
  active=true;save();status();layout();wake();
 };
-function cost(i){return (30+(i%3)*25)*(level(i)+1)**2}
+function cost(i){
+ const l=level(i),basis=30+(i%3)*25;
+ // Geldstufen müssen noch vor der Ziellinie Ertrag bringen.
+ if(i===8)return [60,85,110,135][l]??0;
+ if(i===11)return [80,180,270,380][l]??0;
+ // Bereits begonnene Spiele bekommen keine Preiserhöhung.
+ if(s.tarif!==2||i>=9)return basis*(l+1)**2;
+ return basis*([1,4,19,50][l]??0);
+}
 const skills=[
  'M5 5h14l-2 7H7L5 5ZM8 15l-3 4m7-4v5m4-5 3 4',
  'M4 5h6v8H4zM14 5h6v8h-6zM5 17v2m4-2v2m6-2v2m4-2v2',
@@ -3399,8 +3644,9 @@ function tree(){
 }
 
 function panel(shop){
+ $('orbit').hidden=true;$('liste').hidden=false;
  release();$('blattNeu').hidden=false;
- $('titel').textContent=shop?'Werkstatt · ✦ '+s.coins:'Reise · '+(s.n+(s.done?1:0))+' / 18';
+ $('titel').textContent=shop?'Werkstatt · ✦ '+s.coins:(s.round?'Runde '+(s.round+1)+' · ':'Reise · ')+(s.n+(s.done?1:0))+' / 18';
  $('blattNeu').classList.toggle('baum',shop);$('detail').hidden=!shop;
  const list=$('liste');list.replaceChildren();
  function row(name,desc,label,click){
@@ -3418,8 +3664,8 @@ function panel(shop){
  }
  tree();
 }
-$('karte').onclick=()=>panel(false);
-$('werk').onclick=()=>panel(true);
+$('karte').onclick=()=>{if(unlocked()&&!blocked){hangar();$('orbit').scrollTop=0}else panel(false)};
+$('werk').onclick=()=>{if(!flight)panel(true);else if(active)pause();else returnHome(false)};
 $('zu').onclick=()=>{$('blattNeu').hidden=true;layout();wake()};
 $('dorf').onclick=()=>{
  if(window.dateiFehlt===true||dateiFehler&&storageError)return;
