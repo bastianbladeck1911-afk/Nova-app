@@ -31,6 +31,484 @@ private final class TestLeitung: Verbindung {
 
 final class AblaufTests: XCTestCase {
     #if DEBUG && APP_TESTS && targetEnvironment(simulator)
+    // Runde 3 · Browser-Fernbedienung: Freier Text in ein Feld der Seite ist abgeschaltet.
+    // Alle Zeichenfolgen sind erfunden. Der Schutz hängt nicht am Aussehen des Textes, deshalb auch harmlose Proben.
+    static let erfundeneTexte = ["SYNTHETISCH-Kennwort-0000", "nur ein wort", "123456", "Erfundener Satz mit Leerzeichen.", "x"]
+
+    @MainActor
+    func testFernbedienungTipptKeinenText() async {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        await mitHausSchutz(app, leitung)
+        let vorher = leitung.nachrichten.count
+        // Jeder frühere und jeder denkbare Textweg: keine Nachricht, auch nicht die frühere Feldprüfung.
+        for art in ["feldtext", "feld_pruefen", "text", "tippe", "anmelden", "browser_anmelden", "autofill", ""] {
+            for text in Self.erfundeneTexte + [""] {
+                leitung.antworten = [#"{"ok":true,"grund":"ok","daten":{}}"#]
+                let ok = await app.browserEingabe(art, text: text)
+                XCTAssertFalse(ok, art)
+            }
+        }
+        // Erlaubte Arten tragen keinen Text mit, auch nicht als Beifang.
+        for art in ["klick", "taste", "scroll", "tab_vor", "tab_zu"] {
+            for text in Self.erfundeneTexte {
+                leitung.antworten = [#"{"ok":true,"grund":"ok","daten":{}}"#]
+                let ok = await app.browserEingabe(art, text: text, taste: art == "taste" ? "Enter" : "")
+                XCTAssertFalse(ok, art)
+            }
+        }
+        XCTAssertEqual(leitung.nachrichten.count, vorher, "Ein Textweg hat gesendet")
+        for nachricht in leitung.nachrichten {
+            for text in Self.erfundeneTexte where text.count > 3 {
+                XCTAssertFalse(nachricht.koerper.contains(text))
+            }
+        }
+    }
+
+    @MainActor
+    func testFernbedienungBehaeltBedienung() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        await mitHausSchutz(app, leitung)
+        let gut = #"{"ok":true,"grund":"ok","daten":{}}"#
+        var zahl = leitung.nachrichten.count
+        func geht(_ was: String, x: Int = 0, y: Int = 0, text: String = "", taste: String = "") async throws {
+            leitung.antworten = [gut]
+            let ok = await app.browserEingabe(was, x: x, y: y, text: text, taste: taste)
+            XCTAssertTrue(ok, was)
+            zahl += 1
+            XCTAssertEqual(leitung.nachrichten.count, zahl, "Genau eine Nachricht je Eingabe, keine Vorprüfung")
+            let k = try JSONDecoder().decode(Koerper<BrowserEingabe>.self, from: Data(leitung.nachrichten.last!.koerper.utf8))
+            XCTAssertEqual(k.inhalt.was, was)
+            XCTAssertEqual(k.inhalt.text, text)
+            XCTAssertEqual(k.schluessel, .geraet)
+        }
+        try await geht("klick", x: 500, y: 250)
+        try await geht("scroll", y: 750)
+        try await geht("taste", taste: "Enter")
+        try await geht("taste", taste: "Backspace")
+        try await geht("tab_vor", x: 1)
+        try await geht("tab_zu", x: 1)
+        try await geht("gehe", text: "GitHub")
+        try await geht("tab_neu", text: "wetter morgen")
+        // Zugangsteil in einer Adresse und Steuerzeichen verlassen das iPhone nicht.
+        for ziel in ["https://name:SYNTHETISCH@beispiel.invalid/", "name@beispiel.invalid", "zeile\numbruch", String(repeating: "a", count: 301)] {
+            leitung.antworten = [gut]
+            let ok = await app.browserEingabe("gehe", text: ziel)
+            XCTAssertFalse(ok)
+        }
+        // Andere Tasten als die sechs festen gibt es nicht: kein Zeichen lässt sich über „taste“ schicken.
+        for taste in ["a", "A", "1", "Space", "F5", "v", ""] {
+            leitung.antworten = [gut]
+            let ok = await app.browserEingabe("taste", taste: taste)
+            XCTAssertFalse(ok, taste)
+        }
+        XCTAssertEqual(leitung.nachrichten.count, zahl)
+    }
+
+    func testFernbedienungSagtWarum() {
+        XCTAssertEqual(BrowserSchutz.arten, ["klick", "taste", "scroll", "gehe", "tab_neu", "tab_vor", "tab_zu"])
+        XCTAssertFalse(BrowserSchutz.erlaubt("feldtext", text: "Probe"))
+        XCTAssertFalse(BrowserSchutz.erlaubt("feld_pruefen", text: ""))
+        // Verständlicher Hinweis: was abgeschaltet ist, warum, und welcher Weg bleibt. Ohne Fachwörter.
+        XCTAssertTrue(BrowserSchutz.textAus.contains("abgeschaltet"))
+        XCTAssertTrue(BrowserSchutz.textAus.contains("Kennwort"))
+        XCTAssertTrue(BrowserSchutz.textWeg.contains("Leiste"))
+        XCTAssertTrue(BrowserSchutz.textWeg.contains("direkt am Nova-Server"))
+        XCTAssertTrue(BrowserSchutz.leisteHinweis.contains("keine Zugangsdaten"))
+        for satz in [BrowserSchutz.textAus, BrowserSchutz.textWeg, BrowserSchutz.leisteHinweis] {
+            for wort in ["Regex", "feldtext", "Brücke", "Vertrag", "Mini-PC", "Jarvis"] {
+                XCTAssertFalse(satz.contains(wort), wort)
+            }
+        }
+    }
+
+    // Runde 3 · Zustellkennung für Mitteilungen beim Trennen und beim abgewiesenen Gerät.
+    @MainActor
+    func testTrennenMeldetMitteilungenAb() async throws {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        await mitHausSchutz(app, leitung)
+        var beiIOS = 0
+        app.nachTrennen = { beiIOS += 1 }
+        XCTAssertTrue(app.mitteilungenMoeglich)
+        let vorher = leitung.nachrichten.count
+        leitung.antworten = [#"{"ok":true,"grund":"ok","daten":{}}"#]
+        let getrennt = await app.trennen()
+        XCTAssertTrue(getrennt)
+        XCTAssertEqual(leitung.nachrichten.count, vorher + 1, "Genau eine Nachricht: die Abmeldung")
+        let k = try JSONDecoder().decode(Koerper<Leer>.self, from: Data(leitung.nachrichten.last!.koerper.utf8))
+        XCTAssertEqual(k.art, .pushAbmelden)
+        XCTAssertEqual(k.schluessel, .geraet, "Abmelden verlangt keine Freigabe und umgeht keine")
+        XCTAssertEqual(leitung.nachrichten.last!.koerper.contains("kennung"), false, "Die Abmeldung trägt keine Kennung")
+        XCTAssertFalse(app.gekoppelt)
+        XCTAssertFalse(app.mitteilungenMoeglich)
+        XCTAssertEqual(app.stand, .nichtGekoppelt)
+        XCTAssertEqual(beiIOS, 1, "Abmeldung bei iOS genau einmal")
+        XCTAssertNil(app.meldung)
+        // Danach sendet nichts mehr, auch keine neue Anmeldung der Kennung.
+        await app.pushAnmelden("Probe")
+        let nochmal = await app.pushAbmelden()
+        XCTAssertFalse(nochmal)
+        XCTAssertEqual(leitung.nachrichten.count, vorher + 1)
+    }
+
+    @MainActor
+    func testTrennenOhneServerBleibtEhrlich() async {
+        for antwort in [nil, #"{"ok":false,"grund":"geraet_gesperrt"}"#, #"{"ok":false,"grund":"stoerung"}"#, "{"] as [String?] {
+            let leitung = TestLeitung()
+            let app = Nova(simuliertMit: leitung)
+            var beiIOS = 0
+            app.nachTrennen = { beiIOS += 1 }
+            leitung.antworten = [antwort]
+            let getrennt = await app.trennen()
+            // Der Nutzer behält die Entscheidung: Es wird getrennt, und der Satz sagt, was offen blieb.
+            XCTAssertTrue(getrennt)
+            XCTAssertFalse(app.gekoppelt)
+            XCTAssertEqual(beiIOS, 1, "Die Abmeldung bei iOS hängt nicht am Server")
+            XCTAssertEqual(app.meldung, Nova.trennenOhneAbmeldung)
+            XCTAssertTrue(app.meldung?.contains("nicht bestätigt") == true)
+            XCTAssertTrue(app.meldung?.contains("Deine Geräte") == true)
+            XCTAssertEqual(leitung.nachrichten.count, 1)
+        }
+    }
+
+    @MainActor
+    func testAbgewiesenesGeraetHoltKeineKennung() async {
+        let leitung = TestLeitung()
+        let app = Nova(simuliertMit: leitung)
+        XCTAssertTrue(app.mitteilungenMoeglich)
+        leitung.antworten = [#"{"ok":false,"grund":"geraet_gesperrt"}"#]
+        await app.auffrischen()
+        XCTAssertEqual(app.stand, .abgelehnt(.geraetGesperrt))
+        XCTAssertTrue(app.gekoppelt)
+        XCTAssertFalse(app.mitteilungenMoeglich, "Ein gesperrtes Gerät meldet sich bei iOS ab")
+        // Fällt danach nur das Netz aus, bleibt es dabei: „nicht erreichbar“ hebt die Abweisung nicht auf.
+        leitung.antworten = [nil]
+        _ = await app.kontenHolen()
+        XCTAssertEqual(app.stand, .nichtErreichbar)
+        XCTAssertTrue(app.abgewiesen)
+        XCTAssertFalse(app.mitteilungenMoeglich)
+        let vorher = leitung.nachrichten.count
+        await app.pushAnmelden("Probe")
+        XCTAssertEqual(leitung.nachrichten.count, vorher, "Ein abgewiesenes Gerät meldet keine Kennung an")
+        // Erst eine bestätigte Antwort des Nova-Servers hebt sie auf.
+        leitung.antworten = [#"{"ok":true,"grund":"ok","daten":{"konten":[],"prueft":false}}"#]
+        let konten = await app.kontenHolen()
+        XCTAssertNotNil(konten)
+        XCTAssertFalse(app.abgewiesen)
+        XCTAssertTrue(app.mitteilungenMoeglich)
+        let frei = Nova(simuliertMit: TestLeitung(), verbunden: false)
+        XCTAssertFalse(frei.mitteilungenMoeglich)
+    }
+
+    @MainActor
+    func testTrennwarnungKommtVorDerAbmeldung() async throws {
+        let l = TestLeitung()
+        let id = "Abmeldeprobe" + UUID().uuidString.replacingOccurrences(of:"-",with:"")
+        let datei = try Aufgabenbuch.datei(id)
+        defer { try? FileManager.default.removeItem(at:datei) }
+        var b = Aufgabenbuch()
+        let a = Eigenstand(platz:"probe",titel:"Testpflanze",status:"offen",tag:"",uhr:"",version:"eins")
+        b.liste = [a]
+        try b.speichern(datei)
+        let n = Nova(simuliertMit:l,testbindung:id)
+        var beiIOS = 0
+        n.nachTrennen = { beiIOS += 1 }
+        l.antworten = [nil]
+        await n.anmelden()
+        n.testPruefen = { $0 == "Gesicht" }
+        await n.lokalOeffnen()
+        XCTAssertTrue(n.lokalAbhaken(a))
+        let vorher = l.nachrichten.count
+        l.antworten = [#"{"ok":true,"grund":"ok","daten":{}}"#]
+        let getrennt = await n.trennen()
+        // Liegt noch ein Haken nur auf dem iPhone, wird weder abgemeldet noch getrennt.
+        XCTAssertFalse(getrennt)
+        XCTAssertTrue(n.gekoppelt)
+        XCTAssertEqual(l.nachrichten.count, vorher)
+        XCTAssertEqual(beiIOS, 0)
+        XCTAssertTrue(n.meldung?.contains("nur auf diesem iPhone") == true)
+        let trotzdem = await n.trennen(trotzAusstehend: true)
+        XCTAssertTrue(trotzdem)
+        XCTAssertEqual(l.nachrichten.count, vorher + 1)
+        XCTAssertEqual(beiIOS, 1)
+        XCTAssertEqual(try Aufgabenbuch.lesen(datei).ausgang.count, 1, "Der Haken bleibt auf dem iPhone")
+    }
+
+    // Runde 5 · Alltag: „Blumen gießen ist erledigt“ über den Weg, den die App wirklich nimmt
+    // (Aufgabenbuch auf dem iPhone, danach Belegweg zum Nova-Server). Alle Daten sind erfunden.
+    private func abhakBuch(_ titel: String...) -> Aufgabenbuch {
+        var b = Aufgabenbuch()
+        b.liste = titel.enumerated().map {
+            Eigenstand(platz:"platz\($0.offset)",titel:$0.element,status:"offen",tag:"",uhr:"",version:"eins")
+        }
+        return b
+    }
+    private var abhakZeit: Date { ISO8601DateFormatter().date(from:"2026-12-20T10:00:00Z")! }
+    private func abhakStand(_ b: Aufgabenbuch) -> [String:String] {
+        Dictionary(uniqueKeysWithValues: b.liste.map { ($0.titel,$0.status) })
+    }
+
+    func testAbhakenGenauEinmal() async throws {
+        var b = abhakBuch("Blumen gießen","Blumenwiese mähen")
+        let erste = try XCTUnwrap(b.bearbeiten("Blumen gießen ist erledigt.",jetzt:abhakZeit))
+        XCTAssertTrue(erste.contains("Blumen gießen lokal erledigt"))
+        XCTAssertEqual(abhakStand(b),["Blumen gießen":"fertig","Blumenwiese mähen":"offen"])
+        XCTAssertEqual(b.ausgang.count,1)
+        let nummer = b.ausgang[0].nummer
+        // Jede Wiederholung, in jeder Form und in jeder Phase: kein zweiter Datensatz, keine neue Nummer.
+        for phase in ["lokal","versucht","konflikt"] {
+            b.ausgang[0].phase = phase
+            let vorher = b
+            for satz in ["Blumen gießen ist erledigt","Blumen gießen abhaken","Hake Blumen gießen ab",
+                         "Blumen gießen erledigt","Nova, Blumen gießen ist erledigt"] {
+                let s = try XCTUnwrap(b.bearbeiten(satz,jetzt:abhakZeit),satz)
+                XCTAssertTrue(s.contains("erledigt"),phase + " · " + satz + " · " + s)
+                XCTAssertFalse(s.contains("Klärung"),phase + " · " + satz + " · " + s)
+                XCTAssertEqual(b.ausgang,vorher.ausgang,phase + " · " + satz)
+                XCTAssertEqual(b.liste,vorher.liste,phase + " · " + satz)
+                XCTAssertEqual(b.ausgang[0].nummer,nummer)
+                // Die Statusfrage danach meint dieselbe Aufgabe.
+                XCTAssertTrue((b.bearbeiten("Abgehakt?",jetzt:abhakZeit) ?? "").contains("Blumen gießen"),phase + " · " + satz)
+            }
+        }
+    }
+
+    func testAbhakenAlltagsformen() async throws {
+        for satz in ["Blumen gießen ist erledigt","Blumen gießen ist erledigt!","Blumen gießen ist jetzt erledigt",
+                     "Blumen gießen erledigt","Blumen gießen ist abgehakt","Blumen gießen ist fertig",
+                     "Nova, Blumen gießen ist erledigt","Hey Nova, Blumen gießen ist erledigt",
+                     "Bitte Blumen gießen abhaken","Blumen gießen abhaken bitte","Blumen gießen bitte abhaken",
+                     "Kannst du Blumen gießen abhaken","Kannst du bitte Blumen gießen abhaken?",
+                     "Blumen gießen kannst du abhaken","Hak bitte Blumen gießen ab","Die Blumen sind erledigt",
+                     "blumen giessen ist erledigt","Blumen gießen habe ich erledigt"] {
+            var b = abhakBuch("Blumen gießen","Sandwich")
+            let s = b.bearbeiten(satz,jetzt:abhakZeit)
+            XCTAssertEqual(abhakStand(b),["Blumen gießen":"fertig","Sandwich":"offen"],satz + " · " + (s ?? "nil"))
+            XCTAssertEqual(b.ausgang.count,1,satz)
+            XCTAssertEqual(s,"Blumen gießen lokal erledigt.",satz)
+        }
+    }
+
+    func testAbhakenFrageUndVerneinungSchreibenNicht() async throws {
+        for satz in ["Blumen gießen ist erledigt?","Sandwich und Blumen gießen sind erledigt?",
+                     "Sandwich und Blumen gießen nicht abhaken","Blumen gießen und Sandwich bitte nicht abhaken",
+                     "Sandwich und Blumen gießen im Kalender abhaken","Blumen gießen nicht abhaken",
+                     "Bitte Sandwich und Blumen gießen in Apple-Erinnerungen abhaken",
+                     "Sandwich ohne Blumen gießen abhaken","Blumen gießen ist erledigt, oder?",
+                     "Blumen gießen ist nicht erledigt","Sandwich und Blumen gießen ist noch nicht erledigt",
+                     "Blumen gießen erledigt?","Falls Sandwich und Blumen gießen erledigt"] {
+            var b = abhakBuch("Blumen gießen","Sandwich")
+            let vorher = b
+            let s = b.bearbeiten(satz,jetzt:abhakZeit)
+            XCTAssertEqual(b.liste,vorher.liste,satz + " · " + (s ?? "nil"))
+            XCTAssertTrue(b.ausgang.isEmpty,satz)
+            XCTAssertFalse((s ?? "").contains("lokal erledigt"),satz)
+        }
+        // Die ehrliche Antwort auf die Frage ist der Stand, keine Änderung.
+        var b = abhakBuch("Blumen gießen")
+        XCTAssertEqual(b.bearbeiten("Blumen gießen ist erledigt?",jetzt:abhakZeit),
+                       "Blumen gießen ist hier nicht erledigt. Ich habe nichts geändert.")
+        XCTAssertNotNil(b.bearbeiten("Blumen gießen ist erledigt",jetzt:abhakZeit))
+        XCTAssertTrue((b.bearbeiten("Blumen gießen ist erledigt?",jetzt:abhakZeit) ?? "").contains("ist lokal erledigt"))
+        XCTAssertEqual(b.ausgang.count,1)
+        // Ein Titel, der selbst ein Vorsichtswort trägt, bleibt abhakbar.
+        var c = abhakBuch("Nicht vergessen Müll","Kalender aufhängen")
+        XCTAssertEqual(c.bearbeiten("Nicht vergessen Müll ist erledigt",jetzt:abhakZeit),"Nicht vergessen Müll lokal erledigt.")
+        XCTAssertEqual(c.bearbeiten("Bitte Kalender aufhängen abhaken",jetzt:abhakZeit),"Kalender aufhängen lokal erledigt.")
+        XCTAssertEqual(c.ausgang.count,2)
+        // Die höfliche Frageform ist eine Bitte, die reine Frage nicht.
+        var d = abhakBuch("Blumen gießen","Sandwich")
+        XCTAssertEqual(d.bearbeiten("Blumen gießen abhaken?",jetzt:abhakZeit),"Blumen gießen ist hier nicht erledigt. Ich habe nichts geändert.")
+        XCTAssertTrue(d.ausgang.isEmpty)
+        XCTAssertEqual(d.bearbeiten("Könntest du Sandwich abhaken?",jetzt:abhakZeit),"Sandwich lokal erledigt.")
+        XCTAssertEqual(d.ausgang.count,1)
+    }
+
+    func testAbhakenFremdeSaetzeBleibenBeimChat() async throws {
+        // Ohne passende eigene Aufgabe fängt die kurze Form nichts ab: Der Satz geht wie bisher an den Chat.
+        var b = abhakBuch("Blumen gießen")
+        let vorher = b
+        for satz in ["Alles erledigt","Das hat sich erledigt","Hast du das erledigt?","Die Steuer habe ich erledigt",
+                     "Was ist die Hauptstadt von Italien?","Ist Blumen gießen erledigt?"] {
+            XCTAssertNil(b.bearbeiten(satz,jetzt:abhakZeit),satz)
+            XCTAssertEqual(b,vorher,satz)
+        }
+    }
+
+    func testAbhakenRueckfrage() async throws {
+        func frisch() throws -> Aufgabenbuch {
+            var b = abhakBuch("Blumen gießen","Blumen kaufen","Sandwich")
+            let frage = try XCTUnwrap(b.bearbeiten("Blumen ist erledigt",jetzt:abhakZeit))
+            XCTAssertEqual(frage.filter { $0 == "?" }.count,1)
+            XCTAssertTrue(frage.contains("Blumen gießen") && frage.contains("Blumen kaufen"))
+            XCTAssertTrue(frage.contains("nichts geändert"),frage)
+            XCTAssertFalse(frage.contains("Sandwich"))
+            XCTAssertTrue(b.ausgang.isEmpty)
+            XCTAssertEqual(Set(b.liste.map(\.status)),["offen"])
+            // Eine Statusfrage dazwischen ändert nichts und verbraucht die Auswahl nicht.
+            let status = try XCTUnwrap(b.bearbeiten("Abgehakt?",jetzt:abhakZeit))
+            XCTAssertFalse(status.contains("erledigt"),status)
+            XCTAssertTrue(b.ausgang.isEmpty)
+            return b
+        }
+        let gewaehlt = ["Blumen gießen":"fertig","Blumen kaufen":"offen","Sandwich":"offen"]
+        // Jede naheliegende Antwort trifft genau die gemeinte Aufgabe, genau einmal.
+        for antwort in ["Blumen gießen","blumen gießen.","gießen","Blumen gießen ist erledigt","Blumen gießen abhaken",
+                        "Nova, Blumen gießen ist erledigt"] {
+            var b = try frisch()
+            let s = try XCTUnwrap(b.bearbeiten(antwort,jetzt:abhakZeit),antwort)
+            XCTAssertEqual(s,"Blumen gießen lokal erledigt.",antwort)
+            XCTAssertEqual(abhakStand(b),gewaehlt,antwort)
+            XCTAssertEqual(b.ausgang.count,1,antwort)
+            XCTAssertTrue(b.klaerung.isEmpty)
+            // Derselbe Titel noch einmal ist danach kein Auftrag mehr.
+            XCTAssertNil(b.bearbeiten("Blumen kaufen",jetzt:abhakZeit))
+            XCTAssertEqual(abhakStand(b),gewaehlt,antwort)
+        }
+        // Weiter mehrdeutig oder etwas ganz anderes: nichts geändert, Auswahl verbraucht.
+        for antwort in ["Blumen","Beide","Wie wird das Wetter","Sandwich"] {
+            var b = try frisch()
+            let s = try XCTUnwrap(b.bearbeiten(antwort,jetzt:abhakZeit),antwort)
+            XCTAssertTrue(s.contains("Nichts geändert"),antwort + " · " + s)
+            XCTAssertTrue(b.ausgang.isEmpty,antwort)
+            XCTAssertTrue(b.klaerung.isEmpty,antwort)
+            XCTAssertNil(b.bearbeiten("Blumen gießen",jetzt:abhakZeit),antwort)
+            XCTAssertTrue(b.ausgang.isEmpty,antwort)
+        }
+        // Ein neuer vollständiger Auftrag statt einer Antwort gilt als neuer Auftrag.
+        var b = try frisch()
+        XCTAssertEqual(b.bearbeiten("Sandwich ist erledigt",jetzt:abhakZeit),"Sandwich lokal erledigt.")
+        XCTAssertEqual(abhakStand(b),["Blumen gießen":"offen","Blumen kaufen":"offen","Sandwich":"fertig"])
+        XCTAssertTrue(b.klaerung.isEmpty)
+        // Die Rückfrage übersteht einen Neustart der App (Datei), die Antwort danach trifft dieselbe Auswahl.
+        let ort = try Aufgabenbuch.datei("Rueckfrage" + UUID().uuidString.replacingOccurrences(of:"-",with:""))
+        defer { try? FileManager.default.removeItem(at:ort) }
+        try frisch().speichern(ort)
+        var neu = try Aufgabenbuch.lesen(ort)
+        XCTAssertEqual(neu.bearbeiten("Blumen gießen",jetzt:abhakZeit),"Blumen gießen lokal erledigt.")
+        XCTAssertEqual(abhakStand(neu),gewaehlt)
+        // Gemischt: Eindeutiges wird erledigt, zum Mehrdeutigen genau eine Frage, ohne „nichts geändert“.
+        var m = abhakBuch("Blumen gießen","Blumen kaufen","Sandwich")
+        let gemischt = try XCTUnwrap(m.bearbeiten("Sandwich und Blumen sind erledigt",jetzt:abhakZeit))
+        XCTAssertTrue(gemischt.contains("Sandwich lokal erledigt."))
+        XCTAssertEqual(gemischt.filter { $0 == "?" }.count,1)
+        XCTAssertFalse(gemischt.contains("nichts geändert"),gemischt)
+        XCTAssertEqual(m.ausgang.count,1)
+        XCTAssertEqual(m.bearbeiten("Blumen kaufen",jetzt:abhakZeit),"Blumen kaufen lokal erledigt.")
+        XCTAssertEqual(abhakStand(m),["Blumen gießen":"offen","Blumen kaufen":"fertig","Sandwich":"fertig"])
+    }
+
+    func testAbhakenStatusSagtWoDerHakenSteht() async throws {
+        var b = abhakBuch("Blumen gießen")
+        _ = b.bearbeiten("Blumen gießen ist erledigt",jetzt:abhakZeit)
+        func status() -> String { b.bearbeiten("Abgehakt?",jetzt:abhakZeit) ?? "" }
+        XCTAssertTrue(status().contains("Blumen gießen ist lokal erledigt."))
+        XCTAssertTrue(status().contains("Abgleich"),status())
+        XCTAssertFalse(status().contains("bestätigt"),status())
+        b.ausgang[0].phase = "versucht"
+        XCTAssertTrue(status().contains("lokal erledigt") && status().contains("unbestätigt"),status())
+        b.ausgang[0].phase = "konflikt"
+        XCTAssertTrue(status().contains("lokal erledigt") && status().contains("abweichend"),status())
+        // Erst ohne offenen Posten ist es der Stand vom Nova-Server.
+        b.ausgang = []
+        XCTAssertFalse(status().contains("lokal"),status())
+        XCTAssertTrue(status().contains("Blumen gießen ist erledigt") && status().contains("Abgleich"),status())
+    }
+
+    // Der ganze Weg mit der App-Schicht: Satz im Chat, Verbindung reißt beim Senden, Satz wird wiederholt,
+    // App startet neu. Erwartet: genau ein „setzen“, danach nur Belegfragen, nie eine Chatnachricht und
+    // an keiner Stelle eine Bestätigung, die der Nova-Server nicht gegeben hat.
+    @MainActor
+    func testAbhakenVerbindungsverlustUndNeustart() async throws {
+        func arten(_ l: TestLeitung) throws -> [String] {
+            try l.nachrichten.map { n in
+                let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(n.koerper.utf8)) as? [String:Any])
+                let art = obj["art"] as? String ?? "?"
+                let modus = (obj["inhalt"] as? [String:Any])?["modus"] as? String
+                return modus.map { art + ":" + $0 } ?? art
+            }
+        }
+        func liste(_ status: String, _ fassung: String, folge: Int) -> String {
+            basis.replacingOccurrences(of:#""aufgaben":[]"#,with:
+                #""hausFest":true,"aufgabenVersion":1,"folgeAufgaben":\#(folge),"aufgaben":[{"platz":"probe","titel":"Blumen gießen","status":"\#(status)","ergebnis":"","quelle":"","anbieter":"","fassung":"\#(fassung)"}]"#)
+        }
+        func sagen(_ n: Nova, _ text: String) async throws -> String {
+            n.chatEntwurf = text
+            XCTAssertTrue(n.senden(text,gesprochen:false),text)
+            XCTAssertNil(n.unterwegs,"Kein Chatversand: " + text)
+            // Der angestoßene Abgleich läuft als eigene Aufgabe. Warten, bis er zur Ruhe kommt.
+            for _ in 0..<50 { try await Task.sleep(nanoseconds: 4_000_000) }
+            return n.lokaleAntwort
+        }
+        for angekommen in [true,false] {
+            let l = TestLeitung()
+            let id = "Abhakprobe" + UUID().uuidString.replacingOccurrences(of:"-",with:"")
+            let datei = try Aufgabenbuch.datei(id)
+            defer { try? FileManager.default.removeItem(at:datei) }
+            let n = Nova(simuliertMit:l,testbindung:id)
+            l.antworten = [anfang,liste("offen","eins",folge:1),verlauf,fragen]
+            await n.anmelden()
+            XCTAssertEqual(n.buch?.liste.first?.status,"offen")
+            // Die Verbindung reißt genau beim Senden des Hakens. Ob er ankam, weiß das iPhone nicht.
+            l.antworten = [nil]
+            let erste = try await sagen(n,"Blumen gießen ist erledigt")
+            XCTAssertFalse(erste.contains("bestätigt.") && !erste.contains("nicht bestätigt"),erste)
+            let posten = try XCTUnwrap(n.buch?.ausgang.first)
+            XCTAssertEqual(posten.phase,"versucht")
+            XCTAssertEqual(n.buch?.liste.first?.status,"fertig")
+            XCTAssertEqual(try arten(l).last,"basis_posten:setzen")
+            // Der Nutzer wiederholt den Satz, zweimal, und fragt nach.
+            let zahl = l.nachrichten.count
+            for _ in 0..<2 {
+                let s = try await sagen(n,"Blumen gießen ist erledigt")
+                XCTAssertTrue(s.contains("erledigt") && s.contains("unbestätigt"),s)
+            }
+            let frage = try await sagen(n,"Abgehakt?")
+            XCTAssertTrue(frage.contains("lokal erledigt") && frage.contains("unbestätigt"),frage)
+            XCTAssertEqual(n.buch?.ausgang,[posten])
+            XCTAssertEqual(l.nachrichten.count,zahl,"Wiederholung sendet nichts")
+            XCTAssertEqual(try Aufgabenbuch.lesen(datei).ausgang,[posten])
+
+            // Neustart der App: neue Instanz, dieselbe Datei.
+            let neu = Nova(simuliertMit:l,testbindung:id)
+            let beleg = #"{"ok":true,"grund":"ok","daten":{"nummer":"\#(posten.nummer)","status":"\#(angekommen ? "gespeichert" : "unbekannt")"}}"#
+            l.antworten = [anfang,liste(angekommen ? "fertig" : "offen",angekommen ? "zwei" : "eins",folge:angekommen ? 2 : 1),verlauf,fragen,
+                           beleg,liste("fertig","zwei",folge:2)]
+            await neu.anmelden()
+            XCTAssertEqual(neu.buch?.liste.first?.status,"fertig","Der Haken bleibt sichtbar")
+            XCTAssertEqual(neu.buch?.ausgang,[posten])
+            let vorAbgleich = try await sagen(neu,"Abgehakt?")
+            XCTAssertTrue(vorAbgleich.contains("unbestätigt"),vorAbgleich)
+            await neu.abgleichen()
+            if angekommen {
+                XCTAssertEqual(neu.buch?.ausgang,[])
+                XCTAssertTrue(neu.lokaleAntwort.contains("Vom Nova-Server bestätigt"),neu.lokaleAntwort)
+                let danach = try await sagen(neu,"Abgehakt?")
+                XCTAssertTrue(danach.contains("Blumen gießen ist erledigt") && !danach.contains("lokal"),danach)
+                let nochmal = try await sagen(neu,"Blumen gießen ist erledigt")
+                XCTAssertTrue(nochmal.contains("schon erledigt"),nochmal)
+                XCTAssertEqual(neu.buch?.ausgang,[])
+            } else {
+                // Kein Beleg: nichts wird von selbst erneut gesendet, der Haken bleibt als unbestätigt stehen.
+                XCTAssertEqual(neu.buch?.ausgang,[posten])
+                XCTAssertTrue(neu.ohneBeleg.contains(posten.nummer))
+                XCTAssertFalse(neu.lokaleAntwort.contains("Vom Nova-Server bestätigt"))
+                let danach = try await sagen(neu,"Blumen gießen ist erledigt")
+                XCTAssertTrue(danach.contains("unbestätigt"),danach)
+                XCTAssertEqual(neu.buch?.ausgang,[posten])
+            }
+            let alle = try arten(l)
+            XCTAssertEqual(alle.filter { $0 == "basis_posten:setzen" }.count,1,"Genau ein Schreibauftrag")
+            XCTAssertEqual(alle.filter { $0 == "basis_posten:beleg" }.count,1)
+            XCTAssertFalse(alle.contains("chat_senden"),"Der Satz wird nie zum Chatauftrag")
+        }
+    }
+
+    #endif
+
+    #if DEBUG && APP_TESTS && targetEnvironment(simulator)
     // Netz-Rückkehr im lokalen Aufgabenmodus: kein stiller Abgleich, ein verständlicher nächster Schritt,
     // Abgleich erst nach derselben Anmeldung mit Face ID wie sonst. Alle Daten sind erfunden.
     private func rueckkehrArten(_ l: TestLeitung) throws -> [String] {
@@ -786,11 +1264,11 @@ final class AblaufTests: XCTestCase {
             XCTAssertFalse(ok)
         }
         XCTAssertEqual(leitung.nachrichten.count, vorher)
-        leitung.antworten = [#"{"ok":false,"grund":"nicht_erlaubt"}"#]
+        // Runde 3, verschärft: „feldtext“ sendet gar nichts mehr. Vorher ging die Feldprüfung als eine Nachricht hinaus.
+        leitung.antworten = [#"{"ok":true,"grund":"ok","daten":{}}"#]
         let ok = await app.browserEingabe("feldtext", text: "Nur ein Beispiel")
         XCTAssertFalse(ok)
-        XCTAssertEqual(leitung.nachrichten.count, vorher + 1)
-        XCTAssertFalse(leitung.nachrichten.last!.koerper.contains("Nur ein Beispiel"))
+        XCTAssertEqual(leitung.nachrichten.count, vorher)
     }
 
     @MainActor

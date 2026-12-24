@@ -25,6 +25,7 @@ struct GespraechAnsicht: View {
     @FocusState private var tippt: Bool
 
     private static let ende = "ende"
+    private static let karten = "karten"
     private var farbe: Tiefblau { .fuer(schema) }
 
     var body: some View {
@@ -63,6 +64,10 @@ struct GespraechAnsicht: View {
                                     .foregroundStyle(farbe.tinte2)
                             }
                             .accessibilityElement(children: .combine)
+                        }
+                        if !nova.fragen.isEmpty || !nova.auftragsliste.sichtbar.isEmpty {
+                            // Sprungziel für „Ansehen“ im Startblatt. Unsichtbar, ohne Inhalt.
+                            Color.clear.frame(height: 1).id(GespraechAnsicht.karten).accessibilityHidden(true)
                         }
                         ForEach(nova.fragen) { frage in
                             FrageKarte(frage: frage)
@@ -106,7 +111,11 @@ struct GespraechAnsicht: View {
                         if !nova.schreibHinweis.isEmpty {
                             Text(nova.schreibHinweis).font(.footnote).foregroundStyle(farbe.tinte2)
                         }
-                        if morgenAn && zeigtMorgen { MorgenKarte() }
+                        if morgenAn && zeigtMorgen {
+                            MorgenKarte(entscheidungZeigen: {
+                                withAnimation { rolle.scrollTo(GespraechAnsicht.karten, anchor: .top) }
+                            })
+                        }
                         Color.clear
                             .frame(height: 1)
                             .id(GespraechAnsicht.ende)

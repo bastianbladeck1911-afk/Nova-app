@@ -19,6 +19,7 @@ enum NachrichtArt: String, Codable {
     case projekteHolen = "projekte_holen"
     case tagesblickSenden = "tagesblick_senden"
     case pushAnmelden = "push_anmelden"
+    case pushAbmelden = "push_abmelden"
     case hausSchalten = "haus_schalten"
     case vorschlagAntwort = "vorschlag_antwort"
     case auftragAntwort = "auftrag_antwort"
@@ -172,7 +173,8 @@ struct TagesblickAblage: Decodable {
     var probe: String?
 }
 
-/// Fernbedienung des Butler-Browsers (037): ein Tipp, Text, eine Taste oder Scrollen. Alle Felder sind immer da.
+/// Fernbedienung des Butler-Browsers (037): ein Tipp, eine Taste, Scrollen oder ein Ziel. Alle Felder sind immer da.
+/// „text“ trägt nur das Ziel von „gehe“ und „tab_neu“. Text in ein Feld der Seite gibt es nicht mehr (Runde 3).
 struct BrowserEingabe: Codable {
     let was: String
     let x: Int                         // Stelle im Bild in Tausendstel, 0 bis 1000

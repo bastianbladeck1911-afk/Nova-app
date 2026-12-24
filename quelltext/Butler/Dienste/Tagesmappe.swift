@@ -25,7 +25,21 @@ final class Tagesmappe: ObservableObject {
     private var lauf = UUID()
     @Published private(set) var schritt: LetzteAenderung?
 
+    #if DEBUG && APP_TESTS && targetEnvironment(simulator)
+    // Nur für die fiktive Startblatt-Oberflächenprobe, niemals für eine echte Kopplung.
+    // Eine von innen erzeugte, frische temporäre Mappe statt des Schlüsselbunds.
+    private let simulatorProbeOrt: URL?
+    init(simulatorStartblattProbe: Bool = false) {
+        simulatorProbeOrt = simulatorStartblattProbe
+            ? FileManager.default.temporaryDirectory.appendingPathComponent("NovaStartblattProbe-" + UUID().uuidString, isDirectory: true)
+            : nil
+    }
+    #endif
+
     private func ziel() throws -> URL {
+        #if DEBUG && APP_TESTS && targetEnvironment(simulator)
+        if let simulatorProbeOrt { return simulatorProbeOrt }
+        #endif
         guard let geraet = Merker.lesen()?.geraet, !geraet.isEmpty else { throw CocoaError(.fileReadNoPermission) }
         let teil = SHA256.hash(data: Data(geraet.utf8)).map { String(format: "%02x", $0) }.joined()
         return try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,

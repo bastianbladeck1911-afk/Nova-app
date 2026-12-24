@@ -46,7 +46,7 @@ class Sperre(unittest.TestCase):
             kopie=Path(tmp)/"quelle"
             shutil.copytree(sim.QUELLE,kopie)
             with patch.object(sim,"QUELLE",kopie):
-                self.assertEqual(len(sim.baum_pruefen()),177)
+                self.assertEqual(len(sim.baum_pruefen()),204)
                 fremd=kopie/"fremd.txt"
                 fremd.write_text("Test")
                 with self.assertRaises(ValueError):sim.baum_pruefen()
@@ -135,11 +135,24 @@ class Sperre(unittest.TestCase):
     def test_bautestzeitlimit_ist_eindeutig(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{"RUNNER_TEMP":tmp}), \
              patch.object(sim.subprocess,"run",side_effect=[subprocess.CompletedProcess([],0),subprocess.TimeoutExpired("probe",sim.BAUTEST_LIMIT)]) as run, \
-             patch.object(sim,"fehler_ausgabe",return_value="") as diagnose, patch.object(sim,"ergebnis_lesen") as lesen:
+             patch.object(sim,"fehler_ausgabe",return_value="") as diagnose, patch.object(sim,"ergebnis_lesen") as lesen, \
+             patch.object(sim,"diagnose_unvollstaendig") as teil:
             with self.assertRaisesRegex(sim.PruefFehler,"Zeitlimit bei App-Bau oder Tests"):
                 sim.probe(2,"probe-geraet",{"testProbe"})
             self.assertEqual(run.call_count,2)
             diagnose.assert_called_once()
+            teil.assert_called_once()
+            lesen.assert_not_called()
+    def test_nonzero_untersucht_nur_teilresultat_und_bleibt_rot(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{"RUNNER_TEMP":tmp}), \
+             patch.object(sim.subprocess,"run",side_effect=[subprocess.CompletedProcess([],0),subprocess.CompletedProcess([],65)]) as run, \
+             patch.object(sim,"fehler_ausgabe",return_value="Test Case '-[ButlerTests.Pruefung testProbe]' passed.") as diagnose, \
+             patch.object(sim,"ergebnis_lesen") as lesen, patch.object(sim,"diagnose_unvollstaendig") as teil:
+            with self.assertRaisesRegex(sim.PruefFehler,"App-Bau, Typprüfung oder Simulator-Test fehlgeschlagen"):
+                sim.probe(1,"probe-geraet",{"testProbe"})
+            self.assertEqual(run.call_count,2)
+            diagnose.assert_called_once()
+            teil.assert_called_once()
             lesen.assert_not_called()
     def test_ergebnis_und_listenzeitlimit(self):
         with patch.object(sim,"befehl",side_effect=subprocess.TimeoutExpired("probe",sim.ERGEBNIS_LIMIT)) as befehl:

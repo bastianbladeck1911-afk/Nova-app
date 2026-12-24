@@ -1,10 +1,9 @@
-// Fernbedienung des Butler-Browsers am Mini-PC (Auftrag 037): Live-Bild, Tipp ins Bild, Text und Tasten.
+// Fernbedienung des Butler-Browsers am Mini-PC (Auftrag 037): Live-Bild, Tipp ins Bild, wenige Tasten, Seiten öffnen.
+// Runde 3: Es gibt kein Feld mehr, das Text in die Seite tippt (siehe BrowserSchutz). Das einzige Textfeld ist die Leiste.
 // Der Start verlangt Face ID. Eingaben gehen einzeln an den Dienst; die App speichert nichts davon.
 // Das Bild kommt nur, solange diese Seite offen ist und die App vorne ist.
 import SwiftUI
 import UIKit
-
-private enum Fenster { case zu, text }
 
 struct BrowserAnsicht: View {
     @EnvironmentObject private var nova: Nova
@@ -12,10 +11,8 @@ struct BrowserAnsicht: View {
     @Environment(\.scenePhase) private var phase
     @State private var laeuft = false
     @State private var bild: BrowserBild?
-    @State private var eingabe = ""
     @State private var adresse = ""
-    @State private var textHinweis = ""
-    @State private var fenster: Fenster = .zu
+    @State private var textHinweisOffen = false
     @State private var tabs: [BrowserTab] = []
     @State private var konten: KontenStand?
     @State private var getippt = 0
@@ -71,9 +68,8 @@ struct BrowserAnsicht: View {
         }
         .onChange(of: phase) { _, neu in
             if neu != .active, laeuft {
-                eingabe = ""
                 adresse = ""
-                fenster = .zu
+                textHinweisOffen = false
                 laeuft = false
                 bild = nil
                 Task { await nova.browserBeenden() }      // im Hintergrund bleibt keine Sitzung offen
@@ -91,7 +87,7 @@ struct BrowserAnsicht: View {
     private var startblock: some View {
         VStack(alignment: .leading, spacing: 14) {
             kontenBlock
-            Text("Du bedienst den Browser nach Face ID. Nach zwei Minuten ohne Eingabe endet die Sitzung.")
+            Text("Du bedienst den Browser nach Face ID: ansehen, ins Bild tippen, blättern, Seiten öffnen. Text in Felder der Seite tippt die Fernbedienung nicht. Nach zwei Minuten ohne Eingabe endet die Sitzung.")
                 .font(.body)
                 .foregroundStyle(farbe.tinte)
             Button {
@@ -182,7 +178,7 @@ struct BrowserAnsicht: View {
         }
     }
 
-    // MARK: Sitzung. Von oben nach unten: Tabs, Adressleiste, Schnellwahl, Werkzeuge, aufgeklapptes Fenster, Bild.
+    // MARK: Sitzung. Von oben nach unten: Tabs, Adressleiste, Schnellwahl, Werkzeuge, Hinweis zum Text, Bild.
 
     private var sitzung: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -190,10 +186,7 @@ struct BrowserAnsicht: View {
             adressleiste
             schnellwahl
             werkzeuge
-            switch fenster {
-            case .text: textFenster
-            case .zu: EmptyView()
-            }
+            if textHinweisOffen { textHinweis }
             if let bild {
                 Text(bild.host.isEmpty ? bild.titel : bild.host)
                     .font(.footnote)
@@ -262,8 +255,11 @@ struct BrowserAnsicht: View {
     private var adressleiste: some View {
         HStack(spacing: 8) {
             TextField("Suchen oder Seite, z. B. GitHub", text: $adresse, prompt: Text("Suchen oder Seite, z. B. GitHub"), axis: .horizontal)
+                .textContentType(.URL)                     // kein Vorschlag von Kennwörtern durch iOS
+                .keyboardType(.webSearch)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled(true)
+                .accessibilityHint(BrowserSchutz.leisteHinweis)
                 .submitLabel(.go)
                 .onSubmit { oeffneAdresse(neu: false) }
                 .padding(.horizontal, 14)
@@ -299,7 +295,7 @@ struct BrowserAnsicht: View {
         .modifier(Glas(form: Capsule()))
     }
 
-    /// Navigation und gewöhnliche Textfelder.
+    /// Navigation. Das Tastatursymbol tippt nichts mehr; es erklärt, warum, und was stattdessen geht.
     private var werkzeuge: some View {
         HStack(spacing: 8) {
             symbolKnopf("chevron.up", "Nach oben") { Task { _ = await nova.browserEingabe("scroll", y: 250) } }
@@ -307,24 +303,30 @@ struct BrowserAnsicht: View {
             symbolKnopf("return", "Eingabetaste") { Task { _ = await nova.browserEingabe("taste", taste: "Enter") } }
             symbolKnopf("arrow.right.to.line", "Tabulator") { Task { _ = await nova.browserEingabe("taste", taste: "Tab") } }
             symbolKnopf("delete.left", "Zeichen löschen") { Task { _ = await nova.browserEingabe("taste", taste: "Backspace") } }
-            symbolKnopf("keyboard", "Text tippen") { fenster = (fenster == .text) ? .zu : .text }
+            symbolKnopf("keyboard", "Text tippen ist abgeschaltet. Erklärung zeigen") { textHinweisOffen.toggle() }
         }
     }
 
-    @ViewBuilder private var textFenster: some View {
-        HStack(spacing: 8) {
-            TextField("Text ohne Zugangsdaten", text: $eingabe, axis: .horizontal)
-                .textContentType(nil)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled(true)
-                .submitLabel(.send)
-                .onSubmit { sendeText() }
-                .padding(.horizontal, 14)
-                .frame(minHeight: Mass.fingerziel)
-                .modifier(Glas(form: Capsule()))
-            symbolKnopf("paperplane", "Senden") { sendeText() }
+    /// Kein Eingabefeld: nur die Erklärung. Was abgeschaltet ist, warum, und der Weg, der bleibt.
+    private var textHinweis: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Text tippen ist abgeschaltet", systemImage: "keyboard")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(farbe.tinte)
+            Text(BrowserSchutz.textAus)
+                .font(.footnote)
+                .foregroundStyle(farbe.tinte)
+            Text(BrowserSchutz.textWeg)
+                .font(.footnote)
+                .foregroundStyle(farbe.tinte2)
+            Text(BrowserSchutz.leisteHinweis)
+                .font(.footnote)
+                .foregroundStyle(farbe.tinte2)
         }
-        if !textHinweis.isEmpty { Text(textHinweis).font(.footnote) }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(Glas(form: RoundedRectangle(cornerRadius: 14, style: .continuous)))
+        .accessibilityElement(children: .combine)
     }
 
     /// Ein Name wie „GitHub“ oder eine Adresse; der Dienst macht daraus die Seite (und prüft sie).
@@ -374,18 +376,6 @@ struct BrowserAnsicht: View {
             neuerTab(String(name.prefix(300)))
         } else {
             Task { _ = await nova.browserEingabe("gehe", text: String(name.prefix(300))) }
-        }
-    }
-
-    private func sendeText() {
-        let text = String(eingabe.prefix(300))
-        guard !text.isEmpty else { return }
-        eingabe = ""
-        textHinweis = ""
-        Task {
-            if !(await nova.browserEingabe("feldtext", text: text)) {
-                textHinweis = "Text nicht bestätigt. Nur normale Textfelder sind erlaubt. Prüfe das Bild."
-            }
         }
     }
 

@@ -1,5 +1,6 @@
 """Einweg-Simulatorprüfung des eingefrorenen Nova-Zuhause-Stands. Keine Freigabe."""
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,7 @@ import sys
 WURZEL = Path(__file__).resolve().parents[1]
 QUELLE = WURZEL / "quelltext"
 MANIFEST = Path(__file__).with_name("nova_simulator_manifest.json")
-ZIELE = {"ButlerTests": 173, "ButlerUITests": 4}
+ZIELE = {"ButlerTests": 199, "ButlerUITests": 5}
 VARIANTEN = {"normal": 1, "heim": 2}
 LISTE_LIMIT = 60
 BOOT_LIMIT = 600
@@ -33,6 +34,33 @@ PFLICHT = {
     "testErlaubnisTexteStehenImAppPaket",
     "testKartenUndGedankenHabenEigenenPlatz",
     "testMenueUndVerbindung",
+    "testStartblattHakenNachrueckenUndRueckgaengig",
+    "testNaechsteAufgabeUndReihenfolge",
+    "testHoechstensDreiUndOhneTerminZuletzt",
+    "testMitternachtGehoertZuMorgen",
+    "testPausiertErledigtArchiviertStehenNicht",
+    "testNurSpaeteresIstNichtLeer",
+    "testLeererPlan",
+    "testUnlesbarerPlanBehauptetNichts",
+    "testEntscheidungGehtVorUndUnbekanntSchweigt",
+    "testZustandszeile",
+    "testOhneNetzBleibtDerLokalePlanStehen",
+    "testKeinAufgabentitelInHinweisenUndHoechstensEineAktion",
+    "testAbhakenRuecktNach",
+    "testFernbedienungTipptKeinenText",
+    "testFernbedienungBehaeltBedienung",
+    "testFernbedienungSagtWarum",
+    "testTrennenMeldetMitteilungenAb",
+    "testTrennenOhneServerBleibtEhrlich",
+    "testAbgewiesenesGeraetHoltKeineKennung",
+    "testTrennwarnungKommtVorDerAbmeldung",
+    "testAbhakenGenauEinmal",
+    "testAbhakenAlltagsformen",
+    "testAbhakenFrageUndVerneinungSchreibenNicht",
+    "testAbhakenFremdeSaetzeBleibenBeimChat",
+    "testAbhakenRueckfrage",
+    "testAbhakenStatusSagtWoDerHakenSteht",
+    "testAbhakenVerbindungsverlustUndNeustart",
 }
 
 class PruefFehler(ValueError):
@@ -43,7 +71,7 @@ def verlangen(gut, grund):
 
 def baum_pruefen(generiert=False):
     manifest = json.loads(MANIFEST.read_text())
-    verlangen(manifest["basis"] == "bd6d6bf2548627bfa80d148c4a3ca19d2d92332c", "Unbekannte Basis")
+    verlangen(manifest["basis"] == "e44e9dbcb5ab87cdaaa34e187f7be9b0df28c223", "Unbekannte Basis")
     dateien = {}
     for p in QUELLE.rglob("*"):
         verlangen(not p.is_symlink(), "Verweis im Projektbaum")
@@ -234,6 +262,29 @@ def ergebnis_lesen(nr, art, ausgabe):
     except (subprocess.CalledProcessError, ValueError):
         raise PruefFehler(f"Simulator {nr}: Ergebnisart {art} nicht prüfbar") from None
 
+def diagnose_unvollstaendig(ausgabe,fehler,erwartet):
+    """Erst im Fehlerpfad: denselben XCResult-Baum lokal, nur beschränkt lesen.
+    Die Diagnose ist kein Testabschluss und darf niemals zu Erfolg führen."""
+    print("Teilresultat untersuchen (keine Abnahme).",flush=True)
+    try:
+        spec=importlib.util.spec_from_file_location("nova_xcresult_diagnostik",Path(__file__).with_name("nova_xcresult_diagnostik.py"))
+        diag=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(diag)
+        gruppen={}
+        for ordner,zahl in ZIELE.items():
+            namen={n for p in (QUELLE/ordner).rglob("*.swift")
+                   for n in re.findall(r"(?m)^\s*(?:@MainActor\s+)?func\s+(test\w+)\s*\(\s*\)",p.read_text())}
+            verlangen(len(namen)==zahl,"Testgruppen für Teilresultat stimmen nicht")
+            gruppen[ordner]=namen
+        verlangen(diag.erwartete_pruefen(gruppen)==erwartet,"Testgruppen für Teilresultat stimmen nicht")
+        summary=diag.lesen(ausgabe,"summary")
+        baum=diag.lesen(ausgabe,"tests")
+        for zeile in diag.diagnose(summary,baum,fehler,gruppen):
+            print(zeile,flush=True)
+    except Exception:
+        print("Teilresultat nicht sicher auswertbar. Der Lauf bleibt fehlgeschlagen.",flush=True)
+
+
 def probe(nr, geraet, erwartet):
     verlangen(nr in VARIANTEN.values(),"Unzulässige Simulatorvariante")
     art = "Heim-WLAN-Schalter (nur synthetisch)" if nr==2 else "normaler Schalterstand"
@@ -264,10 +315,12 @@ def probe(nr, geraet, erwartet):
     except subprocess.TimeoutExpired:
         fehler=fehler_ausgabe(protokoll,erwartet)
         print(letzter_testmarker(fehler,erwartet),flush=True)
+        diagnose_unvollstaendig(ausgabe,fehler,erwartet)
         raise PruefFehler(f"Simulator {nr}: Zeitlimit bei App-Bau oder Tests ({BAUTEST_LIMIT} Sekunden)") from None
     if lauf.returncode:
         fehler=fehler_ausgabe(protokoll,erwartet)
         print(letzter_testmarker(fehler,erwartet),flush=True)
+        diagnose_unvollstaendig(ausgabe,fehler,erwartet)
         raise PruefFehler(f"Simulator {nr}: App-Bau, Typprüfung oder Simulator-Test fehlgeschlagen")
     print(f"Simulator {nr}: xcodebuild beendet. Ergebnis lesen und Vollständigkeit prüfen.",flush=True)
     bestanden=kontrollieren(ergebnis_lesen(nr,"summary",ausgabe),ergebnis_lesen(nr,"tests",ausgabe),erwartet)

@@ -271,8 +271,10 @@ struct KoppelAnsicht: View {
             absatz(nova.trennWarnung ?? "Wirklich trennen? Danach musst du am Mini-PC neu koppeln.")
             HStack(spacing: 12) {
                 Button(nova.trennWarnung == nil ? "Ja, trennen" : "Trotzdem trennen") {
-                    nova.entkoppeln(trotzAusstehend: true)
-                    trennenFragen = false
+                    Task {
+                        await nova.trennen(trotzAusstehend: true)   // meldet vorher die Mitteilungen ab
+                        trennenFragen = false
+                    }
                 }
                 .buttonStyle(Hauptknopf(breit: true))
                 Button("Abbrechen") {

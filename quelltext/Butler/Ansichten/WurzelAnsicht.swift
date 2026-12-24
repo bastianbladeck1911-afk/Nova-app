@@ -146,7 +146,13 @@ struct WurzelAnsicht: View {
         }
         .environmentObject(nova)
         .task {
-            await mitteilungen.pruefen()
+            nova.nachTrennen = { Mitteilungen.gemeinsam.abmelden() }
+            await mitteilungen.pruefen(gekoppelt: nova.mitteilungenMoeglich)
+        }
+        .onChange(of: nova.mitteilungenMoeglich) { _, moeglich in
+            // Getrennt oder vom Nova-Server abgewiesen: bei iOS abmelden. Neu gekoppelt: wieder anmelden.
+            if !moeglich { mitteilungen.abmelden() }
+            Task { await mitteilungen.pruefen(gekoppelt: moeglich) }
         }
         .onChange(of: mitteilungen.kennung) { _, kennung in
             guard let kennung else { nova.pushZuruecksetzen(); return }
@@ -161,7 +167,7 @@ struct WurzelAnsicht: View {
         .onChange(of: phase) { _, neu in
             if neu == .active {
                 erlaubnisse.auffrischen()
-                Task { await mitteilungen.pruefen() }
+                Task { await mitteilungen.pruefen(gekoppelt: nova.mitteilungenMoeglich) }
                 guard nova.gekoppelt, nova.basis != nil else { return }
                 Task {
                     await nova.auffrischen(automatisch: true)

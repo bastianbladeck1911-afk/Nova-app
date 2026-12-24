@@ -834,6 +834,7 @@ final class Nova: ObservableObject {
               anfrage.laufnummer > letzteNetzantwort else { return }
         letzteNetzantwort = anfrage.laufnummer
         if neu == .nichtErreichbar { aufgabenVeraltet() }
+        if neu == .verbunden { abgewiesen = false }              // nur eine bestätigte Antwort hebt die Abweisung auf
         stand = neu
     }
 
@@ -849,7 +850,7 @@ final class Nova: ObservableObject {
             // Wiederholen nur bei Lesezugriffen, Ersetzungen oder einmalig verbrauchbaren Antworten.
             switch art {
             case .verlaufHolen, .fragenHolen, .basisLesen, .hausHolen, .projekteHolen,
-                 .kontenHolen, .tagesblickSenden: break
+                 .kontenHolen, .tagesblickSenden, .pushAbmelden: break
             default: throw NovaFehler.abgelehnt(.zaehlerAlt)
             }
             return try await einmal(art, inhalt, mit: schluessel, anzeige: anzeige)
@@ -958,6 +959,7 @@ final class Nova: ObservableObject {
             if kopf.grund == .unbekanntesGeraet || kopf.grund == .geraetGesperrt {
                 // Eine abgelehnte Kopplung darf keinen geschützten Entwurf überschreiben.
                 stand = .abgelehnt(kopf.grund)
+                abgewiesen = true
                 if basis != nil { sperren("Dieses Gerät hat keinen Zugang mehr.") }
             }
             if kopf.grund == .abgelaufen && basis != nil && art != .basisAendern && art != .basisEnde {
@@ -1101,6 +1103,8 @@ final class Nova: ObservableObject {
             meldung = warnung
             return false
         }
+        // Zuerst auf dem iPhone selbst: iOS stellt dieser App danach nichts mehr zu, auch ohne Antwort des Servers.
+        nachTrennen?()
         Privatwahl().speichern()
         // Eine ausstehende Bestätigung beim Entkoppeln nicht vortäuschen.
         entwuerfeVerwerfen()
@@ -1109,6 +1113,7 @@ final class Nova: ObservableObject {
         Schluesselbund.entfernen(.freigabe)
         Merker.entfernen()
         ruhend = false
+        abgewiesen = false
         kopplung = nil
         bereinigungPruefen()
         versuch = nil
@@ -1120,6 +1125,31 @@ final class Nova: ObservableObject {
         gesamtstand = nil
         kartenSchliessen()
         stand = .nichtGekoppelt
+        return true
+    }
+
+    /// Die Ansicht hängt hier die Abmeldung bei iOS ein (`Mitteilungen.abmelden`). Läuft bei jedem Trennen.
+    var nachTrennen: (() -> Void)?
+    @Published private(set) var trennt = false
+
+    static let trennenOhneAbmeldung = "Getrennt. Der Nova-Server hat die Abmeldung der Mitteilungen nicht bestätigt. Dieses iPhone nimmt für Nova keine Mitteilungen mehr an. Sperre den alten Eintrag am Nova-Server unter „Deine Geräte“, sobald du ihn sicher erkennst."
+
+    /// Trennt wie `entkoppeln`, nimmt aber vorher die Zustellkennung am Nova-Server zurück, solange die Schlüssel
+    /// noch unterschreiben können. Bleibt die Bestätigung aus, wird trotzdem getrennt, und der Satz sagt das.
+    /// Die Warnung vor ungesicherten Änderungen gilt unverändert und kommt vor jeder Nachricht.
+    @discardableResult
+    func trennen(trotzAusstehend: Bool = false) async -> Bool {
+        if !trotzAusstehend, let warnung = trennWarnung {
+            meldung = warnung
+            return false
+        }
+        guard gekoppelt else { return entkoppeln(trotzAusstehend: trotzAusstehend) }
+        guard !trennt else { return false }
+        trennt = true
+        defer { trennt = false }
+        let abgemeldet = await pushAbmelden()
+        guard entkoppeln(trotzAusstehend: trotzAusstehend) else { return false }
+        meldung = abgemeldet ? nil : Nova.trennenOhneAbmeldung
         return true
     }
 
@@ -1312,7 +1342,7 @@ final class Nova: ObservableObject {
     }
 
     func pushAnmelden(_ kennung: String) async {
-        guard gekoppelt, basis != nil, !kennung.isEmpty else { return }
+        guard gekoppelt, basis != nil, !kennung.isEmpty, !trennt, !abgewiesen else { return }
         pushFolge += 1
         let versuch = pushFolge
         let start = anmeldung
@@ -1323,6 +1353,23 @@ final class Nova: ObservableObject {
         pushStatus = beleg == nil ? "Der Nova-Server hat die Anmeldung noch nicht bestätigt."
                                   : "Der Nova-Server hat die Anmeldung bestätigt. Eine Zustellung ist damit noch nicht geprüft."
     }
+
+    /// Nimmt die Zustellkennung dieses Geräts am Nova-Server zurück. Braucht keine Anmeldung, nur den Geräteschlüssel.
+    /// `true` nur mit bestätigter Antwort.
+    func pushAbmelden() async -> Bool {
+        guard gekoppelt else { return false }
+        pushFolge += 1
+        let beleg: Leer? = try? await frage(.pushAbmelden, Leer())
+        if beleg != nil { pushStatus = "Mitteilungen sind am Nova-Server abgemeldet." }
+        return beleg != nil
+    }
+
+    /// Der Nova-Server hat dieses Gerät als gesperrt oder unbekannt abgewiesen. Bleibt bestehen, auch wenn danach
+    /// nur noch „nicht erreichbar“ gemeldet wird. Erst eine bestätigte Antwort oder ein neues Koppeln hebt es auf.
+    @Published private(set) var abgewiesen = false
+
+    /// Nur ein gekoppeltes, nicht abgewiesenes iPhone holt sich eine Zustellkennung.
+    var mitteilungenMoeglich: Bool { gekoppelt && !abgewiesen }
 
     @Published private(set) var abgleich = ""
     private var tagUnterwegs: String?

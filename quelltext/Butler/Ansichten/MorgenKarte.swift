@@ -3,6 +3,9 @@ import EventKit
 import Combine
 
 struct MorgenKarte: View {
+    /// Bringt eine wartende Karte im Gespräch ins Bild (für das Startblatt). Ohne Angabe gibt es dort keinen Knopf.
+    var entscheidungZeigen: (() -> Void)?
+
     @EnvironmentObject private var sprecher: Sprecher
     @EnvironmentObject private var nova: Nova
     @EnvironmentObject private var mappe: Tagesmappe
@@ -32,9 +35,8 @@ struct MorgenKarte: View {
                         }.frame(minHeight: 40).contentShape(Rectangle())
                     }
                     if !zugeklappt {
-                        NavigationLink { TagesplanAnsicht() } label: {
-                            Label("Mein Tag", systemImage: "checklist").font(.subheadline.weight(.medium))
-                        }
+                        // Runde 4: Startblatt statt des einzelnen Verweises. Der Weg zu „Mein Tag“ steht darin.
+                        TagesStartblatt(jetzt: jetzt, entscheidungZeigen: entscheidungZeigen)
                         if unvollstaendig {
                             Text("Ein Teil deiner Auswahl ist nicht lesbar. Die Übersicht ist unvollständig.")
                             Button("Erneut prüfen") { erneuern += 1 }

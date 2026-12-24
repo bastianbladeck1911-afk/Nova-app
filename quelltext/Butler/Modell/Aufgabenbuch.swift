@@ -119,8 +119,38 @@ struct Aufgabenbuch: Codable, Equatable {
         t.range(of: #"(?i)[@\p{C}]|://|[a-z0-9_-]{32,}|passwort|kennwort|zugangscode|api.schlüssel"#, options: .regularExpression) == nil
     }
     private static func norm(_ s: String) -> String {
-        s.folding(options: [.caseInsensitive], locale: Locale(identifier: "de_DE"))
+        s.folding(options: [.caseInsensitive], locale: Locale(identifier: "de_DE")).replacingOccurrences(of: "ß", with: "ss")
     }
+    // Anrede, Bitte und Artikel gehören nicht zum Titel. Gilt nur, wenn der Name so, wie er dasteht, nichts trifft.
+    private func finden(_ name: String) -> (name: String, treffer: [Int]) {
+        let direkt = suchen(name)
+        if !direkt.isEmpty { return (name, direkt) }
+        var k = name
+        for muster in [#"^(?i)(?:hey )?nova[, ]+"#, #"^(?i)(?:kannst|könntest|würdest) du "#, #"^(?i)bitte "#,
+                       #"^(?i)(?:die |meine )?aufgaben? "#, #"^(?i)(?:die|der|das|den|meine|mein|meinen) "#, #"(?i) bitte$"#] {
+            if let r = k.range(of: muster, options: .regularExpression) { k.removeSubrange(r) }
+        }
+        k = k.trimmingCharacters(in: .whitespaces)
+        return k.isEmpty || k == name ? (name, []) : (k, suchen(k))
+    }
+    private func bekannt(_ name: String) -> Bool {
+        !finden(name).treffer.isEmpty || name.components(separatedBy: " und ").contains { !finden($0).treffer.isEmpty }
+    }
+    // Wo der Haken steht: nur auf dem iPhone, unterwegs oder vom Nova-Server abgeglichen.
+    private func abgleichSatz(_ platz: String) -> String? {
+        switch ausgang.first(where: { $0.ziel.platz == platz })?.phase {
+        case "lokal": return "Der Abgleich mit dem Nova-Server steht noch aus."
+        case "versucht": return "Der Empfang beim Nova-Server ist noch unbestätigt."
+        case "konflikt": return "Der Nova-Server hat einen abweichenden Stand."
+        default: return nil
+        }
+    }
+    private func standSatz(_ a: Eigenstand) -> String {
+        guard a.status == "fertig" else { return a.titel + " ist hier nicht erledigt." }
+        if let offen = abgleichSatz(a.platz) { return a.titel + " ist lokal erledigt. " + offen }
+        return a.titel + " ist erledigt. Stand vom letzten Abgleich mit dem Nova-Server."
+    }
+    private static let vorsicht = #"(?i)(?<![\p{L}\p{N}])(?:nicht|nie|niemals|kein\w*|außer|ausser|ohne|statt|wenn|falls|ob|vielleicht|kalender|termin\w*|erinnerung\w*|reminders?|apple|icloud|outlook|google)(?![\p{L}\p{N}])"#
     private func suchen(_ name: String) -> [Int] {
         let n = Self.norm(name)
         let moeglich = liste.indices.filter { liste[$0].status != "archiv" }
@@ -135,6 +165,9 @@ struct Aufgabenbuch: Codable, Equatable {
     }
     mutating func bearbeiten(_ roh: String, jetzt: Date) -> String? {
         let text = roh.trimmingCharacters(in: CharacterSet(charactersIn: " .!?"))
+        // Eine Frage ist kein Auftrag. Ausnahme ist nur die höfliche Bitte („Kannst du … abhaken?“).
+        let frage = roh.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?")
+        var bitte = false
         func teile(_ muster: String) -> [String]? {
             guard let re = try? NSRegularExpression(pattern: "(?i)^" + muster + "$"),
                   let m = re.firstMatch(in: text, range: NSRange(text.startIndex...,in: text)) else { return nil }
@@ -144,21 +177,43 @@ struct Aufgabenbuch: Codable, Equatable {
         }
         if teile("(?:schon )?abgehakt") != nil {
             let zeilen = zuletzt.compactMap { id in liste.first { $0.platz == id } }
-            guard !zeilen.isEmpty, zeilen.count == zuletzt.count else { return "Welche Aufgabe meinst du?" }
-            return zeilen.map { $0.titel + ($0.status == "fertig" ? " ist lokal erledigt." : " ist hier nicht erledigt.") }.joined(separator:" ")
+            guard !zeilen.isEmpty, zeilen.count == zuletzt.count else {
+                return klaerung.count == 4 ? "Die Auswahl ist noch offen. Dafür habe ich nichts gespeichert." : "Welche Aufgabe meinst du?"
+            }
+            return zeilen.map { standSatz($0) }.joined(separator:" ")
         }
         var name = "", neu = "", datum = "", zeit = ""
         var aktion = "fertig"
-        if !klaerung.isEmpty {
+        // Nur die nächste Nachricht darf die Auswahl treffen: der Titel, ein eindeutiges Wort daraus
+        // oder ein neuer vollständiger Auftrag. Alles andere verbraucht die Auswahl ohne Änderung.
+        var gewaehlt = false
+        let nachRueckfrage = !klaerung.isEmpty
+        if nachRueckfrage {
             let auswahl = klaerung
             klaerung = []
-            guard auswahl.count == 4, suchen(text).count == 1,
-                  suchen(auswahl[1]).contains(suchen(text)[0]) else { return "Nichts geändert. Bitte nenne den Auftrag erneut." }
-            aktion = auswahl[0]; name = text; neu = auswahl[2]; datum = auswahl[3]
-            if let t = datum.split(separator:" ").last, t.contains(":") { zeit = String(t); datum = String(datum.prefix(10)) }
-        } else if let x = teile(#"(.+?) (?:ist|sind) (?:erledigt|fertig|abgehakt)"#)
-                    ?? teile(#"(.+?) (?:kannst du )?abhaken"#)
-                    ?? teile(#"hake? (?:bitte )?(?:meine )?(?:aufgabe )?(.+?) ab"#) {
+            if auswahl.count == 4, !frage {
+                let n = Self.norm(text)
+                let moeglich = suchen(auswahl[1])
+                var wahl = moeglich.filter { Self.norm(liste[$0].titel) == n }
+                if wahl.isEmpty { wahl = moeglich.filter { (" " + Self.norm(liste[$0].titel) + " ").contains(" " + n + " ") } }
+                if wahl.count == 1 {
+                    gewaehlt = true
+                    aktion = auswahl[0]; name = liste[wahl[0]].titel; neu = auswahl[2]; datum = auswahl[3]
+                    if let t = datum.split(separator:" ").last, t.contains(":") { zeit = String(t); datum = String(datum.prefix(10)) }
+                }
+            }
+        }
+        if gewaehlt {
+        } else if let x = teile(#"(.+?) (?:ist|sind) (?:jetzt |nun |schon |bereits )?(?:erledigt|fertig|abgehakt)"#) {
+            name = x[0]
+        } else if let x = teile(#"(.+?) (?:kannst du |könntest du |darfst du )?(?:bitte )?abhaken(?: bitte)?"#)
+                    ?? teile(#"(?:(?:hey )?nova[, ]+)?(?:bitte )?hake? (?:bitte )?(?:meine )?(?:aufgabe )?(.+?) (?:bitte )?ab"#) {
+            name = x[0]
+            bitte = text.range(of: #"^(?i)(?:(?:hey )?nova[, ]+)?(?:kannst|könntest|würdest) du "#, options: .regularExpression) != nil
+        } else if let x = (teile(#"(.+?) (?:habe?|hab) ich (?:jetzt |schon |bereits )?(?:erledigt|abgehakt)"#)
+                    ?? teile(#"ich habe? (.+?) (?:jetzt |schon |bereits )?(?:erledigt|abgehakt)"#)
+                    ?? teile(#"(.+?) (?:erledigt|abgehakt)"#)), bekannt(x[0]) {
+            // Die kurze Form gilt nur, wenn sie eine eigene Aufgabe trifft. Sonst bleibt der Satz beim Chat.
             name = x[0]
         } else if let x = teile(#"(?:lege|leg) (?:bitte )?(?:die |eine )?aufgabe (.+?)(?: (heute|morgen))?(?: um (\d{1,2})(?::(\d\d))?(?: uhr)?)? an"#) {
             neu = x[0]; aktion = "neu"
@@ -185,8 +240,20 @@ struct Aufgabenbuch: Codable, Equatable {
         } else if teile(#".*(?:verschieben|benenne|abhaken|hake? .+ ab|ist erledigt|lege? .+ aufgabe .+).*"#) != nil {
             zuletzt = []
             return "Die Änderung ist unklar. Nichts gespeichert."
-        } else { return nil }
+        } else { return nachRueckfrage ? "Nichts geändert. Bitte nenne den Auftrag erneut." : nil }
         zuletzt = []
+        if aktion == "fertig" && !gewaehlt {
+            if frage && !bitte {
+                let ziele = (finden(name).treffer.isEmpty ? name.components(separatedBy:" und ") : [name]).map { finden($0).treffer }
+                guard ziele.allSatisfy({ $0.count == 1 }) else { return "Ich habe nichts geändert. Nenne zum Abhaken bitte nur den Aufgabentitel." }
+                zuletzt = ziele.map { liste[$0[0]].platz }
+                return ziele.map { standSatz(liste[$0[0]]) }.joined(separator:" ") + " Ich habe nichts geändert."
+            }
+            // Verneinung, Bedingung oder eine fremde Liste im Satz: nichts abhaken, auch nicht einen Teil.
+            if finden(name).treffer.isEmpty, name.range(of: Self.vorsicht, options: .regularExpression) != nil {
+                return "Ich habe nichts geändert. Nenne zum Abhaken bitte nur den Aufgabentitel."
+            }
+        }
         if aktion == "neu" || aktion == "um" {
             guard titelOK(neu), !liste.contains(where: { Self.norm($0.titel) == Self.norm(neu) }) else { return "Titel unzulässig oder schon vorhanden. Nichts geändert." }
         }
@@ -196,10 +263,11 @@ struct Aufgabenbuch: Codable, Equatable {
             setzen(a); zuletzt = [a.platz]
             return neu + " lokal angelegt." + (a.termin.isEmpty ? "" : " " + a.termin)
         }
-        let namen = aktion == "fertig" && suchen(name).isEmpty ? name.components(separatedBy:" und ") : [name]
+        let namen = aktion == "fertig" && finden(name).treffer.isEmpty ? name.components(separatedBy:" und ") : [name]
         var aussagen = [String]()
-        for n in namen {
-            let treffer = suchen(n)
+        var geschrieben = false
+        for roh in namen {
+            let (n, treffer) = finden(roh)
             guard !treffer.isEmpty else { aussagen.append(n + " nicht gefunden."); continue }
             guard treffer.count == 1 else {
                 if klaerung.isEmpty { klaerung = [aktion,n,neu,datum + (zeit.isEmpty ? "" : " " + zeit)] }
@@ -207,12 +275,20 @@ struct Aufgabenbuch: Codable, Equatable {
                 continue
             }
             var a = liste[treffer[0]]
+            if aktion == "fertig", a.status == "fertig" {
+                // Wiederholung: kein neuer Posten, keine neue Nummer. Nur sagen, wo der Haken steht.
+                zuletzt.append(a.platz)
+                let offen = abgleichSatz(a.platz)
+                aussagen.append(a.titel + (offen == nil ? " ist schon erledigt." : " ist bereits lokal erledigt." +
+                    (ausgang.contains { $0.ziel.platz == a.platz && $0.phase == "lokal" } ? "" : " " + offen!)))
+                continue
+            }
             guard !ausgang.contains(where: { $0.ziel.platz == a.platz && $0.phase != "lokal" }) else {
                 aussagen.append(a.titel + " wartet auf Klärung."); continue
             }
             zuletzt.append(a.platz)
             guard ["offen","wartet"].contains(a.status) else {
-                aussagen.append(a.titel + (a.status == "fertig" ? " ist bereits lokal erledigt." : " kann gerade nicht geändert werden.")); continue
+                aussagen.append(a.titel + " kann gerade nicht geändert werden."); continue
             }
             if aktion == "um" { a.titel = neu; aussagen.append(neu + " lokal umbenannt.") }
             else if aktion == "tag" {
@@ -221,7 +297,9 @@ struct Aufgabenbuch: Codable, Equatable {
                 aussagen.append(a.titel + " lokal verschoben auf " + a.termin + ".")
             } else { a.status = "fertig"; aussagen.append(a.titel + " lokal erledigt.") }
             setzen(a)
+            geschrieben = true
         }
+        if !klaerung.isEmpty { aussagen.append(geschrieben ? "Antworte mit dem Titel." : "Antworte mit dem Titel. Ich habe noch nichts geändert.") }
         return aussagen.joined(separator:" ")
     }
 }

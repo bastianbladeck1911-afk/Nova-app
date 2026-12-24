@@ -16,7 +16,10 @@ final class Mitteilungen: NSObject, ObservableObject {
     @Published private(set) var fehlgeschlagen = false
     private var prueflauf = 0
 
-    func pruefen() async {
+    /// Eine Zustellkennung holt die App nur, solange dieses iPhone gekoppelt und nicht abgewiesen ist.
+    /// Sonst meldet sie sich bei iOS ab: Dann stellt iOS dieser App nichts mehr zu, auch wenn der Nova-Server
+    /// die Kennung noch kennt (getrenntes oder gesperrtes Gerät).
+    func pruefen(gekoppelt: Bool = true) async {
         #if DEBUG && APP_TESTS && targetEnvironment(simulator)
         guard !SimulatorNetzsperre.aktiv else { return }
         #endif
@@ -26,12 +29,25 @@ final class Mitteilungen: NSObject, ObservableObject {
         guard prueflauf == versuch, !Task.isCancelled else { return }
         erlaubt = stand.authorizationStatus == .authorized
         abgelehnt = stand.authorizationStatus == .denied
-        if erlaubt {
+        if erlaubt && gekoppelt {
             UIApplication.shared.registerForRemoteNotifications()
         } else {
+            if !gekoppelt { UIApplication.shared.unregisterForRemoteNotifications() }
             kennung = nil
             fehlgeschlagen = false
         }
+    }
+
+    /// Beim Trennen oder wenn der Nova-Server dieses Gerät abweist. Wirkt auf dem iPhone selbst, ohne Verbindung.
+    func abmelden() {
+        prueflauf += 1
+        #if DEBUG && APP_TESTS && targetEnvironment(simulator)
+        if !SimulatorNetzsperre.aktiv { UIApplication.shared.unregisterForRemoteNotifications() }
+        #else
+        UIApplication.shared.unregisterForRemoteNotifications()
+        #endif
+        kennung = nil
+        fehlgeschlagen = false
     }
 
     func einschalten() async {

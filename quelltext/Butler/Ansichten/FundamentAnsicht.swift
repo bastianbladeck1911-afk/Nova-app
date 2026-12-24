@@ -26,11 +26,11 @@ struct AnmeldenAnsicht: View {
                     Text("Melde dich besser zuerst an, sobald der Nova-Server erreichbar ist. Dann gleicht Nova alles ab.")
                         .font(.footnote).foregroundStyle(f.tinte2).multilineTextAlignment(.center)
                     Button("Abbrechen") { neuVerbinden = false }
-                    Button("Trotzdem trennen", role: .destructive) { nova.entkoppeln(trotzAusstehend: true) }
+                    Button("Trotzdem trennen", role: .destructive) { Task { await nova.trennen(trotzAusstehend: true) } }
                 } else if neuVerbinden {
                     Text("Nur die Verbindung auf diesem Gerät entfernen? Danach brauchst du den Nova-Server zum erneuten Verbinden. Deine Aufgaben bleiben erhalten. Der alte Eintrag kann danach unter „Deine Geräte“ stehen. Sperre ihn nur, wenn du ihn sicher erkennst.")
                         .multilineTextAlignment(.center)
-                    Button("Ja, Verbindung auf diesem Gerät entfernen") { nova.entkoppeln() }
+                    Button("Ja, Verbindung auf diesem Gerät entfernen") { Task { await nova.trennen() } }
                     Button("Abbrechen") { neuVerbinden = false }
                 } else {
                     Button {
