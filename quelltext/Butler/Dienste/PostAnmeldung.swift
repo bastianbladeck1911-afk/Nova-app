@@ -57,6 +57,9 @@ private final class PostTransport {
     deinit { netz.invalidateAndCancel() }
 
     func abruf(_ anfrage: URLRequest, grenze: Int) async throws -> Data {
+        #if DEBUG && APP_TESTS && targetEnvironment(simulator)
+        guard !SimulatorNetzsperre.aktiv else { throw PostFehler.gesperrt }
+        #endif
         guard anfrage.url?.scheme == "https" else { throw PostFehler.gesperrt }
         let (strom, antwort) = try await netz.bytes(for: anfrage)
         guard let http = antwort as? HTTPURLResponse, http.statusCode == 200,
@@ -93,6 +96,9 @@ final class PostAnmeldung: NSObject, ASWebAuthenticationPresentationContextProvi
     }
 
     func starten(_ quelle: PostQuelle) async throws -> PostLeser {
+        #if DEBUG && APP_TESTS && targetEnvironment(simulator)
+        guard !SimulatorNetzsperre.aktiv else { throw PostFehler.gesperrt }
+        #endif
         guard let profil = Postprofil.ausPaket(quelle), let rueckweg = URL(string: profil.rueckkehr),
               let scheme = rueckweg.scheme, dialog == nil,
               let anker = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })

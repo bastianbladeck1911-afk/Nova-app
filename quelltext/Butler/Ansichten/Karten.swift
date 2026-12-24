@@ -9,7 +9,7 @@ struct JaNeinKarte: View {
     let symbol: String
     let text: String
     let zusatz: String?
-    let ja: String
+    let ja: String?
     let nein: String
     let weglegen: () -> Void
     let antworten: (Bool) async -> Void
@@ -32,11 +32,11 @@ struct JaNeinKarte: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(verbatim: text)
                         .accessibilityIdentifier("kartenfrage")
-                        .font(.body)
+                        .font(KP.dm(17))
                         .foregroundStyle(farbe.tinte)
                     if let zusatz, !zusatz.isEmpty {
                         Text(verbatim: zusatz)
-                            .font(.subheadline)
+                            .font(KP.dm(15))
                             .foregroundStyle(farbe.tinte2)
                     }
                 }
@@ -51,8 +51,10 @@ struct JaNeinKarte: View {
                 .disabled(unterwegs)
             }
             HStack(spacing: 12) {
-                Button(ja) { antworte(true) }
-                    .buttonStyle(Hauptknopf(breit: true))
+                if let ja {
+                    Button(ja) { antworte(true) }
+                        .buttonStyle(Hauptknopf(breit: true))
+                }
                 Button(nein) { antworte(false) }
                     .accessibilityIdentifier("kartennein")
                     .buttonStyle(Nebenknopf())
@@ -113,7 +115,7 @@ struct VorschlagKarte: View {
 }
 
 /// Karte zu einem Auftrag an Zero (042). Die Zusammenfassung ist nur ein Vorschlag; es gelten die eigenen Worte des Nutzers.
-/// Das Ja unterschreibt Face ID; erst dann bekommt Zero den Auftrag.
+/// Die Übergabe bleibt gesperrt. Die Karte kann weiterhin abgelehnt werden.
 struct AuftragKarteAnsicht: View {
     let karte: AuftragKarte
     @EnvironmentObject private var nova: Nova
@@ -126,15 +128,70 @@ struct AuftragKarteAnsicht: View {
     }
 
     private var zusatz: String {
-        var z = "Deine Worte: " + karte.original
+        var z = "Übergabe gesperrt. Der Nachweis für Face ID und einen getrennten lokalen Code fehlt.\nEin einzelner Entwicklungsauftrag an Zero mit folgendem Umfang\n" + karte.original
+        z += "\nNach einer Übergabe könnte Zero den Auftrag lesen. Die Übergabe lässt sich nicht zurückholen. Keine System- oder Veröffentlichungsrechte."
+        if let bis = karte.bis {
+            z += "\nGültig bis " + Date(timeIntervalSince1970:Double(bis)).formatted(date:.abbreviated,time:.standard)
+        } else { z += "\nAltstand ohne gültige Freigabe." }
         if karte.eingefuegt { z += "\nEnthält eingefügten Text. Der gilt nur als Information." }
         return z
     }
 
     var body: some View {
-        JaNeinKarte(symbol: "faceid", text: text, zusatz: zusatz, ja: "Ja, an Zero (Face ID)", nein: "Nein", weglegen: { nova.auftragAusblenden(karte) }) { wahl in
-            await nova.auftragBeantworten(ja: wahl)
+        JaNeinKarte(symbol: "lock", text: text, zusatz: zusatz, ja: nil, nein: "Ablehnen", weglegen: { nova.auftragAusblenden(karte) }) { wahl in
+            await nova.auftragBeantworten(karte, ja: wahl)
         }
+    }
+}
+
+/// Der eine dauerhafte Hinweis nach einer Umstellung von Nova. Kein Ja, kein Nein, kein Auftrag: nur lesen und
+/// einmal bestätigen. Bis dahin bleibt er stehen, auch ohne Verbindung und nach einem Neustart der App.
+struct UmstellungsKarte: View {
+    let hinweis: Umstellungshinweis
+    @EnvironmentObject private var nova: Nova
+    @Environment(\.colorScheme) private var schema
+
+    private var farbe: Tiefblau { .fuer(schema) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "clock.badge.exclamationmark")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(farbe.tinte2)
+                    .frame(width: 22)
+                    .padding(.top, 2)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: hinweis.titel)
+                        .font(KP.dm(17,fett: true))
+                        .foregroundStyle(farbe.tinte)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(verbatim: hinweis.text)
+                        .font(KP.dm(17))
+                        .foregroundStyle(farbe.tinte)
+                    if !hinweis.fuss.isEmpty {
+                        Text(verbatim: hinweis.fuss)
+                            .font(.footnote.monospaced())
+                            .foregroundStyle(farbe.tinte2)
+                            .textSelection(.enabled)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            if case .verfallen(let kennung, _) = hinweis.anzeige {
+                Button("Verstanden") { nova.umstellungVerstanden(kennung) }
+                    .buttonStyle(Nebenknopf())
+                    .accessibilityIdentifier("umstellung-verstanden")
+                    .accessibilityHint("Blendet den Hinweis dauerhaft aus. Es wird nichts gesendet.")
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glas()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("umstellungshinweis")
     }
 }
 
@@ -144,7 +201,7 @@ struct Nebenknopf: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.semibold))
+            .font(KP.dm(15,fett: true))
             .foregroundStyle(Tiefblau.fuer(schema).tinte)
             .padding(.horizontal, 18)
             .frame(maxWidth: .infinity, minHeight: Mass.fingerziel)
@@ -167,11 +224,11 @@ struct VerbindenHinweis: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(satz)
-                .font(.body)
+                .font(KP.dm(17))
                 .foregroundStyle(Tiefblau.fuer(schema).tinte)
             NavigationLink(value: Ziel.verbindung) {
                 Text("Mit Nova verbinden")
-                    .font(.subheadline.weight(.semibold))
+                    .font(KP.dm(15,fett: true))
                     .foregroundStyle(Tiefblau.fuer(schema).aufAktion)
                     .padding(.horizontal, 18)
                     .frame(minHeight: Mass.fingerziel)

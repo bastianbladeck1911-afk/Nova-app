@@ -40,7 +40,9 @@ struct MeineBasis: Decodable {
     let sitzung, beleg: String
     let konten: [ProbeKonto]
     let andere: [AnderesGeraet]
-    let aufgaben: [Merkaufgabe]
+    var aufgaben: [Merkaufgabe]
+    var aufgabenVersion: Int? = nil
+    var folgeAufgaben: Int? = nil
     let anbieter, ruhe, hinweis: String
     let verbrauch, grenze, kosten: Int
     let sicherung, still: Bool
@@ -91,6 +93,10 @@ struct AnderesGeraet: Decodable, Identifiable {
 struct Merkaufgabe: Decodable, Identifiable {
     let platz, titel, status, ergebnis, quelle, anbieter: String
     var gedanke: Gedanke? = nil
+    var faellig: String? = nil
+    var fassung: String? = nil
+    var tag: String? = nil
+    var uhr: String? = nil
     var id: String { platz }
     var offen: Bool { status == "offen" || status == "wartet" }
     var stand: String {

@@ -34,6 +34,9 @@ struct NetzVerbindung: Verbindung {
     }
 
     func sende(_ nachricht: Nachricht, an adresse: String, fingerabdruck: String) async throws -> Data {
+        #if DEBUG && APP_TESTS && targetEnvironment(simulator)
+        guard !SimulatorNetzsperre.aktiv else { throw URLError(.notConnectedToInternet) }
+        #endif
         guard Koppelbild.istAdresse(adresse), let ziel = URL(string: "https://\(adresse)/n") else {
             throw VerbindungsFehler.adresse
         }

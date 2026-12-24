@@ -45,23 +45,27 @@ struct PrivatwahlAnsicht: View {
             Section {
                 zeile(.kalender, "Kalender", wahl.kalender.count)
                 zeile(.erinnerungen, "Erinnerungslisten", wahl.listen.count)
-                if !hinweis.isEmpty { Text(hinweis).font(.footnote) }
+                if !hinweis.isEmpty { Text(hinweis).font(KP.dm(13)) }
             } header: {
                 Text("Nur für dich")
             } footer: {
-                Text("Wähle nur eigene, ungeteilte iCloud-Kalender und Listen. Apple meldet Freigaben nicht zuverlässig. Vor dem Teilen hier abwählen. Nach 14 Tagen bitte neu bestätigen.")
+                Text("Wähle nur eigene, ungeteilte iCloud-Kalender und Listen. Die Auswahl gilt 14 Tage für dieses iPhone. Vor dem Teilen hier abwählen.")
             }
             Section {
-                Toggle("Mit Nova zu Hause teilen", isOn: Binding(get: { wahl.anServer }, set: {
-                    wahl.anServer = $0
-                    wahl.speichern()
-                })).disabled(!wahl.aktiv && !wahl.anServer)
-                if wahl.anServer {
-                    Button("Jetzt abgleichen") { Task { await nova.tagesblickSenden(manuell: true) } }
+                Text("Übertragung aus. Ob ein Kalender oder eine Liste geteilt ist, kann Nova nicht sicher feststellen. Die Daten bleiben auf dem iPhone, auch bei Chat und Vorlesen.")
+                Button("Frühere Serverübersicht leeren") {
+                    Task { await nova.tagesblickSenden(manuell: true) }
                 }
-                if !nova.abgleich.isEmpty { Text(nova.abgleich).font(.footnote) }
+                if wahl.aktiv {
+                    Button("Auswahl widerrufen") {
+                        wahl = Privatwahl()
+                        wahl.speichern()
+                        hinweis = "Lokale Auswahl aufgehoben."
+                    }
+                }
+                if !nova.abgleich.isEmpty { Text(nova.abgleich).font(KP.dm(13)) }
             } footer: {
-                Text("Beim Öffnen und bei Änderungen in der offenen App erhält der Nova-Server bis zu sechs Termine und sechs Erinnerungen. Nur Titel und Zeit. Bei Kalenderfragen im Chat erhält auch die gewählte KI die passenden Daten. Ausschalten sendet einen leeren Überblick. Ohne Verbindung folgt das beim nächsten Öffnen.")
+                Text("Nova bestätigt die Leerung erst nach Rückmeldung des Nova-Servers.")
             }
         }
         .navigationTitle("Meine iCloud-Auswahl")
@@ -96,7 +100,6 @@ struct PrivatwahlAnsicht: View {
             wahl.listen = auswahl
             wahl.listenBis = bis
         }
-        if !wahl.aktiv { wahl.anServer = false }
         wahl.speichern()
         hinweis = "Auswahl gespeichert."
     }
@@ -107,7 +110,7 @@ struct PrivatwahlAnsicht: View {
                 if !erlaubnisse.stand(typ).lesbar { await erlaubnisse.fragen(typ) }
                 erlaubnisse.auffrischen()
                 guard erlaubnisse.stand(typ).lesbar else {
-                    hinweis = "Erlaube Nova in den iPhone-Einstellungen den vollständigen Lesezugriff."
+                    hinweis = "Zum Lesen verlangt iOS vollen Zugriff. Nova liest nur deine Auswahl."
                     return
                 }
                 dialog = typ

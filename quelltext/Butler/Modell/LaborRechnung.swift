@@ -67,3 +67,60 @@ extension LaborRechnung {
         return (cent > 0 ? "+" : "−") + euro(Double(abs(cent)) / 100) + " seit Tag 1"
     }
 }
+
+extension LaborRechnung {
+    private static func datumUTC(_ datum: Date) -> String {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "de_DE")
+        f.timeZone = TimeZone(secondsFromGMT: 0)!
+        f.dateFormat = "dd.MM.yyyy"
+        return f.string(from: datum)
+    }
+
+    static func heutigerStand(_ labor: StandGesamt.Labor, jetzt: Date) -> Bool {
+        labor.bis == datumUTC(jetzt) && labor.berechnet == labor.bis
+    }
+
+    // Frische des übertragenen Gesamtstands und des UTC-Tages getrennt prüfen.
+    static func aktuellePruefung(_ labor: StandGesamt.Labor, bestaetigt: Bool,
+                                 jetzt: Date) -> StandGesamt.Labor.Tagespruefung? {
+        guard bestaetigt, heutigerStand(labor, jetzt: jetzt), let p = labor.tagespruefung,
+              p.beschlossen > 0 else { return nil }
+        let beschlossen = Date(timeIntervalSince1970: Double(p.beschlossen))
+        guard beschlossen <= jetzt, datumUTC(beschlossen) == labor.bis,
+              p.kursdatum == datumUTC(beschlossen.addingTimeInterval(-86400)),
+              p.fuer == datumUTC(beschlossen.addingTimeInterval(86400)),
+              p.bots.map(\.name) == ["Trend", "Momentum"] else { return nil }
+        guard p.bots.allSatisfy({ b in
+            [b.positionen, b.kaeufe, b.verkaeufe, b.gesperrt].allSatisfy { (0...3).contains($0) }
+            && b.kaeufe + b.gesperrt <= 3 - b.positionen && b.verkaeufe <= b.positionen
+        }) else { return nil }
+        return p
+    }
+
+    static func laufstatus(_ labor: StandGesamt.Labor, bestaetigt: Bool, jetzt: Date) -> String {
+        guard bestaetigt else { return "Verbindung oder Laufstatus gerade unklar" }
+        guard heutigerStand(labor, jetzt: jetzt) else { return "Aktueller Tagesstand fehlt" }
+        return aktuellePruefung(labor, bestaetigt: bestaetigt, jetzt: jetzt) != nil
+            ? "Heute geprüft" : "Tagesstand aktuell · Entscheidung nicht übermittelt"
+    }
+
+    static func entscheidung(_ p: StandGesamt.Labor.Tagespruefung, bot: String) -> String? {
+        guard let b = p.bots.first(where: { $0.name == bot }) else { return nil }
+        if b.kaeufe + b.verkaeufe > 0 { return "Für den nächsten Tagesbeginn sind Spielgeld-Wechsel eingeplant." }
+        if b.gesperrt > 0 { return "Keine Wechsel geplant · Wartefrist nach Verkauf aktiv." }
+        if b.positionen == 0 { return "Heute geprüft: kein Kaufsignal. Spielgeld bleibt liegen." }
+        return "Kein Wechsel geplant. Bestehende Spielgeld-Positionen bleiben bestehen."
+    }
+
+    static func laufzeit(_ sekunden: Int) -> String {
+        Date(timeIntervalSince1970: Double(sekunden)).formatted(date: .abbreviated, time: .shortened)
+    }
+
+    static func naechstePruefung(_ p: StandGesamt.Labor.Tagespruefung, jetzt: Date) -> String? {
+        guard let sek = p.naechste_pruefung, Double(sek) > jetzt.timeIntervalSince1970,
+              Double(sek) <= jetzt.timeIntervalSince1970 + 86400 else { return nil }
+        return laufzeit(sek)
+    }
+}

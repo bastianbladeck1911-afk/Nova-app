@@ -13,7 +13,7 @@ struct BankAutoAnsicht: View {
 
             ForEach(Lesevorschau.Dienst.allCases) { dienst in
                 Section {
-                    Label(dienst.rawValue, systemImage: dienst.bild).font(.headline)
+                    Label(dienst.rawValue, systemImage: dienst.bild).font(KP.dm(17,fett: true))
                     if dienst == .bank {
                         Text("Geplant ist nur der verfügbare Betrag eines eigenen Einzelkontos. Das kann den Dispo einschließen. Keine Umsätze und keine Zahlungen.")
                     } else {
@@ -28,7 +28,7 @@ struct BankAutoAnsicht: View {
                         }
                     }
                     if vorschau.beispiel == dienst {
-                        Label("Beispiel mit erfundenen Daten", systemImage: "eye").font(.subheadline)
+                        Label("Beispiel mit erfundenen Daten", systemImage: "eye").font(KP.dm(15))
                         if !vorschau.pausiert {
                             ForEach(vorschau.zeilen) { zeile in
                                 LabeledContent(zeile.id, value: zeile.wert)

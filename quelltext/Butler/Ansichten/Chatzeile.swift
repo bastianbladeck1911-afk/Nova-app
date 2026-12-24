@@ -10,6 +10,8 @@ struct Chatzeile: View {
     let bereit: Bool
     @Binding var text: String
     var gedanken = false
+    var mikrofonStart = false
+    @State private var verarbeitet = false
     /// Schickt den Text an Nova (zweiter Wert: wurde er gesprochen?). Nur sofort verarbeitete Befehle dürfen die Zeile gleich leeren.
     let senden: (String, Bool) -> Bool
 
@@ -28,7 +30,7 @@ struct Chatzeile: View {
     }
 
     private var farbe: Tiefblau { .fuer(schema) }
-    private var platzhalter: String { gedanken ? "Was geht dir durch den Kopf?" : "Schreib an Nova" }
+    private var platzhalter: String { gedanken ? "Was geht dir durch den Kopf?" : "Frag Nova …" }
     private var leer: Bool { Gespraech.bereinigt(text).isEmpty }
 
     private var knopf: Knopf {
@@ -42,7 +44,7 @@ struct Chatzeile: View {
             if text.count > 160 && !zuhoerer.hoert && !zuhoerer.wartet {
                 Button { gross = true; tippt.wrappedValue = false } label: {
                     Label("Ganzen Text prüfen · " + String(text.count) + " Zeichen", systemImage: "arrow.up.left.and.arrow.down.right")
-                        .font(.footnote.weight(.semibold))
+                        .font(KP.dm(13,fett: true))
                 }.frame(minHeight: 40)
             }
             HStack(alignment: .bottom, spacing: 12) {
@@ -51,7 +53,7 @@ struct Chatzeile: View {
                           axis: .vertical)
                     .lineLimit(1...5)
                     .focused(tippt)
-                    .font(.body)
+                    .font(KP.dm(17))
                     .foregroundStyle(farbe.tinte)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 15)
@@ -83,14 +85,20 @@ struct Chatzeile: View {
             NavigationStack {
                 VStack(alignment: .leading) {
                     Text(Gespraech.passt(text) ? "Änderungen bleiben im Entwurf." : "Bitte vor dem Senden auf 12.000 Zeichen kürzen.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    TextEditor(text: $text).font(.body).accessibilityLabel("Vollständiger Entwurf")
+                        .font(KP.dm(13)).foregroundStyle(.secondary)
+                    TextEditor(text: $text).font(KP.dm(17)).accessibilityLabel("Vollständiger Entwurf")
                 }.padding().navigationTitle("Dein Text").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { gross = false } } }
             }
         }
         .onChange(of: phase) { _, neu in if neu != .active { gross = false } }
-        .onAppear { sichtbar = true }
+        .onAppear {
+            sichtbar = true
+            guard mikrofonStart, !verarbeitet else { return }
+            verarbeitet = true
+            guard bereit, phase == .active, !zuhoerer.hoert && !zuhoerer.wartet else { return }
+            Task { if sichtbar && phase == .active { await sprechen() } }
+        }
         .onDisappear {
             sichtbar = false
             zuhoerer.abbrechen()
@@ -101,16 +109,14 @@ struct Chatzeile: View {
     }
 
     private var rundknopf: some View {
-        let gefuellt = knopf != .sprechen
         let gesperrt = zuhoerer.wartet || (knopf == .senden && (leer || !bereit || !Gespraech.passt(text)))
         return Button(action: tippen) {
             Image(systemName: symbol)
                 .font(.system(size: 20, weight: .semibold))
                 .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(gefuellt ? farbe.aufAktion : farbe.tinte)
+                .foregroundStyle(farbe.aufAktion)
                 .frame(width: Mass.knopf, height: Mass.knopf)
-                .background(Circle().fill(farbe.aktion).opacity(gefuellt ? 1 : 0))
-                .glasRund()
+                .background(Circle().fill(farbe.aktion))
         }
         .buttonStyle(.plain)
         .disabled(gesperrt)
@@ -151,7 +157,7 @@ struct Chatzeile: View {
                 hinweisText("\(fehlt.titel) ist nicht erlaubt.")
                 NavigationLink(value: fehlt) {
                     Text("Ändern")
-                        .font(.footnote.weight(.semibold))
+                        .font(KP.dm(13,fett: true))
                         .underline()
                         .foregroundStyle(farbe.tinte)
                         .frame(minHeight: Mass.fingerziel)
@@ -162,7 +168,7 @@ struct Chatzeile: View {
 
     private func hinweisText(_ satz: String) -> some View {
         Text(satz)
-            .font(.footnote)
+            .font(KP.dm(13))
             .foregroundStyle(farbe.tinte2)
             .padding(.leading, 20)
     }

@@ -62,8 +62,8 @@ enum Schluesselbund {
     /// Unterschreibt genau diesen Text und gibt die Unterschrift als Hex-Text zurück.
     /// Beim Freigabe-Schlüssel fragt das iPhone dabei von selbst nach Face ID; „anzeige“ steht dann im Fenster.
     /// Nicht auf dem Faden der Oberfläche aufrufen: Das Warten auf Face ID würde sie anhalten.
-    static func unterschreiben(_ text: String, mit art: SchluesselArt, anzeige: String) throws -> String {
-        let kontext = LAContext()
+    static func unterschreiben(_ text: String, mit art: SchluesselArt, anzeige: String,
+                               kontext: LAContext = LAContext()) throws -> String {
         kontext.localizedReason = anzeige
         let suche: [String: Any] = [
             kSecClass as String: kSecClassKey,
@@ -87,6 +87,10 @@ enum Schluesselbund {
 /// Merkt sich die Kopplung (wo Nova wohnt, Fingerabdruck, Kennung, laufende Nummer) im Schlüsselbund des iPhones:
 /// nur auf diesem Gerät, nicht in einer Sicherung. Kein Geheimnis darunter, aber auch nichts für fremde Augen.
 enum Merker {
+    #if DEBUG && APP_TESTS && targetEnvironment(simulator)
+    // Ausschließlich fiktive Prüf-Kopplung im unsignierten Simulatorprozess.
+    static var probe: Kopplung?
+    #endif
     private static let suche: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: "nova.kopplung",
@@ -94,6 +98,9 @@ enum Merker {
     ]
 
     static func lesen() -> Kopplung? {
+        #if DEBUG && APP_TESTS && targetEnvironment(simulator)
+        if let probe { return probe }
+        #endif
         var frage = suche
         frage[kSecReturnData as String] = true
         var fund: CFTypeRef?
@@ -111,6 +118,9 @@ enum Merker {
     }
 
     static func entfernen() {
+        #if DEBUG && APP_TESTS && targetEnvironment(simulator)
+        if probe != nil { probe = nil; return }
+        #endif
         SecItemDelete(suche as CFDictionary)
     }
 }

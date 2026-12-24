@@ -2,13 +2,11 @@ import SwiftUI
 
 enum AppAblauf: String, CaseIterable, Identifiable {
     case morgen = "Morgenübersicht"
-    case abgleich = "Termine automatisch abgleichen"
     case haus = "Licht und Wetter aktualisieren"
     var id: String { rawValue }
     var schluessel: String {
         switch self {
         case .morgen: return "Nova.Ablauf.Morgen"
-        case .abgleich: return "Nova.Ablauf.Abgleich"
         case .haus: return "Nova.Ablauf.Haus"
         }
     }
@@ -27,9 +25,9 @@ private struct AppAblaufZeile: View {
         VStack(alignment: .leading) {
             Toggle(eintrag.rawValue, isOn: $aktiv)
             if aktiv {
-                Button("Entfernen") { aktiv = false }.font(.footnote).frame(minHeight: 40)
+                Button("Entfernen") { aktiv = false }.font(KP.dm(13)).frame(minHeight: 40)
             } else {
-                Button("Wieder hinzufügen") { aktiv = true }.font(.footnote).frame(minHeight: 40)
+                Button("Wieder hinzufügen") { aktiv = true }.font(KP.dm(13)).frame(minHeight: 40)
             }
         }
         .padding(14).glas()
@@ -43,12 +41,12 @@ struct AblaufAuswahl: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Auf diesem iPhone").font(.headline)
+                Text("Auf diesem iPhone").font(KP.dm(17,fett: true))
                 Spacer()
                 Button { auswahl = true } label: { Label("Hinzufügen", systemImage: "plus") }
             }
             ForEach(AppAblauf.allCases) { ablauf in AppAblaufZeile(ablauf) }.id(stand)
-            Text("Diese Aufgaben laufen bei offener App mit deinen Freigaben. Entfernen schaltet sie nur aus. Du kannst sie jederzeit wieder hinzufügen.").font(.footnote)
+            Text("Diese Aufgaben laufen bei offener App mit deinen Freigaben. Entfernen schaltet sie nur aus. Du kannst sie jederzeit wieder hinzufügen.").font(KP.dm(13))
         }
         .confirmationDialog("Aufgabe hinzufügen", isPresented: $auswahl) {
             ForEach(AppAblauf.allCases.filter { !$0.an }) { a in
@@ -71,7 +69,7 @@ struct ServerAblauf: View {
         if Self.erlaubt.contains(eintrag.kennung), let basis = nova.basis, let wahl = basis.zeitwahl {
             VStack(alignment: .leading, spacing: 10) {
                 if let aktiv = wahl[eintrag.kennung] {
-                    Text(aktiv ? "Gewählt · An" : "Gewählt · Aus").font(.footnote)
+                    Text(aktiv ? "Gewählt · An" : "Gewählt · Aus").font(KP.dm(13))
                 }
                 HStack {
                     Button(wahl[eintrag.kennung] == false ? "Hinzufügen" : "An") {

@@ -21,7 +21,7 @@ struct Seitenmenue: View {
                         .accessibilityHidden(true)
                         .transition(.opacity)
 
-                    tafel
+                    ScrollView { tafel }
                         .padding(.top, geo.safeAreaInsets.top + 8)
                         .padding(.bottom, geo.safeAreaInsets.bottom + 8)
                         .frame(width: min(geo.size.width * 0.84, 340), alignment: .topLeading)
@@ -47,8 +47,7 @@ struct Seitenmenue: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("N.O.V.A.")
-                    .font(.subheadline.weight(.medium))
-                    .tracking(5.1)
+                    .font(KP.titel(23)).tracking(-0.8)
                     .foregroundStyle(farbe.tinte2)
                     .accessibilityLabel("Nova")
                 Spacer()
@@ -90,10 +89,10 @@ struct Seitenmenue: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(bereich.titel)
-                    .font(.title2)
+                    .font(KP.titel(23))
                     .foregroundStyle(farbe.tinte)
                 Text(bereich.untertitel)
-                    .font(.subheadline)
+                    .font(KP.dm(15))
                     .foregroundStyle(farbe.tinte2)
                     .multilineTextAlignment(.leading)
             }

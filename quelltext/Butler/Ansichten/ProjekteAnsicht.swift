@@ -13,8 +13,18 @@ struct ProjekteAnsicht: View {
                 if !nova.gekoppelt {
                     VerbindenHinweis(satz: "Hier siehst du, woran Nova für dich baut. Dafür muss die App einmal mit Nova zu Hause verbunden werden.")
                 } else if let projekte = nova.projekte {
-                    if let stand = nova.gesamtstand {
-                        standKacheln(stand)
+                    TimelineView(.everyMinute) { zeit in
+                        if let stand = nova.gesamtstand {
+                            if !stand.frisch(am: zeit.date) {
+                                Text("Stand veraltet oder Zeit unklar. Zuletzt " + stand.aktualisiert)
+                            } else if nova.stand != .verbunden {
+                                Text("Keine aktuelle Verbindung. Bitte erneut prüfen.")
+                            } else {
+                                standKacheln(stand, am: zeit.date)
+                            }
+                        } else {
+                            Text("Der aktuelle Stand fehlt. Bitte erneut laden.")
+                        }
                     }
                     ForEach(projekte) { projekt in
                         karte(projekt)
@@ -45,7 +55,7 @@ struct ProjekteAnsicht: View {
     }
 
     /// Die Kacheln der Seite „Stand“: wartet auf dich, läuft, Haus, Stand der Daten. Nur Anzeige.
-    private func standKacheln(_ stand: StandGesamt) -> some View {
+    private func standKacheln(_ stand: StandGesamt, am jetzt: Date) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if !nova.fragen.isEmpty {
                 kachel("Wartet auf deine Antwort", symbol: "questionmark.circle",
@@ -58,27 +68,37 @@ struct ProjekteAnsicht: View {
                 kachel("Aufträge, an denen Nova arbeitet", symbol: "paperplane",
                        zeilen: auftraege.liste.map { $0.zeit + ": " + $0.text }, zahl: auftraege.anzahl)
             }
-            if leer(stand) {
-                Text(verbatim: "Im Moment ist nichts offen. Alles in Ordnung.")
-                    .font(.subheadline)
+            if !stand.vollstaendig {
+                Text("Angaben fehlen. Offene Vorgänge sind nur teilweise bekannt.")
+            } else if !nova.weggelegt.isEmpty || !nova.auftragsliste.offen.isEmpty ||
+                        (stand.karten?.anzahl ?? 0) > nova.fragen.count {
+                Text("Weitere Karten warten im Gespräch auf dich.")
+            } else if nova.nachrichtUnbestaetigt {
+                Text("Eine Nachricht ist noch nicht bestätigt. Bitte im Gespräch nachsehen.")
+            } else if nova.kartenstandFehlt {
+                Text("Offene Karten noch nicht vollständig geprüft. Bitte im Gespräch aktualisieren.")
+            } else if nova.keineOffenenVorgaenge(stand, am: jetzt) {
+                Text("Keine offenen Fragen oder Aufträge gemeldet.")
+                    .font(KP.dm(15))
                     .foregroundStyle(farbe.tinte)
             }
             if let wartet = stand.wartet, wartet > 0 {
                 kachel("Erledigt, wartet auf den richtigen Zeitpunkt", symbol: "hourglass", zeilen: [], zahl: wartet)
             }
-            if let gesundheit = stand.gesundheit {
-                kachel(gesundheit.stufe == "gut" ? "Mini-PC: alles gut" : (gesundheit.stufe == "warnung" ? "Mini-PC: Bitte nachsehen" : "Mini-PC: Etwas ist auffällig"),
-                       symbol: "heart.text.square",
-                       zeilen: gesundheit.stufe == "gut" ? [] : (gesundheit.auffaellig.isEmpty ? ["Genaueres ist nicht bekannt."] : gesundheit.auffaellig), zahl: nil)
+            if let gesundheit = stand.gesundheit, !gesundheit.zeit.isEmpty {
+                if stand.ohneBefund(am: jetzt) {
+                    Text("Letzte Serverprüfung ohne Befund · " + gesundheit.zeit)
+                } else if gesundheit.stufe == "hinweis" || !gesundheit.auffaellig.isEmpty {
+                    kachel("Nova-Server prüfen", symbol: "heart.text.square",
+                           zeilen: gesundheit.auffaellig.isEmpty ? ["Genaueres ist nicht bekannt."] : gesundheit.auffaellig, zahl: nil)
+                } else {
+                    Text("Serverprüfung zu alt oder unklar. Zuletzt " + gesundheit.zeit)
+                }
             }
-            Text(verbatim: (stand.veraltet ? "Achtung: Diese Angaben sind nicht mehr frisch (zuletzt " + stand.aktualisiert + ")" : "Stand von " + stand.aktualisiert))
-                .font(.footnote)
+            Text("Stand von " + stand.aktualisiert)
+                .font(KP.dm(13))
                 .foregroundStyle(farbe.tinte2)
         }
-    }
-
-    private func leer(_ stand: StandGesamt) -> Bool {
-        nova.fragen.isEmpty && (stand.fragen?.anzahl ?? 0) == 0 && (stand.auftraege?.anzahl ?? 0) == 0
     }
 
     private func kachel(_ titel: String, symbol: String, zeilen: [String], zahl: Int?) -> some View {
@@ -89,18 +109,18 @@ struct ProjekteAnsicht: View {
                     .foregroundStyle(farbe.tinte2)
                     .accessibilityHidden(true)
                 Text(verbatim: titel)
-                    .font(.body.weight(.semibold))
+                    .font(KP.dm(17,fett: true))
                     .foregroundStyle(farbe.tinte)
                 if let zahl {
                     Spacer()
                     Text(verbatim: String(zahl))
-                        .font(.body.weight(.semibold))
+                        .font(KP.dm(17,fett: true))
                         .foregroundStyle(farbe.tinte2)
                 }
             }
             if !zeilen.isEmpty {
                 Text(verbatim: zeilen.joined(separator: "\n"))
-                    .font(.subheadline)
+                    .font(KP.dm(15))
                     .foregroundStyle(farbe.tinte)
             }
         }
@@ -114,17 +134,17 @@ struct ProjekteAnsicht: View {
         let form = RoundedRectangle(cornerRadius: Mass.eckeGlas, style: .continuous)
         return VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: projekt.name)
-                .font(.body.weight(.semibold))
+                .font(KP.dm(17,fett: true))
                 .foregroundStyle(farbe.tinte)
             Text(verbatim: projekt.stand)
-                .font(.footnote.weight(.semibold))
+                .font(KP.dm(13,fett: true))
                 .foregroundStyle(farbe.tinte2)
             Text(verbatim: projekt.kurz)
-                .font(.subheadline)
+                .font(KP.dm(15))
                 .foregroundStyle(farbe.tinte)
             if !projekt.weiter.isEmpty {
                 Text(verbatim: "Als Nächstes: " + projekt.weiter)
-                    .font(.subheadline)
+                    .font(KP.dm(15))
                     .foregroundStyle(farbe.tinte2)
             }
         }
