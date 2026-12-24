@@ -100,16 +100,31 @@ def deckung(tree, erwartet):
         ergebnis.append("Nicht zuordenbare Testknoten vorhanden; Namen nicht ausgegeben.")
     return ergebnis
 
+# Nur bekannte feste Marken aus synthetischen Testquellen. Keine unbekannte Nachricht, kein Pfad, keine Werte.
+PRUEFMARKEN = {
+    "R12-READPATH-PURE", "R12-READPATH-TYPE", "R12-BACKUP-BEFORE-WRITE",
+    "R12-READONLY-VALID", "R12-READONLY-ABSENT", "R12-READONLY-ACK", "R12-READONLY-COLD", "R12-READONLY-RETRY",
+    "R12-CORRUPT-VALID", "R12-CORRUPT-ACK", "R12-CORRUPT-COLD", "R12-CORRUPT-RETRY", "R12-UI-REPAIRED-BUTTON",
+}
+ZUSTAENDE = "KEINE|UNKLAR|VERFALLEN"
+
 def lebenszyklus(logtext,summary,erwartet):
     alle=erwartete_pruefen(erwartet)
     # Nur feste, bekannte Kategorien. Originaltexte/Suffixe nie ausgeben.
     kategorien=set()
+    marken=set()
     def suchen(text):
         if type(text) is not str:
             return
+        beschraenkt = text[:8000]
         for label,pat in KATEGORIEN:
-            if re.search(pat,text[:8000],re.I):
+            if re.search(pat,beschraenkt,re.I):
                 kategorien.add(label)
+        for marke in PRUEFMARKEN:
+            match = re.search(r"(?<![A-Z0-9_-])"+re.escape(marke)+r"(?![A-Z0-9_-])(?: IST-("+ZUSTAENDE+r") SOLL-("+ZUSTAENDE+r")(?![A-Z0-9_-]))?",beschraenkt)
+            if match:
+                # Die beiden Werte stammen ausschließlich aus der dreiwertigen Testenum, nicht aus ungefilterten Logs.
+                marken.add((marke,match.group(1) or "",match.group(2) or ""))
     for zeile in logtext.splitlines():
         suchen(zeile)
     if type(summary) is dict:
@@ -131,6 +146,8 @@ def lebenszyklus(logtext,summary,erwartet):
     else:
         ergebnis=[]
     ergebnis.extend("Mögliche Kategorie erkannt: "+label+"." for label in sorted(kategorien))
+    for marke,ist,soll in sorted(marken):
+        ergebnis.append("Synthetische Prüfmarke: "+marke+("; Ist "+ist+", Soll "+soll if ist and soll else "")+".")
     if not kategorien:
         ergebnis.append("Keine eindeutig klassifizierbare Lifecycle- oder Assertion-Meldung.")
     return ergebnis

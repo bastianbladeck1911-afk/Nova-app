@@ -118,7 +118,10 @@ final class UmstellungBedienungTests: XCTestCase {
         }
         online("-umstellprobe-schaden3")
         onlineKarte(titel)
-        XCTAssertTrue(element("umstellung-verstanden").exists)
+        let verstanden = app.buttons.matching(identifier:"umstellung-verstanden").firstMatch
+        // Die echte SwiftUI-Liste kann die Schaltfläche unterhalb des sichtbaren Ausschnitts zeichnen.
+        XCTAssertTrue(hinrollen(verstanden) || hinrollen(verstanden, hoch:false), "R12-UI-REPAIRED-BUTTON")
+        XCTAssertTrue(verstanden.wait(for: \.isHittable, toEqual:true, timeout:20), "R12-UI-REPAIRED-BUTTON")
         schliessen()
         let lokal = offline("-umstellprobe-schaden4")
         keinHinweis("reparierter Stand noch gesperrt")

@@ -188,7 +188,7 @@ final class Nova: ObservableObject {
     /// Eben gekoppelt: Die Kopplung beginnt mit einem eigenen, leeren Stand und merkt sich, seit wann es sie gibt.
     /// Was unter demselben Namen noch lag, gehört nicht zu ihr und wird ersetzt. Sendet nichts.
     private func umstellungNeuGekoppelt() {
-        guard let ort = try? Umstellungshinweis.datei(umstellungName(kopplung)) else { return umstellungLaden() }
+        guard let ort = try? Umstellungshinweis.leseort(umstellungName(kopplung)) else { return umstellungLaden() }
         let neu = Umstellungshinweis(gekoppelt: Int(raumUhr().timeIntervalSince1970))
         umstellungOrt = ort
         umstellung = neu
@@ -202,10 +202,17 @@ final class Nova: ObservableObject {
 
     private func umstellungLaden() {
         let name = umstellungName(kopplung)
-        guard !name.isEmpty, let ort = try? Umstellungshinweis.datei(name) else {
+        guard !name.isEmpty else {
             umstellungOrt = nil
             umstellungNeuSchreiben = false
             if umstellung != Umstellungshinweis() { umstellung = Umstellungshinweis() }
+            return
+        }
+        guard let ort = try? Umstellungshinweis.leseort(name) else {
+            // Eine bestätigte Kopplung mit ungeklärter Ablage darf nie „nichts gewesen“ anzeigen.
+            umstellungOrt = nil
+            umstellungNeuSchreiben = false
+            umstellung = .unlesbar
             return
         }
         guard ort != umstellungOrt else { return }

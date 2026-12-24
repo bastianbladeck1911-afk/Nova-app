@@ -508,6 +508,72 @@ final class UmstellungTests: XCTestCase {
         try leeren(bindung)
     }
 
+    /// Feste synthetische Zustandsmarke: Die CI darf nur diese drei Kategorien und den bekannten Testpunkt ausgeben.
+    private func pruefAnzeige(_ ist: Umstellungshinweis.Anzeige, _ soll: Umstellungshinweis.Anzeige,
+                              _ marke: String, file: StaticString = #filePath, line: UInt = #line) {
+        func art(_ a: Umstellungshinweis.Anzeige) -> String {
+            switch a {
+            case .keine: return "KEINE"
+            case .unklar: return "UNKLAR"
+            case .verfallen: return "VERFALLEN"
+            }
+        }
+        XCTAssertEqual(ist, soll, "\(marke) IST-\(art(ist)) SOLL-\(art(soll))", file:file, line:line)
+    }
+
+    func testLeseortBleibtReinUndSchreibschutzVerdecktNichts() throws {
+        let bindung = "Umstellung-Leseort-" + UUID().uuidString
+        let ort = try Umstellungshinweis.datei(bindung)
+        let fm = FileManager.default
+        let ordner = ort.deletingLastPathComponent().path
+        let original = Data("{".utf8)
+        try original.write(to: ort)
+        defer { try? fm.setAttributes([.posixPermissions: NSNumber(value: 0o755)], ofItemAtPath: ordner); try? fm.removeItem(at: ort) }
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o555)], ofItemAtPath: ordner)
+        let vorher = try fm.contentsOfDirectory(atPath: ordner).sorted()
+        let attributes = try fm.attributesOfItem(atPath: ordner)
+        let lesbar = try Umstellungshinweis.leseort(bindung)
+        XCTAssertEqual(lesbar, ort, "R12-READPATH-PURE")
+        pruefAnzeige(Umstellungshinweis.lesen(lesbar).anzeige, .unklar, "R12-READPATH-PURE")
+        XCTAssertEqual(try Data(contentsOf: ort), original, "R12-READPATH-PURE")
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: ordner).sorted(), vorher, "R12-READPATH-PURE")
+        XCTAssertEqual(try fm.attributesOfItem(atPath: ordner)[.posixPermissions] as? NSNumber, attributes[.posixPermissions] as? NSNumber)
+        let fehlend = try Umstellungshinweis.leseort(bindung + "-fehlt")
+        XCTAssertFalse(fm.fileExists(atPath: fehlend.path))
+        pruefAnzeige(Umstellungshinweis.lesen(fehlend).anzeige, .keine, "R12-READPATH-PURE")
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: ordner).sorted(), vorher, "R12-READPATH-PURE")
+    }
+
+    func testBackupAusschlussVorSchreibenUndFalscherDateityp() throws {
+        // Ausschließlich eigener temporärer Ordner, nie die gemeinsame App-Ablage oder ein echtes Konto.
+        let fm = FileManager.default
+        let basis = try fm.url(for:.applicationSupportDirectory, in:.userDomainMask, appropriateFor:nil, create:true)
+        let ordner = basis.appendingPathComponent("Umstellung-Probe-" + UUID().uuidString, isDirectory:true)
+        let ort = ordner.appendingPathComponent("probe.json")
+        try fm.createDirectory(at:ordner, withIntermediateDirectories:true)
+        defer { try? fm.removeItem(at:ordner) }
+        var h = Umstellungshinweis(); h.uebernehmen(vermerk(a,2000))
+        #if os(iOS)
+        var verzeichnis = ordner
+        var werte = URLResourceValues(); werte.isExcludedFromBackup = false
+        try verzeichnis.setResourceValues(werte)
+        XCTAssertNotEqual(try verzeichnis.resourceValues(forKeys:[.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+        #endif
+        try h.sichern(ort)
+        #if os(iOS)
+        let frisch = URL(fileURLWithPath:ordner.path,isDirectory:true)
+        XCTAssertEqual(try frisch.resourceValues(forKeys:[.isExcludedFromBackupKey]).isExcludedFromBackup, true, "R12-BACKUP-BEFORE-WRITE")
+        #endif
+        let bytes = try Data(contentsOf:ort)
+        let falsch = ordner.appendingPathComponent("falsch.json")
+        try fm.createDirectory(at:falsch, withIntermediateDirectories:false)
+        pruefAnzeige(Umstellungshinweis.lesen(falsch).anzeige, .unklar, "R12-READPATH-TYPE")
+        let link = ordner.appendingPathComponent("link.json")
+        try fm.createSymbolicLink(at:link, withDestinationURL:ort)
+        pruefAnzeige(Umstellungshinweis.lesen(link).anzeige, .unklar, "R12-READPATH-TYPE")
+        XCTAssertEqual(try Data(contentsOf:ort), bytes)
+    }
+
     /// Der Ordner der Ablage lässt kein Schreiben zu (wie bei vollem Speicher). Nichts gilt als gespeichert oder
     /// bestätigt; sobald es wieder geht, holt der nächste Abruf das Schreiben nach, ohne dass sich etwas geändert hat.
     @MainActor
@@ -523,15 +589,15 @@ final class UmstellungTests: XCTestCase {
         defer { try? fm.setAttributes([.posixPermissions: NSNumber(value: 0o755)], ofItemAtPath: ordner) }
         l.antworten = [anfang, basis, verlauf, fragen("", feld(a, 2000))]
         await n.anmelden()
-        XCTAssertEqual(n.umstellung.anzeige, .verfallen(kennung: a, zeit: 2000))
-        XCTAssertFalse(fm.fileExists(atPath: ort.path), "Der Schreibschutz des Tests greift")
+        pruefAnzeige(n.umstellung.anzeige, .verfallen(kennung: a, zeit: 2000), "R12-READONLY-VALID")
+        XCTAssertFalse(fm.fileExists(atPath: ort.path), "R12-READONLY-ABSENT")
         n.umstellungVerstanden(a)
-        XCTAssertEqual(n.umstellung.anzeige, .verfallen(kennung: a, zeit: 2000))
-        XCTAssertEqual(n.meldung, "Das ließ sich nicht speichern. Der Hinweis bleibt stehen.")
+        pruefAnzeige(n.umstellung.anzeige, .verfallen(kennung: a, zeit: 2000), "R12-READONLY-VALID")
+        XCTAssertEqual(n.meldung, "Das ließ sich nicht speichern. Der Hinweis bleibt stehen.", "R12-READONLY-ACK")
         l.antworten = [verlauf, fragen("", feld(a, 2000))]            // weiter geschützt: weiter nichts gespeichert, Hinweis steht
         await n.auffrischen()
         XCTAssertFalse(fm.fileExists(atPath: ort.path))
-        XCTAssertEqual(n.umstellung.anzeige, .verfallen(kennung: a, zeit: 2000))
+        pruefAnzeige(n.umstellung.anzeige, .verfallen(kennung: a, zeit: 2000), "R12-READONLY-VALID")
         // Kaltstart ohne Netz: Es wurde nie etwas gespeichert, also auch keine Bestätigung. Mit dem nächsten Abruf steht der Hinweis wieder.
         let l2 = UmstellLeitung()
         let kalt = Nova(simuliertMit: l2, testbindung: bindung)
@@ -539,12 +605,12 @@ final class UmstellungTests: XCTestCase {
         XCTAssertFalse(Umstellungshinweis.lesen(ort).verstanden)
         l2.antworten = [anfang, basis, verlauf, fragen("", feld(a, 2000))]
         await kalt.anmelden()
-        XCTAssertEqual(kalt.umstellung.anzeige, .verfallen(kennung: a, zeit: 2000))
+        pruefAnzeige(kalt.umstellung.anzeige, .verfallen(kennung: a, zeit: 2000), "R12-READONLY-COLD")
         // Schreiben geht wieder. Derselbe Vermerk noch einmal, nichts hat sich geändert: Trotzdem wird jetzt gespeichert.
         try fm.setAttributes([.posixPermissions: NSNumber(value: 0o755)], ofItemAtPath: ordner)
         l.antworten = [verlauf, fragen("", feld(a, 2000))]
         await n.auffrischen()
-        XCTAssertEqual(Umstellungshinweis.lesen(ort).anzeige, .verfallen(kennung: a, zeit: 2000), "nachgeholt")
+        pruefAnzeige(Umstellungshinweis.lesen(ort).anzeige, .verfallen(kennung: a, zeit: 2000), "R12-READONLY-RETRY")
         n.umstellungVerstanden(a)
         XCTAssertEqual(Nova(simuliertMit: UmstellLeitung(), testbindung: bindung).umstellung.anzeige, .keine)
         for art in l.arten + l2.arten { XCTAssertTrue(erlaubteArten.contains(art), art) }
@@ -856,39 +922,39 @@ final class UmstellungTests: XCTestCase {
         defer { try? fm.setAttributes([.posixPermissions: NSNumber(value: 0o755)], ofItemAtPath: ordner) }
         l.antworten = [anfang, basis, verlauf, fragen("", feld(a, 2000))]
         await n.anmelden()
-        XCTAssertEqual(n.umstellung.anzeige, .verfallen(kennung: a, zeit: 2000), "Der gültige Vermerk steht sichtbar da")
+        pruefAnzeige(n.umstellung.anzeige, .verfallen(kennung: a, zeit: 2000), "R12-CORRUPT-VALID")
         XCTAssertEqual(try Data(contentsOf: ort), original, "Das Schreiben scheiterte, das Original liegt unverändert da")
         n.umstellungVerstanden(a)
-        XCTAssertEqual(n.umstellung.anzeige, .verfallen(kennung: a, zeit: 2000), "Ohne gespeicherte Bestätigung bleibt er stehen")
-        XCTAssertEqual(n.meldung, Nova.umstellungNichtGespeichert)
+        pruefAnzeige(n.umstellung.anzeige, .verfallen(kennung: a, zeit: 2000), "R12-CORRUPT-ACK")
+        XCTAssertEqual(n.meldung, Nova.umstellungNichtGespeichert, "R12-CORRUPT-ACK")
         XCTAssertEqual(try Data(contentsOf: ort), original)
         // Neustart bei weiter gesperrter Ablage, der Dienst meldet nichts: „nicht prüfbar“, nie „nichts gewesen“.
         let l2 = UmstellLeitung()
         let kalt = Nova(simuliertMit: l2, testbindung: bindung)
-        XCTAssertEqual(kalt.umstellung.anzeige, .unklar)
+        pruefAnzeige(kalt.umstellung.anzeige, .unklar, "R12-CORRUPT-COLD")
         l2.antworten = [anfang, basis, verlauf, fragen()]
         await kalt.anmelden()
-        XCTAssertEqual(kalt.umstellung.anzeige, .unklar)
+        pruefAnzeige(kalt.umstellung.anzeige, .unklar, "R12-CORRUPT-COLD")
         // Schreiben geht wieder. Ohne gültigen Vermerk wird trotzdem nichts geschrieben.
         try fm.setAttributes([.posixPermissions: NSNumber(value: 0o755)], ofItemAtPath: ordner)
         l2.antworten = [verlauf, fragen("", #","umstellung":{"zustand":"unklar"}"#)]
         await kalt.auffrischen()
         l2.antworten = [verlauf, fragen()]
         await kalt.auffrischen()
-        XCTAssertEqual(kalt.umstellung.anzeige, .unklar)
+        pruefAnzeige(kalt.umstellung.anzeige, .unklar, "R12-CORRUPT-COLD")
         XCTAssertEqual(try Data(contentsOf: ort), original)
         XCTAssertEqual(try ablage(bindung), [bindung + ".json"], "Kein halber oder zusätzlicher Stand in der Ablage")
         // Mit dem gültigen Vermerk gelingt die Wiederherstellung, sichtbar und unbestätigt.
         l2.antworten = [verlauf, fragen("", feld(a, 2000))]
         await kalt.auffrischen()
         XCTAssertEqual(kalt.umstellung.anzeige, .verfallen(kennung: a, zeit: 2000))
-        XCTAssertEqual(Umstellungshinweis.lesen(ort).anzeige, .verfallen(kennung: a, zeit: 2000))
+        pruefAnzeige(Umstellungshinweis.lesen(ort).anzeige, .verfallen(kennung: a, zeit: 2000), "R12-CORRUPT-RETRY")
         XCTAssertFalse(Umstellungshinweis.lesen(ort).verstanden)
         // Die erste Instanz hatte den gültigen Stand nur im Speicher: Sie holt das Schreiben beim nächsten Abruf nach.
         try original.write(to: ort)
         l.antworten = [verlauf, fragen()]
         await n.auffrischen()
-        XCTAssertEqual(Umstellungshinweis.lesen(ort).anzeige, .verfallen(kennung: a, zeit: 2000))
+        pruefAnzeige(Umstellungshinweis.lesen(ort).anzeige, .verfallen(kennung: a, zeit: 2000), "R12-CORRUPT-RETRY")
         XCTAssertFalse(Umstellungshinweis.lesen(ort).verstanden)
         for art in l.arten + l2.arten { XCTAssertTrue(erlaubteArten.contains(art), art) }
         try leeren(bindung)

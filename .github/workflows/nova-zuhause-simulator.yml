@@ -2,12 +2,12 @@ name: Nova Zuhause - unsigned simulator
 on:
   push:
     branches:
-      - probe/nova-zuhause-2412-r12
+      - probe/nova-zuhause-2412-r12-reparatur
 permissions:
   contents: read
 jobs:
   simulator:
-    if: github.repository == 'bastianbladeck1911-afk/Nova-app' && github.event.repository.private == false && github.event.repository.fork == false && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/probe/nova-zuhause-2412-r12' && github.event.created == true && github.run_attempt == 1
+    if: github.repository == 'bastianbladeck1911-afk/Nova-app' && github.event.repository.private == false && github.event.repository.fork == false && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/probe/nova-zuhause-2412-r12-reparatur' && github.event.created == true && github.run_attempt == 1
     name: Simulator (${{ matrix.variante }})
     strategy:
       fail-fast: false

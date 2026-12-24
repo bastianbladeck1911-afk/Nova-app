@@ -11,7 +11,7 @@ import sys
 WURZEL = Path(__file__).resolve().parents[1]
 QUELLE = WURZEL / "quelltext"
 MANIFEST = Path(__file__).with_name("nova_simulator_manifest.json")
-ZIELE = {"ButlerTests": 235, "ButlerUITests": 10}
+ZIELE = {"ButlerTests": 237, "ButlerUITests": 10}
 VARIANTEN = {"normal": 1, "heim": 2}
 LISTE_LIMIT = 60
 BOOT_LIMIT = 600
@@ -102,6 +102,8 @@ PFLICHT = {
     "testTrennenInGetrenntenProzessen",
     "testUnterbrocheneSpeicherungLaesstBeschaedigtesOriginalLiegen",
     "testWurzelwegZeigtHinweisErstNachLokalerOeffnung",
+    "testBackupAusschlussVorSchreibenUndFalscherDateityp",
+    "testLeseortBleibtReinUndSchreibschutzVerdecktNichts",
 }
 
 class PruefFehler(ValueError):

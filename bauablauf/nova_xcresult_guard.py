@@ -17,6 +17,16 @@ def baum(*knoten):
     return {"testNodes":[{"nodeType":"Test Suite","children":[{"nodeType":"Test Case","name":name+"()","result":stand} for name,stand in knoten]}]}
 
 class SichereDiagnose(unittest.TestCase):
+    def test_nur_feste_synthetische_pruefmarken(self):
+        summary={"result":"Failed","testFailures":[{"testIdentifier":"ButlerTests/Probe/testA()",
+                 "failureText":"XCTAssertEqual failed R12-READONLY-VALID IST-KEINE SOLL-VERFALLEN /privat/BEISPIEL-GEHEIM-ABC"}]}
+        r=diagnose(summary,baum(("testA","Failed")),"R12-UNBEKANNT IST-TOKEN SOLL-FREMD\nR12-CORRUPT-COLD-FOO\nR12-UI-REPAIRED-BUTTON /secret/",ERW)
+        s="\n".join(r)
+        self.assertIn("Synthetische Prüfmarke: R12-READONLY-VALID; Ist KEINE, Soll VERFALLEN.",s)
+        self.assertIn("Synthetische Prüfmarke: R12-UI-REPAIRED-BUTTON.",s)
+        for fremd in ("BEISPIEL-GEHEIM-ABC","/privat/","/secret/","R12-UNBEKANNT","R12-CORRUPT-COLD-FOO","IST-TOKEN"):
+            self.assertNotIn(fremd,s)
+
     def test_ui_nicht_dokumentiert(self):
         r=diagnose({"result":"Failed","totalTestCount":2,"passedTests":2},baum(("testA","Passed"),("testWeiter","Passed")),"",ERW)
         s="\n".join(r)

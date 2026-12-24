@@ -177,20 +177,43 @@ struct Umstellungshinweis: Codable, Equatable {
         return kennung == nil && zeit == nil && !verstanden
     }
 
-    static func datei(_ geraet: String) throws -> URL {
+    /// Reine Namensauflösung. Auch ein schreibgeschützter Ordner muss gelesen werden können.
+    /// Vor dem Lesen nie Ordner erzeugen, Backup-Metadaten ändern oder Dateien öffnen.
+    static func leseort(_ geraet: String) throws -> URL {
         guard !geraet.isEmpty, geraet.count <= 100, geraet.utf8.allSatisfy({
             (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 45
-        }) else { throw Fehler.ablage }
+        }), let basis = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        else { throw Fehler.ablage }
+        return basis.appendingPathComponent("Umstellung", isDirectory: true).appendingPathComponent(geraet + ".json")
+    }
+
+    /// Nur vor einem tatsächlichen Schreiben: Ordner anlegen und Backup-Ausschluss sicherstellen.
+    /// Ist der Ausschluss schon gesetzt, wird keine Metadatenänderung angestoßen.
+    private static func ablageVorbereiten(_ datei: URL) throws {
         let fm = FileManager.default
-        let basis = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        var ort = basis.appendingPathComponent("Umstellung", isDirectory: true)
-        try fm.createDirectory(at: ort, withIntermediateDirectories: true)
+        var ordner = datei.deletingLastPathComponent()
+        if !fm.fileExists(atPath: ordner.path) {
+            try fm.createDirectory(at: ordner, withIntermediateDirectories: true)
+        }
+        guard (try fm.attributesOfItem(atPath: ordner.path))[.type] as? FileAttributeType == .typeDirectory
+        else { throw Fehler.ablage }
         #if os(iOS)
-        var werte = URLResourceValues()
-        werte.isExcludedFromBackup = true
-        try ort.setResourceValues(werte)
+        if try ordner.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup != true {
+            var werte = URLResourceValues()
+            werte.isExcludedFromBackup = true
+            try ordner.setResourceValues(werte)
+            let gepruefterOrdner = URL(fileURLWithPath: ordner.path, isDirectory: true)
+            guard try gepruefterOrdner.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true
+            else { throw Fehler.ablage }
+        }
         #endif
-        return ort.appendingPathComponent(geraet + ".json")
+    }
+
+    /// Anlegen für ausdrücklich schreibende Aufrufer. Lesende Wege benutzen nur leseort.
+    static func datei(_ geraet: String) throws -> URL {
+        let ort = try leseort(geraet)
+        try ablageVorbereiten(ort)
+        return ort
     }
 
     /// Trennen: entfernt genau die eine Hinweisdatei dieser Kopplung und sonst nichts. Nur eine gewöhnliche kleine
@@ -198,7 +221,7 @@ struct Umstellungshinweis: Codable, Equatable {
     /// Antwort: Liegt danach keine Hinweisdatei dieser Kopplung mehr da?
     @discardableResult
     static func entfernen(_ geraet: String) -> Bool {
-        guard let ort = try? datei(geraet) else { return false }
+        guard let ort = try? leseort(geraet) else { return false }
         let fm = FileManager.default
         guard let merkmale = try? fm.attributesOfItem(atPath: ort.path) else { return !fm.fileExists(atPath: ort.path) }
         guard merkmale[.type] as? FileAttributeType == .typeRegular,
@@ -209,8 +232,18 @@ struct Umstellungshinweis: Codable, Equatable {
     /// Fehlt die Datei, gibt es noch keinen Stand. Ist sie da, aber nicht lesbar, gilt „beschädigt“ (Anzeige
     /// „nicht prüfbar“), nie „nichts gewesen“. Gelesen wird nur; die beschädigte Datei bleibt, wie sie ist.
     static func lesen(_ ort: URL) -> Self {
-        guard FileManager.default.fileExists(atPath: ort.path) else { return Self() }
-        guard let daten = try? Data(contentsOf: ort), daten.count <= 2_000,
+        // Datei fehlt ist nur dann „noch kein Stand“, wenn das System tatsächlich ENOENT meldet.
+        // Keine Entwarnung bei fehlenden Rechten, falschem Dateityp oder sonstigen Lesefehlern.
+        let merkmale: [FileAttributeKey: Any]
+        do { merkmale = try FileManager.default.attributesOfItem(atPath: ort.path) }
+        catch let fehler as NSError {
+            if fehler.domain == NSCocoaErrorDomain &&
+               [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(fehler.code) { return Self() }
+            return .unlesbar
+        }
+        guard merkmale[.type] as? FileAttributeType == .typeRegular,
+              let groesse = (merkmale[.size] as? NSNumber)?.intValue, groesse <= 2_000,
+              let daten = try? Data(contentsOf: ort), daten.count <= 2_000,
               let wert = try? JSONDecoder().decode(Self.self, from: daten), wert.schluessig else { return .unlesbar }
         return wert
     }
@@ -219,6 +252,7 @@ struct Umstellungshinweis: Codable, Equatable {
     /// scheinbar gültiger Stand da, und nach dem nächsten Start hieße es „nichts gewesen“.
     func sichern(_ ort: URL) throws {
         guard schluessig else { throw Fehler.ablage }
+        try Self.ablageVorbereiten(ort)
         let daten = try JSONEncoder().encode(self)
         #if os(iOS)
         try daten.write(to: ort, options: [.atomic, .completeFileProtection])
