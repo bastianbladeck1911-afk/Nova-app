@@ -1,0 +1,86 @@
+name: Mondspiel · TEST ONLY · Archivdiagnose einmalig neu
+on:
+  push:
+    branches:
+      - pruefung/mond-archivdiagnose-neu-2412
+permissions: {}
+jobs:
+  archiv:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref_type == 'branch' &&
+      github.event.created == true &&
+      github.event.deleted == false &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.ref == 'refs/heads/pruefung/mond-archivdiagnose-neu-2412' &&
+      github.repository_id == '1495449950' &&
+      github.repository_owner_id == '285071653' &&
+      github.event.repository.private == false &&
+      github.event.repository.fork == false &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.actor_id == github.repository_owner_id
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - name: Exakten öffentlichen Spielbaum ohne Anmeldung laden
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          test "$GITHUB_REF" = refs/heads/pruefung/mond-archivdiagnose-neu-2412
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          git init -q
+          git fetch -q --no-tags --depth=2 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA" 2>/dev/null
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          parent=2fe7e14199103be3788934cacff7f23789175942
+          test "$(git rev-list --parents -n 1 FETCH_HEAD)" = "$GITHUB_SHA $parent"
+          test "$(git rev-parse "$parent^{tree}")" = 3f83a7cce1fe7f38e6e05e380f3d37879d96dd1d
+          test "$(git rev-parse FETCH_HEAD:spiel)" = 1257d5ea5fd95b3827a0125f3edc441de88a3f7f
+          test "$(git rev-parse FETCH_HEAD:archivprobe)" = 42b4cb476f20e1849882273965acb164998d5128
+          test "$(git rev-parse FETCH_HEAD:archivdiagnose)" = f71a40e61337772e412ab6317fec170f5b2975b6
+          paths=$(printf '%s\n' .github/workflows/mond-archivdiagnose-neu.yml)
+          test "$(git diff --name-only --no-renames "$parent" FETCH_HEAD)" = "$paths"
+          git restore --source=FETCH_HEAD --staged --worktree -- archivprobe archivdiagnose spiel
+          git diff --exit-code --quiet FETCH_HEAD -- archivprobe archivdiagnose spiel
+          python3 -IB archivprobe/test_pruefen.py
+          python3 -IB archivdiagnose/test_diagnose.py
+          python3 -B spiel/Tests/regeln.py
+      - name: Unsigniertes Gerätearchiv bauen und lokal prüfen
+        shell: bash
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          ulimit -c 0
+          test "$RUNNER_ARCH" = X64
+          test -x "$DEVELOPER_DIR/usr/bin/xcodebuild"
+          test "$(xcodebuild -version)" = "$(printf 'Xcode 26.3\nBuild version 17C529')"
+          test "$(xcrun --sdk iphoneos --show-sdk-version)" = 26.2
+          work=$(mktemp -d "$RUNNER_TEMP/archivdiagnose.XXXXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          cd spiel
+          curl --proto '=https' --proto-redir '=https' -fsSL -o "$work/gen.zip" "$GITHUB_SERVER_URL/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip" 2>/dev/null
+          echo "ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53  $work/gen.zip" | shasum -a 256 -c --status -
+          unzip -q "$work/gen.zip" -d "$work"
+          "$work/xcodegen/bin/xcodegen" generate >/dev/null 2>&1 || { echo 'Projektbau fehlgeschlagen'; exit 1; }
+          if grep -q PBXShellScriptBuildPhase Spiel.xcodeproj/project.pbxproj; then
+            echo "Unerwartete Skriptphase"; exit 1
+          fi
+          archive="$work/Spiel.xcarchive"
+          xcodebuild archive -project Spiel.xcodeproj -scheme Spiel -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -archivePath "$archive" \
+            -derivedDataPath "$work/Derived" -disableAutomaticPackageResolution \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO DEBUG_INFORMATION_FORMAT=dwarf-with-dsym \
+            MARKETING_VERSION=1.1.0 CURRENT_PROJECT_VERSION=1 >/dev/null 2>&1 || {
+              echo 'Gerätearchiv nicht erstellt'; exit 1;
+            }
+          cd ..
+          git diff --exit-code --quiet FETCH_HEAD -- archivprobe archivdiagnose spiel
+          python3 -IB archivdiagnose/diagnose.py "$archive" spiel/Quellen
