@@ -473,12 +473,51 @@ private struct LokaleAufgabenzeile: View {
     }
 }
 
+/// Der Umstellungshinweis in der lokalen Aufgabenansicht (nur nach Face ID auf diesem iPhone). Gewöhnliche Zeilen
+/// derselben Liste: Sie rollen mit, nichts ist festgeheftet, keine Aufgabe wird verdeckt oder entfernt.
+/// Nur lesen und „Verstanden“. Kein Abruf, kein Wiederholen, keine Nachricht an den Nova-Server.
+struct LokalerUmstellungsAbschnitt: View {
+    let hinweis: Umstellungshinweis
+    @EnvironmentObject private var nova: Nova
+
+    var body: some View {
+        Section {
+            Text(verbatim: hinweis.titel)
+                .font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("umstellungshinweis-lokal")
+            Text(verbatim: hinweis.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("umstellungshinweis-lokal-text")
+            if !hinweis.fuss.isEmpty {
+                Text(verbatim: hinweis.fuss)
+                    .font(.footnote.monospaced())
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if case .verfallen(let kennung, _) = hinweis.anzeige {
+                Button("Verstanden") { nova.umstellungVerstanden(kennung) }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("umstellung-verstanden")
+                    .accessibilityHint("Blendet den Hinweis dauerhaft aus. Es wird nichts gesendet.")
+                if nova.meldung == Nova.umstellungNichtGespeichert {
+                    Text(verbatim: Nova.umstellungNichtGespeichert).font(.footnote)
+                }
+            }
+        }
+    }
+}
+
 struct LokaleAufgabenAnsicht: View {
     @EnvironmentObject private var nova: Nova
+    @Environment(\.scenePhase) private var phase
     @State private var eingabe = ""
     var body: some View {
         NavigationStack {
             List {
+                if let hinweis = nova.umstellungOffen(vordergrund: phase == .active) {
+                    LokalerUmstellungsAbschnitt(hinweis: hinweis)
+                }
                 // Runde 7: Auch ohne Nova-Server ist der Plan „Mein Tag“ erreichbar. Er liegt auf diesem iPhone.
                 LokalerTagAbschnitt()
                 Section("Nur auf diesem iPhone") {

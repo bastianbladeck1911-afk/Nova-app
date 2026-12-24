@@ -88,6 +88,9 @@ struct GespraechAnsicht: View {
                         if let vorschlag = nova.vorschlag {
                             VorschlagKarte(vorschlag: vorschlag)
                         }
+                        if let hinweis = nova.umstellungOffen(vordergrund: phase == .active) {
+                            UmstellungsKarte(hinweis: hinweis)
+                        }
                         ForEach(nova.auftragsliste.sichtbar, id: \.nummer) { karte in
                             AuftragKarteAnsicht(karte: karte)
                                 .disabled(nova.auftragsliste.gesperrt(karte))

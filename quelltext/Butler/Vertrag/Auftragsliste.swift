@@ -53,6 +53,42 @@ struct Auftragsliste {
             }
         }
     }
+    static let nichtBestaetigt = "Der Nova-Server hat den Stand dieser Karte nicht bestätigt."
+    static let vorUmstellung = "Eine Auftragskarte von vor der Umstellung gilt nicht mehr. Nova sendet beim Wechsel nichts erneut. "
+        + "Prüfe frühere Ergebnisse, bevor du den Auftrag noch einmal erteilst."
+    static let vorUmstellungGefuehrt = "Diese Auftragskarte stammt von vor der Umstellung. Keine Freigabe."
+
+    /// Nach einer geprüften Umstellung: Karten von davor, die der Dienst nicht mehr führt, verschwinden.
+    /// Für sie steht der eine Umstellungshinweis. Nichts wird gesendet, nichts als erledigt gemeldet.
+    /// Eine Karte, deren Antwort gerade unterwegs ist, bleibt unberührt.
+    /// hinweisSteht: Der Umstellungshinweis ist gerade zu sehen. Sonst (er ist längst bestätigt) sagt die Liste
+    /// selbst einen Satz, damit keine Karte wortlos verschwindet.
+    mutating func verfallen(vor zeit: Int, bestaetigt liste: Fragen, hinweisSteht: Bool = true) {
+        guard let neu = liste.auftraege, liste.abschluesse != nil else { return }
+        let weg = offen.filter { k in
+            (k.bis ?? 0) <= zeit && !sendet.contains(k.nummer) && !neu.contains { $0.nummer == k.nummer }
+        }.map(\.nummer)
+        guard !weg.isEmpty else { return }
+        for nummer in weg {
+            abgeschlossen.insert(nummer)
+            unklar.remove(nummer)
+            verborgen.remove(nummer)
+            geaendert.remove(nummer)
+        }
+        offen.removeAll { weg.contains($0.nummer) }
+        if !hinweisSteht { hinweis = Self.vorUmstellung } else if hinweis == Self.nichtBestaetigt { hinweis = "" }
+    }
+
+    /// Führt der Dienst eine Karte, deren Gültigkeit vor der gemerkten Umstellung endete, ist das ein Widerspruch
+    /// (etwa ein zurückgespielter älterer Stand). Sie bleibt sichtbar, aber gesperrt: keine Freigabe, keine Antwort.
+    mutating func sperren(vor zeit: Int) {
+        for k in offen where !sendet.contains(k.nummer) {
+            guard let bis = k.bis, bis <= zeit else { continue }
+            unklar.insert(k.nummer)
+            hinweis = Self.vorUmstellungGefuehrt
+        }
+    }
+
     @discardableResult
     mutating func abgleichen(_ liste: Fragen) -> Bool {
         guard let neu = liste.auftraege, let belege = liste.abschluesse else {
@@ -91,7 +127,7 @@ struct Auftragsliste {
         }
         for k in offen where !neu.contains(where: { $0.nummer == k.nummer }) && !sendet.contains(k.nummer) {
             unklar.insert(k.nummer)
-            hinweis = "Der Nova-Server hat den Stand dieser Karte nicht bestätigt."
+            hinweis = Self.nichtBestaetigt
         }
         return true
     }

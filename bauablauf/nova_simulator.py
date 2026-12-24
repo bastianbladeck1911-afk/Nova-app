@@ -11,7 +11,7 @@ import sys
 WURZEL = Path(__file__).resolve().parents[1]
 QUELLE = WURZEL / "quelltext"
 MANIFEST = Path(__file__).with_name("nova_simulator_manifest.json")
-ZIELE = {"ButlerTests": 212, "ButlerUITests": 6}
+ZIELE = {"ButlerTests": 235, "ButlerUITests": 10}
 VARIANTEN = {"normal": 1, "heim": 2}
 LISTE_LIMIT = 60
 BOOT_LIMIT = 600
@@ -75,6 +75,33 @@ PFLICHT = {
     "testTagesblattKaltstartLokal",
     "testTitelsucheWieAmServer",
     "testZugangZuJederUhrzeitUndLokal",
+    "testAblageOhneInhalteUndUnlesbarIstNieLeer",
+    "testFruehereKarteVerschwindetOhneErfolgsmeldungUndOhneAntwort",
+    "testHinweisNachNeustartOfflineUndEinmaligeBestaetigung",
+    "testHoechstensEinHinweisWiederholungUndKonflikte",
+    "testKartenlisteRaeumtNurBestaetigtUndNieEineLaufendeAntwort",
+    "testNeustartInGetrenntenProzessen",
+    "testNurEinVollstaendigerVermerkDieserFassungGilt",
+    "testTexteSindKlarUndBehauptenNichts",
+    "testUnlesbaresFeldIstUnklarUndFehlendesFeldKeineAussage",
+    "testAlteKarteNachBestaetigtemHinweisUndSpaetereWiedereinblendung",
+    "testBeschaedigterStandBleibtBeiFehlendemUndUngueltigemFeld",
+    "testBeschaedigterStandImModellWirdNieLeerUndNieGeschrieben",
+    "testBeschaedigterStandInGetrenntenProzessen",
+    "testBestaetigterHinweisBeiAeltererUndWiederholterMeldung",
+    "testEntfernenNimmtNurDieEineKleineHinweisdatei",
+    "testFalscheIPhoneUhrUnterdruecktKeinenUnbestaetigtenHinweis",
+    "testGueltigerVermerkStelltBeschaedigtenStandSichtbarWiederHer",
+    "testHintergrundSperrtUndZeigtNichts",
+    "testKartenlisteSperrtGefuehrteAlteKarteUndSagtEinenSatzOhneHinweis",
+    "testKopplungszeitMitSpielraumUndStrengerForm",
+    "testNeuGekoppeltesGeraetBehauptetKeineAlteKarte",
+    "testSchreibgeschuetzteAblageWirdBeimNaechstenAbrufNachgeholt",
+    "testSpeicherfehlerBehauptetNieBestaetigtUndWirdNachgeholt",
+    "testTrennenEntferntNurDenHinweisDerGetrenntenKopplung",
+    "testTrennenInGetrenntenProzessen",
+    "testUnterbrocheneSpeicherungLaesstBeschaedigtesOriginalLiegen",
+    "testWurzelwegZeigtHinweisErstNachLokalerOeffnung",
 }
 
 class PruefFehler(ValueError):
@@ -85,7 +112,7 @@ def verlangen(gut, grund):
 
 def baum_pruefen(generiert=False):
     manifest = json.loads(MANIFEST.read_text())
-    verlangen(manifest["basis"] == "4c379dabe330fb98a63874991be53e8d1cd829cb", "Unbekannte Basis")
+    verlangen(manifest["basis"] == "83a128d091cfadca1944b9d05a9750c0f0cfe641", "Unbekannte Basis")
     dateien = {}
     for p in QUELLE.rglob("*"):
         verlangen(not p.is_symlink(), "Verweis im Projektbaum")

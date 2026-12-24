@@ -144,6 +144,56 @@ struct AuftragKarteAnsicht: View {
     }
 }
 
+/// Der eine dauerhafte Hinweis nach einer Umstellung von Nova. Kein Ja, kein Nein, kein Auftrag: nur lesen und
+/// einmal bestätigen. Bis dahin bleibt er stehen, auch ohne Verbindung und nach einem Neustart der App.
+struct UmstellungsKarte: View {
+    let hinweis: Umstellungshinweis
+    @EnvironmentObject private var nova: Nova
+    @Environment(\.colorScheme) private var schema
+
+    private var farbe: Tiefblau { .fuer(schema) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "clock.badge.exclamationmark")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(farbe.tinte2)
+                    .frame(width: 22)
+                    .padding(.top, 2)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: hinweis.titel)
+                        .font(.headline)
+                        .foregroundStyle(farbe.tinte)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(verbatim: hinweis.text)
+                        .font(.body)
+                        .foregroundStyle(farbe.tinte)
+                    if !hinweis.fuss.isEmpty {
+                        Text(verbatim: hinweis.fuss)
+                            .font(.footnote.monospaced())
+                            .foregroundStyle(farbe.tinte2)
+                            .textSelection(.enabled)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            if case .verfallen(let kennung, _) = hinweis.anzeige {
+                Button("Verstanden") { nova.umstellungVerstanden(kennung) }
+                    .buttonStyle(Nebenknopf())
+                    .accessibilityIdentifier("umstellung-verstanden")
+                    .accessibilityHint("Blendet den Hinweis dauerhaft aus. Es wird nichts gesendet.")
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glas()
+        .accessibilityIdentifier("umstellungshinweis")
+    }
+}
+
 /// Der leise Knopf neben dem Hauptknopf: nur ein Rand, gleiche Höhe.
 struct Nebenknopf: ButtonStyle {
     @Environment(\.colorScheme) private var schema

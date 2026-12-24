@@ -27,11 +27,14 @@ struct WurzelAnsicht: View {
 
     var body: some View {
         ZStack {
-            if nova.nurAufgaben {
+            // Der Weg kommt aus Nova.wurzelweg (dort geprüft). Der Umstellungshinweis steht nur hinter einer
+            // Authentifizierung: in der lokalen Aufgabenansicht und im Gespräch, nie in der Anmeldung.
+            switch nova.wurzelweg {
+            case .lokaleAufgaben:
                 LokaleAufgabenAnsicht()
-            } else if nova.gekoppelt && nova.basis == nil {
+            case .anmelden:
                 AnmeldenAnsicht()
-            } else {
+            case .gespraech:
                 NavigationStack(path: $weg) {
                     GespraechAnsicht(menueOeffnen: { menueOffen = true })
                         .navigationDestination(for: Bereich.self) { bereich in

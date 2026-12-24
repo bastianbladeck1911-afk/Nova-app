@@ -56,6 +56,9 @@ func offlineStart(_ args: [String] = ProcessInfo.processInfo.arguments) -> Nova 
 @MainActor
 func simulatorStart() -> Nova {
     let args = ProcessInfo.processInfo.arguments
+    if args.contains(where: { $0.hasPrefix("-umstellprobe-") }) {
+        return umstellungProbeStart(args)
+    }
     if args.contains("-erstprobe") || args.contains("-folgeprobe") {
         return offlineStart(args)
     }

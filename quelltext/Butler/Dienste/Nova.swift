@@ -152,6 +152,103 @@ final class Nova: ObservableObject {
     private var kartenKonto: String?
     private var antwortet = Set<String>()
 
+    // MARK: Umstellung
+
+    /// Der eine dauerhafte Hinweis auf verfallene frühere Auftragskarten. Liegt je Kopplung auf diesem iPhone.
+    @Published private(set) var umstellung = Umstellungshinweis()
+    private var umstellungOrt: URL?
+    /// Ein gültiger Stand ließ sich zuletzt nicht speichern und wird beim nächsten Abruf nachgeholt.
+    /// Gilt nie für einen beschädigten Stand: Der wird nicht überschrieben.
+    private var umstellungNeuSchreiben = false
+
+    /// Was die Oberfläche vom Umstellungshinweis zeigen darf. Nur hinter einer Authentifizierung auf diesem iPhone
+    /// (angemeldet oder lokal mit Face ID geöffnet) und nur im Vordergrund. Gesperrt, vor der Anmeldung und im
+    /// Hintergrund: nichts. Liest nur, sendet nichts.
+    func umstellungOffen(vordergrund: Bool) -> Umstellungshinweis? {
+        guard vordergrund, gekoppelt, basis != nil || nurAufgaben, umstellung.anzeige != .keine else { return nil }
+        return umstellung
+    }
+
+    /// Welche der drei Flächen die Wurzel zeigt. Die Wurzel der Oberfläche entscheidet allein hiernach.
+    enum Wurzelweg: Equatable { case lokaleAufgaben, anmelden, gespraech }
+    var wurzelweg: Wurzelweg {
+        if nurAufgaben { return .lokaleAufgaben }
+        return gekoppelt && basis == nil ? .anmelden : .gespraech
+    }
+
+    /// Name der Hinweisdatei einer bestätigten Kopplung. Leer: Es gibt keine.
+    private func umstellungName(_ k: Kopplung?) -> String {
+        guard let k, k.bestaetigt else { return "" }
+        #if DEBUG && APP_TESTS && targetEnvironment(simulator)
+        if k.geraet.isEmpty { return k.fingerabdruck }
+        #endif
+        return k.geraet
+    }
+
+    /// Eben gekoppelt: Die Kopplung beginnt mit einem eigenen, leeren Stand und merkt sich, seit wann es sie gibt.
+    /// Was unter demselben Namen noch lag, gehört nicht zu ihr und wird ersetzt. Sendet nichts.
+    private func umstellungNeuGekoppelt() {
+        guard let ort = try? Umstellungshinweis.datei(umstellungName(kopplung)) else { return umstellungLaden() }
+        let neu = Umstellungshinweis(gekoppelt: Int(raumUhr().timeIntervalSince1970))
+        umstellungOrt = ort
+        umstellung = neu
+        umstellungNeuSchreiben = (try? neu.sichern(ort)) == nil
+    }
+
+    #if DEBUG && APP_TESTS && targetEnvironment(simulator)
+    /// Nur im fiktiven Simulatorlauf: derselbe Schritt wie nach dem richtigen Fertig-Wort.
+    func testNeuGekoppelt() { precondition(simulation); umstellungNeuGekoppelt() }
+    #endif
+
+    private func umstellungLaden() {
+        let name = umstellungName(kopplung)
+        guard !name.isEmpty, let ort = try? Umstellungshinweis.datei(name) else {
+            umstellungOrt = nil
+            umstellungNeuSchreiben = false
+            if umstellung != Umstellungshinweis() { umstellung = Umstellungshinweis() }
+            return
+        }
+        guard ort != umstellungOrt else { return }
+        umstellungOrt = ort
+        umstellung = Umstellungshinweis.lesen(ort)
+        umstellungNeuSchreiben = false
+    }
+
+    /// Nimmt den Vermerk aus einer frischen Antwort des Dienstes auf. Sendet nichts.
+    private func umstellungAufnehmen(_ liste: Fragen, vollstaendig: Bool) {
+        umstellungLaden()
+        guard let ort = umstellungOrt else { return }
+        var neu = umstellung
+        neu.uebernehmen(liste.umstellung)
+        if neu != umstellung || umstellungNeuSchreiben {
+            umstellung = neu
+            // Beschädigt und weiter ohne gültigen Vermerk: Die Datei bleibt unangetastet, es gibt nichts nachzuholen.
+            umstellungNeuSchreiben = neu.beschaedigt ? false : (try? neu.sichern(ort)) == nil
+        }
+        // Maßgeblich ist die gemerkte, geprüfte Umstellung, auch wenn der Hinweis längst bestätigt ist.
+        guard let zeit = umstellung.zeit else { return }
+        var steht = false
+        if case .verfallen = umstellung.anzeige { steht = true }
+        if vollstaendig { auftragsliste.verfallen(vor: zeit, bestaetigt: liste, hinweisSteht: steht) }
+        auftragsliste.sperren(vor: zeit)
+    }
+
+    static let umstellungNichtGespeichert = "Das ließ sich nicht speichern. Der Hinweis bleibt stehen."
+
+    /// „Verstanden“: einmal, bewusst, nur auf diesem iPhone. Es geht keine Nachricht an den Nova-Server.
+    /// Bestätigen lässt sich nur, was gerade zu sehen sein darf: nie vor der Authentifizierung auf diesem iPhone.
+    func umstellungVerstanden(_ kennung: String) {
+        guard umstellungOffen(vordergrund: true) != nil, let ort = umstellungOrt else { return }
+        var neu = umstellung
+        guard neu.verstehen(kennung) else { return }
+        do {
+            try neu.sichern(ort)
+            umstellung = neu
+        } catch {
+            meldung = Self.umstellungNichtGespeichert
+        }
+    }
+
     private func kartenLaden() {
         guard let geraet = kopplung?.geraet, kartenKonto != geraet else { return }
         kartenKonto = geraet
@@ -222,6 +319,7 @@ final class Nova: ObservableObject {
         if let gemerkt = Merker.lesen(), gemerkt.bestaetigt, gemerkt.erlaubt {
             kopplung = gemerkt
             bereinigungPruefen()
+            umstellungLaden()
             stand = .verbunden
         } else {
             // Eine nicht unterstützte, bestätigte Verbindung niemals still löschen.
@@ -252,6 +350,7 @@ final class Nova: ObservableObject {
         if verbunden {
             kopplung = Kopplung(adresse: "", fingerabdruck: testbindung, geraet: "", bestaetigt: true, laufnummer: 0)
             bereinigungPruefen()
+            umstellungLaden()
             stand = .verbunden
         }
     }
@@ -1051,6 +1150,7 @@ final class Nova: ObservableObject {
             versuch = nil
             kopplung?.bestaetigt = true
             bereinigungPruefen()
+            umstellungNeuGekoppelt()
             if let gemerkt = kopplung { Merker.schreiben(gemerkt) }
             stand = .verbunden
             meldung = nil
@@ -1116,6 +1216,8 @@ final class Nova: ObservableObject {
         // Eine ausstehende Bestätigung beim Entkoppeln nicht vortäuschen.
         entwuerfeVerwerfen()
         sperren()
+        // Nur die Hinweisdatei genau dieser, jetzt gewollt getrennten Kopplung. Aufgaben und alles andere bleiben liegen.
+        let hinweisName = umstellungName(kopplung ?? (ruhend ? Merker.lesen() : nil))
         Schluesselbund.entfernen(.geraet)
         Schluesselbund.entfernen(.freigabe)
         Merker.entfernen()
@@ -1123,6 +1225,8 @@ final class Nova: ObservableObject {
         abgewiesen = false
         kopplung = nil
         bereinigungPruefen()
+        if !hinweisName.isEmpty { Umstellungshinweis.entfernen(hinweisName) }
+        umstellungLaden()
         versuch = nil
         gespraech.leeren()
         unterwegs = nil
@@ -1186,7 +1290,9 @@ final class Nova: ObservableObject {
             // Auch den dazugehörigen Hinweis darf die alte Liste nicht löschen.
             guard folge == kartenFolge else { return }
             kartenZeigen(liste.fragen)
-            guard auftragsliste.abgleichen(liste) else {
+            let vollstaendig = auftragsliste.abgleichen(liste)
+            umstellungAufnehmen(liste, vollstaendig: vollstaendig)
+            guard vollstaendig else {
                 meldung = "Der Kartenstand ist unvollständig. Bitte erneut prüfen."
                 return
             }

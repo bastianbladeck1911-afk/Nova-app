@@ -521,10 +521,36 @@ struct Abschluss: Decodable, Equatable {
     let entscheidung: String
 }
 
+/// Feld „umstellung“ in der Antwort auf „fragen_holen“. Unlesbares wird nie zu „kein Vermerk“, sondern zu „unklar“.
+struct Umstellungsvermerk: Decodable, Equatable {
+    var zustand = ""
+    var fassung: Int?
+    var kennung: String?
+    var zeit: Int?
+    var pruefwert: String?
+
+    private enum Feld: String, CodingKey { case zustand, fassung, kennung, zeit, pruefwert }
+
+    init(zustand: String, fassung: Int? = nil, kennung: String? = nil, zeit: Int? = nil, pruefwert: String? = nil) {
+        (self.zustand, self.fassung, self.kennung, self.zeit, self.pruefwert) = (zustand, fassung, kennung, zeit, pruefwert)
+    }
+
+    init(from decoder: Decoder) throws {
+        guard let c = try? decoder.container(keyedBy: Feld.self) else { return }
+        zustand = (try? c.decode(String.self, forKey: .zustand)) ?? ""
+        fassung = try? c.decode(Int.self, forKey: .fassung)
+        kennung = try? c.decode(String.self, forKey: .kennung)
+        zeit = try? c.decode(Int.self, forKey: .zeit)
+        pruefwert = try? c.decode(String.self, forKey: .pruefwert)
+    }
+}
+
 struct Fragen: Decodable {
     let fragen: [Frage]
     var auftraege: [AuftragKarte]?
     var abschluesse: [Abschluss]?
+    /// Dauerhafter Vermerk einer Umstellung. Fehlt das Feld, ist das keine Aussage.
+    var umstellung: Umstellungsvermerk?
 }
 
 struct Entschieden: Decodable {

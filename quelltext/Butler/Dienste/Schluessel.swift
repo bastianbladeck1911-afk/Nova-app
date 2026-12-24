@@ -118,6 +118,9 @@ enum Merker {
     }
 
     static func entfernen() {
+        #if DEBUG && APP_TESTS && targetEnvironment(simulator)
+        if probe != nil { probe = nil; return }
+        #endif
         SecItemDelete(suche as CFDictionary)
     }
 }
