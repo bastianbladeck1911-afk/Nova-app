@@ -35,7 +35,7 @@ struct DashboardAnsicht: View {
                     }
                 }
                 Text("Weitere Kacheln kommen dazu, sobald die App mit Nova zu Hause verbunden ist.")
-                    .font(.footnote)
+                    .font(KP.dm(13))
                     .foregroundStyle(farbe.tinte2)
                     .padding(.horizontal, 4)
                     .padding(.top, 4)
@@ -74,7 +74,7 @@ struct DashboardAnsicht: View {
     private var kalender: some View {
         if let termine = daten.termine {
             if termine.isEmpty {
-                leer(Privatwahl.aktuell.kalender.isEmpty ? "Wähle zuerst deinen privaten Kalender." : "Nichts in den nächsten sieben Tagen.")
+                leer("Nichts in den nächsten sieben Tagen.")
             } else {
                 let jetzt = Date()
                 let gleich = Uebersicht.gleichDran(termine, jetzt: jetzt)
@@ -87,11 +87,11 @@ struct DashboardAnsicht: View {
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(termin.titel)
-                                .font(.body)
+                                .font(KP.dm(17))
                                 .foregroundStyle(farbe.tinte)
                                 .lineLimit(2)
                             Text(Uebersicht.wann(termin.beginn, ganztags: termin.ganztags, jetzt: jetzt, kalender: Calendar.current))
-                                .font(.subheadline)
+                                .font(KP.dm(15))
                                 .foregroundStyle(farbe.tinte2)
                         }
                     }
@@ -101,7 +101,7 @@ struct DashboardAnsicht: View {
                 rest(daten.termineGesamt)
             }
         } else {
-            ProgressView()
+            leer(Privatwahl.aktuell.kalender.isEmpty ? "Wähle zuerst deinen eigenen Kalender." : "Kalender noch nicht vollständig gelesen.")
         }
     }
 
@@ -109,7 +109,7 @@ struct DashboardAnsicht: View {
     private var erinnerungen: some View {
         if let aufgaben = daten.aufgaben {
             if aufgaben.isEmpty {
-                leer(Privatwahl.aktuell.listen.isEmpty ? "Wähle zuerst deine private Liste." : "Keine offenen Erinnerungen.")
+                leer("Keine offenen Erinnerungen.")
             } else {
                 let jetzt = Date()
                 ForEach(aufgaben) { aufgabe in
@@ -121,12 +121,12 @@ struct DashboardAnsicht: View {
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(aufgabe.titel)
-                                .font(.body)
+                                .font(KP.dm(17))
                                 .foregroundStyle(farbe.tinte)
                                 .lineLimit(2)
                             if let wann = Uebersicht.faellig(aufgabe.faellig, jetzt: jetzt, kalender: Calendar.current) {
                                 Text(wann)
-                                    .font(.subheadline)
+                                    .font(KP.dm(15))
                                     .foregroundStyle(farbe.tinte2)
                             }
                         }
@@ -136,7 +136,7 @@ struct DashboardAnsicht: View {
                 rest(daten.aufgabenGesamt)
             }
         } else {
-            ProgressView()
+            leer(Privatwahl.aktuell.listen.isEmpty ? "Wähle zuerst deine eigene Liste." : "Listen noch nicht vollständig gelesen.")
         }
     }
 
@@ -150,13 +150,13 @@ struct DashboardAnsicht: View {
         case .zahl(let zahl):
             VStack(alignment: .leading, spacing: 2) {
                 Text(zahl.formatted(.number.locale(Locale(identifier: "de_DE"))))
-                    .font(.largeTitle.weight(.semibold))
+                    .font(KP.titel(34))
                     .monospacedDigit()
                     .foregroundStyle(farbe.tinte)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                 Text(auswahl ? "aus deiner Auswahl" : "auf diesem iPhone")
-                    .font(.subheadline)
+                    .font(KP.dm(15))
                     .foregroundStyle(farbe.tinte2)
             }
             .accessibilityElement(children: .ignore)
@@ -166,7 +166,7 @@ struct DashboardAnsicht: View {
 
     private func leer(_ satz: String) -> some View {
         Text(satz)
-            .font(.body)
+            .font(KP.dm(17))
             .foregroundStyle(farbe.tinte2)
     }
 
@@ -174,7 +174,7 @@ struct DashboardAnsicht: View {
     private func rest(_ gesamt: Int) -> some View {
         if let satz = Uebersicht.rest(gesamt: gesamt) {
             Text(satz)
-                .font(.subheadline)
+                .font(KP.dm(15))
                 .foregroundStyle(farbe.tinte2)
                 .padding(.leading, 20)
         }
@@ -200,14 +200,14 @@ struct ErlaubnisKachel<Inhalt: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Label(art.titel, systemImage: art.symbol)
-                .font(.subheadline.weight(.medium))
+                .font(KP.dm(15).weight(.medium))
                 .foregroundStyle(farbe.tinte2)
             if stand.lesbar {
                 inhalt()
             } else if stand == .offen {
                 if erklaert {
                     Text(art.wozu)
-                        .font(.body)
+                        .font(KP.dm(17))
                         .foregroundStyle(farbe.tinte)
                 }
                 Button(frage) {
@@ -220,11 +220,11 @@ struct ErlaubnisKachel<Inhalt: View>: View {
                 .accessibilityLabel("\(art.titel): \(frage)")
             } else {
                 Text(stand.kurz + ".")
-                    .font(.body)
+                    .font(KP.dm(17))
                     .foregroundStyle(farbe.tinte)
                 NavigationLink(value: art) {
                     Text("Ändern")
-                        .font(.subheadline.weight(.semibold))
+                        .font(KP.dm(15,fett: true))
                         .underline()
                         .foregroundStyle(farbe.tinte)
                         .frame(minHeight: Mass.fingerziel, alignment: .leading)
@@ -244,7 +244,7 @@ struct Hauptknopf: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.semibold))
+            .font(KP.dm(15,fett: true))
             .foregroundStyle(Tiefblau.fuer(schema).aufAktion)
             .padding(.horizontal, 18)
             .frame(maxWidth: breit ? .infinity : nil, minHeight: Mass.fingerziel)

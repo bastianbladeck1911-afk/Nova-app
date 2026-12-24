@@ -38,7 +38,7 @@ struct TagesplanAnsicht: View {
                 }
                 if let a = weiter, mappe.plan.punkte.contains(where: { $0 == a }) {
                     Section(nurEinSchritt ? "Nur ein kleiner Schritt" : "Hier warst du") {
-                        Text(a.titel).font(.headline)
+                        Text(a.titel).font(KP.dm(17,fett: true))
                         Text(a.winzig)
                         if let tag = a.faellig { Text(tag, format: .dateTime.day().month().hour().minute()).foregroundStyle(.secondary) }
                         Button("Nächsten Schritt festhalten") { entwurf = a }
@@ -70,6 +70,9 @@ struct TagesplanAnsicht: View {
             }
             if !mappe.meldung.isEmpty { Text(mappe.meldung) }
         }
+        .scrollContentBackground(.hidden)
+        .background(TiefblauGrund())
+        .font(KP.dm())
         .navigationTitle("Mein Tag")
         .sheet(item: $entwurf) { a in Tageseditor(aufgabe: a) }
     }
@@ -82,10 +85,10 @@ struct TagesplanAnsicht: View {
                         Button { entwurf = a } label: {
                             HStack {
                                 VStack(alignment: .leading) {
-                                    Text(a.titel).font(.headline)
-                                    if let datum = a.faellig { Text(datum, format: .dateTime.day().month().year().hour().minute()).font(.subheadline) }
-                                    if a.wiederholung != .nie { Label(a.wiederholung.rawValue, systemImage: "repeat").font(.footnote) }
-                                    if !a.naechster.isEmpty { Text(a.naechster).font(.subheadline) }
+                                    Text(a.titel).font(KP.dm(17,fett: true))
+                                    if let datum = a.faellig { Text(datum, format: .dateTime.day().month().year().hour().minute()).font(KP.dm(15)) }
+                                    if a.wiederholung != .nie { Label(a.wiederholung.rawValue, systemImage: "repeat").font(KP.dm(13)) }
+                                    if !a.naechster.isEmpty { Text(a.naechster).font(KP.dm(15)) }
                                 }
                                 Spacer()
                                 Image(systemName: "pencil").accessibilityLabel("Ändern")
@@ -104,6 +107,7 @@ struct TagesplanAnsicht: View {
                                 var neu = a
                                 neu.pausiert = a.aktiv
                                 neu.fertig = false
+                                neu.erledigtAm = nil
                                 mappe.speichern(neu)
                             }
                             if a.aktiv {
@@ -125,7 +129,7 @@ struct TagesplanAnsicht: View {
                                     Image(systemName: "ellipsis.circle").frame(minWidth: 32, minHeight: 44)
                                 }.accessibilityLabel("Weitere Möglichkeiten")
                             }
-                        }.font(.subheadline).buttonStyle(.borderless).frame(minHeight: 44)
+                        }.font(KP.dm(15)).buttonStyle(.borderless).frame(minHeight: 44)
                     }
                     .swipeActions {
                         Button("Archivieren") {
@@ -153,7 +157,7 @@ struct Tageseditor: View {
                     TextField("Aufgabe", text: $a.titel, axis: .vertical)
                     TextField("Was ist der nächste kleine Schritt?", text: $a.naechster, axis: .vertical)
                     if a.titel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Text("Gib der Aufgabe einen kurzen Namen.").font(.footnote)
+                        Text("Gib der Aufgabe einen kurzen Namen.").font(KP.dm(13))
                     }
                     if a.titel.count > 160 || a.naechster.count > 240 {
                         Text("Bitte kürze die Aufgabe auf 160 und den Schritt auf 240 Zeichen.")
@@ -170,12 +174,15 @@ struct Tageseditor: View {
                         Picker("Wiederholen", selection: $a.wiederholung) {
                             ForEach(Wiederholung.allCases) { Text($0.rawValue).tag($0) }
                         }.onChange(of: a.wiederholung) { _, _ in a.anker = a.faellig }
-                        if a.wiederholung != .nie { Text("Nach dem Abhaken erscheint der nächste Termin.").font(.footnote) }
+                        if a.wiederholung != .nie { Text("Nach dem Abhaken erscheint der nächste Termin.").font(KP.dm(13)) }
                     }
                     if !a.fertig { Toggle("Pausieren", isOn: $a.pausiert) }
                 }
                 if !mappe.meldung.isEmpty { Text(mappe.meldung) }
             }
+            .scrollContentBackground(.hidden)
+            .background(TiefblauGrund())
+            .font(KP.dm())
             .navigationTitle(a.stand == 0 ? "Neue Aufgabe" : "Aufgabe ändern")
             .navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled()

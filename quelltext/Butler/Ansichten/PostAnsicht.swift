@@ -34,12 +34,12 @@ struct PostAnsicht: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
                                     if brief.ungelesen { Image(systemName: "envelope.badge").accessibilityLabel("Ungelesen") }
-                                    Text(verbatim: brief.von).font(.subheadline)
+                                    Text(verbatim: brief.von).font(KP.dm(15))
                                     Spacer()
-                                    if let datum = brief.datum { Text(datum, style: .date).font(.caption) }
+                                    if let datum = brief.datum { Text(datum, style: .date).font(KP.dm(12)) }
                                 }
-                                Text(verbatim: brief.betreff).font(.headline)
-                                Text(verbatim: brief.vorschau).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                                Text(verbatim: brief.betreff).font(KP.dm(17,fett: true))
+                                Text(verbatim: brief.vorschau).font(KP.dm(13)).foregroundStyle(.secondary).lineLimit(2)
                             }
                         }.buttonStyle(.plain)
                     }
@@ -53,7 +53,7 @@ struct PostAnsicht: View {
                         Button("Bei \(dienst.rawValue) anmelden") { laden(dienst, probe: false) }
                             .disabled(Postprofil.ausPaket(dienst) == nil || vorgang != nil)
                         if Postprofil.ausPaket(dienst) == nil {
-                            Text("Die offizielle Anmeldung ist vorbereitet. Die Freischaltung beim Anbieter fehlt noch.").font(.footnote)
+                            Text("Die offizielle Anmeldung ist vorbereitet. Die Freischaltung beim Anbieter fehlt noch.").font(KP.dm(13))
                         }
                     }
                 }
@@ -66,7 +66,7 @@ struct PostAnsicht: View {
                 }
             }
             if vorgang != nil { ProgressView("Ich hole die Post …") }
-            if !meldung.isEmpty { Text(meldung).font(.callout) }
+            if !meldung.isEmpty { Text(meldung).font(KP.dm(16)) }
         }
         .navigationTitle("Meine Post")
         .searchable(text: $suche, prompt: "Absender oder Betreff")
@@ -127,8 +127,8 @@ private struct BriefAnsicht: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(verbatim: brief.von).font(.subheadline)
-                    Text(verbatim: brief.betreff).font(.title2.bold())
+                    Text(verbatim: brief.von).font(KP.dm(15))
+                    Text(verbatim: brief.betreff).font(KP.titel(23).bold())
                     Text(verbatim: text)
                 }.frame(maxWidth: .infinity, alignment: .leading).padding()
             }

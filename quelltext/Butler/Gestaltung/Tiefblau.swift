@@ -1,7 +1,6 @@
-// Farben, Grund und Bewegung „Tiefblau“ (Auftrag 023). Eine Quelle für die ganze App.
-// Werte aus der Farbliste des Designers vom 11.12.2026 (tiefblau-farben.css): sehr dunkles Blau, das zu den Rändern
-// in Schwarz verläuft; Schrift in weichem Weiß; Hellblau nur für „gleich dran“. Keine anderen Farbwerte in der App.
+// Gemeinsame Kompass-Palette für helle und dunkle Systemdarstellung.
 import SwiftUI
+
 
 extension Color {
     init(hex: UInt32, deckung: Double = 1) {
@@ -20,27 +19,27 @@ struct Tiefblau {
     let aktion, aufAktion: Color          // Hauptknopf: Fläche in Tinte, dunkle Schrift
 
     static let dunkel = Tiefblau(
-        grund1: Color(hex: 0x05122B), grund2: Color(hex: 0x020818), grund3: Color(hex: 0x000000),
-        tinte: Color(hex: 0xEEF0F3), tinte2: Color(hex: 0xA3ACBA), tinte3: Color(hex: 0x7A8496),
-        flaeche: Color(hex: 0x1E2C40),
-        glas1: Color(hex: 0xEEF0F3, deckung: 0.09), glas2: Color(hex: 0xEEF0F3, deckung: 0.03),
-        kante: Color(hex: 0xEEF0F3, deckung: 0.16),
-        schatten: Color(hex: 0x010205, deckung: 0.55), linie: Color(hex: 0xEEF0F3, deckung: 0.10),
-        akzent: Color(hex: 0x9FCDF2), aktion: Color(hex: 0xEEF0F3), aufAktion: Color(hex: 0x06101F))
+        grund1: Color(hex: 0x13383D), grund2: Color(hex: 0x0B272D), grund3: Color(hex: 0x081F24),
+        tinte: Color(hex: 0xFFFCF2), tinte2: Color(hex: 0xD4DEDA), tinte3: Color(hex: 0xA1B9B8),
+        flaeche: Color(hex: 0x1B4245),
+        glas1: Color(hex: 0xFFFCF2, deckung: 0.09), glas2: Color(hex: 0xFFFCF2, deckung: 0.03),
+        kante: Color(hex: 0xFFFCF2, deckung: 0.16),
+        schatten: Color(hex: 0x081F24, deckung: 0.55), linie: Color(hex: 0xFFFCF2, deckung: 0.10),
+        akzent: Color(hex: 0xFFD29E), aktion: Color(hex: 0xFFFCF2), aufAktion: Color(hex: 0x0B272D))
 
     static let hell = Tiefblau(
-        grund1: Color(hex: 0xF5F8FC), grund2: Color(hex: 0xE9EEF5), grund3: Color(hex: 0xD9E1EC),
-        tinte: Color(hex: 0x0E1D33), tinte2: Color(hex: 0x4A5669), tinte3: Color(hex: 0x55617A),
-        flaeche: Color(hex: 0xEEF2F6),
+        grund1: Color(hex: 0xFFFCF2), grund2: Color(hex: 0xFBF8EF), grund3: Color(hex: 0xF2EDDF),
+        tinte: Color(hex: 0x10383B), tinte2: Color(hex: 0x466061), tinte3: Color(hex: 0x506867),
+        flaeche: Color(hex: 0xFFFCF2),
         glas1: Color(hex: 0xFFFFFF, deckung: 0.62), glas2: Color(hex: 0xFFFFFF, deckung: 0.38),
         kante: Color(hex: 0xFFFFFF, deckung: 0.9),
-        schatten: Color(hex: 0x0E1D33, deckung: 0.10), linie: Color(hex: 0x0E1D33, deckung: 0.10),
-        akzent: Color(hex: 0x1F5F96), aktion: Color(hex: 0x0E1D33), aufAktion: Color(hex: 0xF5F8FC))
+        schatten: Color(hex: 0x10383B, deckung: 0.10), linie: Color(hex: 0x10383B, deckung: 0.10),
+        akzent: Color(hex: 0xAA4826), aktion: Color(hex: 0x10383B), aufAktion: Color(hex: 0xFFFCF2))
 
     static func fuer(_ schema: ColorScheme) -> Tiefblau { schema == .dark ? .dunkel : .hell }
 }
 
-/// Der Grund jeder Seite: Das Blau sammelt sich etwas über der Mitte und verläuft zu den Rändern.
+/// Der Grund jeder Seite: Ruhige Fläche mit leichter Vignette.
 struct TiefblauGrund: View {
     @Environment(\.colorScheme) private var schema
 

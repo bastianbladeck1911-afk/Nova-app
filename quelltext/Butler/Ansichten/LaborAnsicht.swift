@@ -17,9 +17,9 @@ struct LaborAnsicht: View {
                     if let tag = LaborRechnung.versuchstag(von: labor.von, bis: labor.bis, punkte: labor.punkte) {
                         ergebnis(labor, tag: tag)
                     } else {
-                        Text("Frühere Runde · Archiv").font(.title2.bold())
-                        Text(verbatim: LaborRechnung.hinweis).font(.footnote)
-                        Text(verbatim: labor.von + " bis " + labor.bis).font(.subheadline)
+                        Text("Frühere Runde · Archiv").font(KP.titel(23).bold())
+                        Text(verbatim: LaborRechnung.hinweis).font(KP.dm(13))
+                        Text(verbatim: labor.von + " bis " + labor.bis).font(KP.dm(15))
                         ForEach(LaborRechnung.reihenfolge(labor.ansaetze)) { ansatz in
                             ansatzKarte(ansatz)
                         }
@@ -54,34 +54,49 @@ struct LaborAnsicht: View {
     }
 
     @ViewBuilder private func ergebnis(_ labor: StandGesamt.Labor, tag: Int) -> some View {
-        let bestaetigt = nova.gesamtstand?.veraltet == false && nova.meldung == nil
+        let jetzt = Date()
+        let bestaetigt = nova.gesamtstand?.frisch(am: jetzt) == true && nova.stand == .verbunden && nova.meldung == nil
+        let pruefung = LaborRechnung.aktuellePruefung(labor, bestaetigt: bestaetigt, jetzt: jetzt)
         VStack(alignment: .leading, spacing: 6) {
-            Text("Tag \(tag) · Spielgeld").font(.title2.weight(.bold))
-            Text("Start am 17.12.2026 mit je 200 €").font(.subheadline)
-            Label(bestaetigt ? "Trend und Momentum laufen" : "Laufstatus gerade unklar",
-                  systemImage: bestaetigt ? "clock.arrow.circlepath" : "clock.badge.questionmark")
-                .font(.subheadline.weight(.semibold))
-            Text("Letzter Tagesstand vom " + labor.bis).font(.footnote)
+            Text("Tag \(tag) · Spielgeld").font(KP.titel(23).weight(.bold))
+            Text("Start am 17.12.2026 mit je 200 €").font(KP.dm(15))
+            Label(LaborRechnung.laufstatus(labor, bestaetigt: bestaetigt, jetzt: jetzt),
+                  systemImage: pruefung != nil ? "checkmark.circle" : "clock.badge.questionmark")
+                .font(KP.dm(15,fett: true))
+            Text("Letzter Tagesstand vom " + labor.bis + " (UTC)").font(KP.dm(13))
+            if let p = pruefung {
+                Text("Entscheidung vom " + LaborRechnung.laufzeit(p.beschlossen)).font(KP.dm(13))
+                Text("Letzte abgeschlossene Kursdaten: " + p.kursdatum + " (UTC)").font(KP.dm(13))
+                Text("Geplant für den Tagesbeginn " + p.fuer + " (UTC)").font(KP.dm(13))
+                if let naechste = LaborRechnung.naechstePruefung(p, jetzt: jetzt) {
+                    Text("Nächste geplante Prüfung: " + naechste).font(KP.dm(13))
+                }
+            }
         }
         .foregroundStyle(farbe.tinte)
         if let hinweis = LaborRechnung.zeitreihe(tag: tag, anzahl: labor.punkte.count) {
-            Label(hinweis, systemImage: "calendar").font(.footnote).foregroundStyle(farbe.tinte2)
+            Label(hinweis, systemImage: "calendar").font(KP.dm(13)).foregroundStyle(farbe.tinte2)
         }
         Text(tag == 1
              ? "Am ersten Tag haben die Bots für morgen entschieden. Es gibt noch keinen Gewinn oder Verlust."
              : "Die Bots entscheiden vor dem nächsten Tagesbeginn. Die Rechnung enthält Gebühren und einen Preisnachteil.")
-            .font(.subheadline).foregroundStyle(farbe.tinte2)
+            .font(KP.dm(15)).foregroundStyle(farbe.tinte2)
         ForEach(labor.ansaetze.filter { LaborRechnung.gelernt($0.name) != nil }) { bot in
             VStack(alignment: .leading, spacing: 8) {
-                Text(bot.name).font(.headline)
-                Text(LaborRechnung.euro(bot.ende)).font(.title.bold()).monospacedDigit()
-                Text(LaborRechnung.unterschied(bot.ende)).font(.subheadline)
+                Text(bot.name).font(KP.dm(17,fett: true))
+                Text(LaborRechnung.euro(bot.ende)).font(KP.titel(28).bold()).monospacedDigit()
+                Text(LaborRechnung.unterschied(bot.ende)).font(KP.dm(15))
                 if tag > 1 { kurve(Array(bot.kurve.dropFirst())) }
+                if let p = pruefung, let satz = LaborRechnung.entscheidung(p, bot: bot.name) {
+                    Text(satz).font(KP.dm(17).weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("Aktuelle Entscheidung nicht bestätigt.").font(KP.dm(17)).fixedSize(horizontal: false, vertical: true)
+                }
                 if let satz = LaborRechnung.gelernt(bot.name) {
-                    Text(satz).font(.body).fixedSize(horizontal: false, vertical: true)
+                    Text(satz).font(KP.dm(13)).foregroundStyle(farbe.tinte2).fixedSize(horizontal: false, vertical: true)
                 }
                 Text("Größter Rückgang vom Hoch " + LaborRechnung.prozent(bot.rueckgang))
-                    .font(.footnote).foregroundStyle(farbe.tinte2)
+                    .font(KP.dm(13)).foregroundStyle(farbe.tinte2)
             }
             .foregroundStyle(farbe.tinte)
             .padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -92,7 +107,7 @@ struct LaborAnsicht: View {
                 LabeledContent(a.name, value: LaborRechnung.euro(a.ende)).padding(.vertical, 6)
             }
             Text("Halten legt das ganze Spielgeld an. Nichtstun behält 200 €. Die Bots behalten je 100 € Reserve.")
-                .font(.footnote).foregroundStyle(farbe.tinte2)
+                .font(KP.dm(13)).foregroundStyle(farbe.tinte2)
         }
         .padding(.vertical, 8)
         DisclosureGroup("Letzte Käufe und Verkäufe") {
@@ -100,20 +115,20 @@ struct LaborAnsicht: View {
         }
         .padding(.vertical, 8)
         Text("Nur ein Versuch mit Spielgeld. Ob die Regeln auf neuen Kursen bestehen, zeigt sich frühestens nach 90 neuen Tagen.")
-            .font(.footnote).foregroundStyle(farbe.tinte2)
+            .font(KP.dm(13)).foregroundStyle(farbe.tinte2)
     }
 
     private func ansatzKarte(_ ansatz: StandGesamt.Labor.Ansatz) -> some View {
         let form = RoundedRectangle(cornerRadius: Mass.eckeGlas, style: .continuous)
         return VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: ansatz.name)
-                .font(.body.weight(.semibold))
+                .font(KP.dm(17,fett: true))
                 .foregroundStyle(farbe.tinte)
             Text(verbatim: "Spielgeld-Kontostand: " + LaborRechnung.euro(ansatz.ende) + " (Start 200,00 €)")
-                .font(.subheadline)
+                .font(KP.dm(15))
                 .foregroundStyle(farbe.tinte)
             Text(verbatim: "Rendite " + LaborRechnung.prozent(ansatz.rendite) + ", größter Rückgang " + LaborRechnung.prozent(ansatz.rueckgang))
-                .font(.subheadline)
+                .font(KP.dm(15))
                 .foregroundStyle(farbe.tinte)
             kurve(ansatz.kurve)
         }
@@ -136,16 +151,16 @@ struct LaborAnsicht: View {
         let form = RoundedRectangle(cornerRadius: Mass.eckeGlas, style: .continuous)
         return VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: "Spielgeld")
-                .font(.body.weight(.semibold))
+                .font(KP.dm(17,fett: true))
                 .foregroundStyle(farbe.tinte)
             if trades.isEmpty {
                 Text(verbatim: "Noch keine Käufe oder Verkäufe.")
-                    .font(.subheadline)
+                    .font(KP.dm(15))
                     .foregroundStyle(farbe.tinte2)
             } else {
                 Text(verbatim: trades.reversed().map { $0.datum + ": " + $0.ansatz + ", " + $0.art + " " + $0.waehrung + " für " + LaborRechnung.euro($0.betrag) }
                     .joined(separator: "\n"))
-                    .font(.subheadline)
+                    .font(KP.dm(15))
                     .foregroundStyle(farbe.tinte)
             }
         }

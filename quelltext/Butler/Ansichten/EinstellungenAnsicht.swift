@@ -14,6 +14,12 @@ struct EinstellungenAnsicht: View {
 
     private var farbe: Tiefblau { .fuer(schema) }
 
+    private var verbindungsstand: String {
+        guard nova.gekoppelt else { return "Nicht verbunden" }
+        if nova.stand == .nichtErreichbar { return "Nicht erreichbar" }
+        return nova.basis != nil && nova.stand == .verbunden ? "Verbunden" : "Nicht bestätigt"
+    }
+
     private var version: String {
         let info = Bundle.main.infoDictionary
         let nummer = info?["CFBundleShortVersionString"] as? String ?? "–"
@@ -26,7 +32,7 @@ struct EinstellungenAnsicht: View {
             Section {
                 NavigationLink(value: Ziel.verbindung) {
                     LabeledContent {
-                        Text(nova.gekoppelt ? (nova.stand == .nichtErreichbar ? "Nicht erreichbar" : "Verbunden") : "Nicht verbunden")
+                        Text(verbindungsstand).font(KP.dm(15,fett: true))
                     } label: {
                         Label("Nova zu Hause", systemImage: "house")
                     }
@@ -50,7 +56,7 @@ struct EinstellungenAnsicht: View {
                     ForEach(MeineSeite.allCases) { seite in
                         NavigationLink(value: seite) {
                             LabeledContent {
-                                Text(stand.aufSeite(seite))
+                                Text(stand.aufSeite(seite)).font(KP.dm(15))
                             } label: {
                                 Label(seite.titel, systemImage: seite.bild)
                             }

@@ -34,23 +34,23 @@ struct GedankenAnsicht: View {
     var body: some View {
         List {
             if !nova.schreibHinweis.isEmpty {
-                Text(nova.schreibHinweis).font(.footnote)
+                Text(nova.schreibHinweis).font(KP.dm(13))
             }
             if !hinweis.isEmpty || !sprecher.hinweis.isEmpty {
                 Section {
                     Text(sprecher.hinweis.isEmpty ? hinweis : sprecher.hinweis)
-                        .font(.subheadline)
+                        .font(KP.dm(15))
                 }.listRowBackground(farbe.flaeche)
             }
             if let pause = mappe.plan.pause {
                 Section("Wieder aufnehmen") {
                     Text(pause.meldung)
                     DisclosureGroup("Ursprünglicher Text") {
-                        Text(verbatim: pause.text).font(.body).textSelection(.enabled)
+                        Text(verbatim: pause.text).font(KP.dm(17)).textSelection(.enabled)
                     }
                     if pause.hatBeleg && nova.basis?.fortsetzen != true && pause.versuche > 0 {
                         Text("Die frühere Serverversion kann den Stand nicht klären. Der Text bleibt hier lesbar. Bitte nicht noch einmal senden.")
-                            .font(.footnote)
+                            .font(KP.dm(13))
                     }
                     if pause.phase == .ergebnis {
                         Button("Karte ansehen") {
@@ -113,12 +113,12 @@ struct GedankenAnsicht: View {
 
     private var anfang: some View {
         Section {
-            Text("Eine Sache nach der anderen.").font(.title3.weight(.semibold))
+            Text("Eine Sache nach der anderen.").font(KP.titel(21))
             Text("Erzähl einfach drauflos. Pausen sind okay. Mit dem Mikrofon kannst du weitersprechen. Der Pfeil schickt deinen Text an Claude.")
             Text("Nur was du hier eingibst und die aktuelle Karte. Keine Zugänge oder fremden Daten nennen.")
-                .font(.footnote).foregroundStyle(farbe.tinte2)
+                .font(KP.dm(13)).foregroundStyle(farbe.tinte2)
             if let warten = nova.basis?.spaeter, !warten.isEmpty {
-                Text("Später").font(.body.weight(.semibold))
+                Text("Später").font(KP.dm(17,fett: true))
                 ForEach(warten) { karte in
                     Button {
                         guard !gesperrt else { return }
@@ -139,11 +139,11 @@ struct GedankenAnsicht: View {
     @ViewBuilder private var karte: some View {
         Section {
             if !entwurf.frage.isEmpty {
-                Text(entwurf.frage).font(.title3.weight(.semibold))
-                Text("Antworte unten mit einem Satz.").font(.footnote)
+                Text(entwurf.frage).font(KP.titel(21))
+                Text("Antworte unten mit einem Satz.").font(KP.dm(13))
             } else if let erster = entwurf.punkte.first {
-                Text("Dein nächster Schritt").font(.subheadline.weight(.semibold)).foregroundStyle(farbe.tinte2)
-                Text(verbatim: erster.schritt).font(.title3.weight(.semibold))
+                Text("Dein nächster Schritt").font(KP.dm(15,fett: true)).foregroundStyle(farbe.tinte2)
+                Text(verbatim: erster.schritt).font(KP.titel(21))
             }
             if sprecher.wahl != "aus" && !entwurf.lesetext.isEmpty {
                 Button(sprecher.spricht ? "Stopp" : "Karte vorlesen") {
@@ -156,9 +156,9 @@ struct GedankenAnsicht: View {
                 if bearbeiten {
                     felder(zeile.id)
                 } else {
-                    Text(verbatim: zeile.punkt.kurz).font(.footnote).foregroundStyle(farbe.tinte2)
-                    Text(verbatim: zeile.punkt.titel).font(.body.weight(.semibold))
-                    if zeile.id > 0 { Text(verbatim: zeile.punkt.schritt).font(.subheadline) }
+                    Text(verbatim: zeile.punkt.kurz).font(KP.dm(13)).foregroundStyle(farbe.tinte2)
+                    Text(verbatim: zeile.punkt.titel).font(KP.dm(17,fett: true))
+                    if zeile.id > 0 { Text(verbatim: zeile.punkt.schritt).font(KP.dm(15)) }
                 }
             }.listRowBackground(farbe.flaeche).disabled(gesperrt)
         }
@@ -234,10 +234,10 @@ struct GedankenAnsicht: View {
                     zuhoerer.abbrechen()
                     text = ""
                     hinweis = ""
-                }.font(.footnote)
+                }.font(KP.dm(13))
             } else if !leer && !zuhoerer.hoert {
                 Text("Du kannst unten auch sagen, was anders sein soll.")
-                    .font(.footnote).foregroundStyle(farbe.tinte2)
+                    .font(KP.dm(13)).foregroundStyle(farbe.tinte2)
             }
             Chatzeile(tippt: $tippt, bereit: !gesperrt, text: Binding(get: { text }, set: { text = $0 }), gedanken: true) { roh, gesprochen in
                 sortieren(roh, vorlesen: gesprochen)

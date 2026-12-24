@@ -1,11 +1,13 @@
 import Foundation
+#if canImport(EventKit)
 import EventKit
+#endif
 
 /// Nur die Auswahl aus Apples Systemdialog wird gemerkt. Keine Titel oder Inhalte.
 struct Privatwahl: Codable, Equatable {
     var kalender: [String] = []
     var listen: [String] = []
-    var anServer = false
+    // Die lokale Auswahl kann keine Übertragung einschalten.
     var kalenderBis = Date.distantPast
     var listenBis = Date.distantPast
 
@@ -13,12 +15,11 @@ struct Privatwahl: Codable, Equatable {
         var neu = self
         if tag >= kalenderBis { neu.kalender = [] }
         if tag >= listenBis { neu.listen = [] }
-        if !neu.aktiv { neu.anServer = false }
         return neu
     }
     var aktiv: Bool { !kalender.isEmpty || !listen.isEmpty }
 
-    static let platz = "Nova.Privatwahl.1"
+    static let platz = "Nova.Privatwahl.lokal.2"
     static var aktuell: Self {
         guard let daten = UserDefaults.standard.data(forKey: platz),
               let wahl = try? JSONDecoder().decode(Self.self, from: daten) else { return Self() }
@@ -27,14 +28,11 @@ struct Privatwahl: Codable, Equatable {
 
     func speichern() {
         guard let daten = try? JSONEncoder().encode(self) else { return }
-        let vorher = Self.aktuell
-        if !anServer || !Set(vorher.kalender).isSubset(of: kalender) || !Set(vorher.listen).isSubset(of: listen) {
-            UserDefaults.standard.set(true, forKey: "Nova.LeerungOffen")
-        }
         UserDefaults.standard.set(daten, forKey: Self.platz)
         NotificationCenter.default.post(name: .novaPrivatwahl, object: nil)
     }
 
+    #if canImport(EventKit)
     static func zulaessig(_ k: EKCalendar, art: EKEntityType) -> Bool {
         guard let quelle = k.source, quelle.sourceType == .calDAV,
               quelle.title.caseInsensitiveCompare("iCloud") == .orderedSame,
@@ -59,6 +57,11 @@ struct Privatwahl: Codable, Equatable {
     var listenFreigegeben: Bool {
         !listen.isEmpty && EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
     }
+    #else
+    // Ohne EventKit gibt es keine Zugriffsrechte.
+    var termineFreigegeben: Bool { false }
+    var listenFreigegeben: Bool { false }
+    #endif
 }
 
 extension Notification.Name {

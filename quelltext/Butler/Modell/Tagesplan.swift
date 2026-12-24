@@ -34,6 +34,7 @@ struct Tagesaufgabe: Identifiable, Codable, Equatable {
     var anker: Date?
     var pausiert = false
     var fertig = false
+    var erledigtAm: Date?
     var quelle: String?
     var abgelegt: Bool?
     var stand = 0
@@ -59,23 +60,39 @@ struct Tagesaufgabe: Identifiable, Codable, Equatable {
         faellig = tag
         anker = tag
         fertig = false
+        erledigtAm = nil
     }
 
     mutating func abschliessen(am jetzt: Date, kalender: Calendar = .current) {
         guard aktiv else { return }
-        if wiederholung == .nie { fertig = true; return }
+        if wiederholung == .nie { fertig = true; erledigtAm = jetzt; return }
         guard let datum = faellig else { return }
         let start = anker ?? datum
         guard let neu = wiederholung.weiter(ab: start, nach: max(datum, jetzt), kalender: kalender) else { return }
         anker = start
         faellig = neu
+        erledigtAm = jetzt
+    }
+}
+
+/// Gehört ausschließlich zur lokalen Tagesmappe der jeweiligen Kopplung.
+struct Parknotiz: Codable, Equatable {
+    var schritt = ""
+    var frage = ""
+
+    var vollstaendig: Bool {
+        [schritt, frage].allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 }
 
 struct Tagesplan: Codable, Equatable {
     var punkte: [Tagesaufgabe] = []
     var fokus: UUID?
+    var uhr: Fokuszeit?
     var pause: Sortierpause?
+
+    // Optional, damit Pläne von vor dem Parkplatz lesbar bleiben.
+    var parkplatz: [String: Parknotiz]?
 
     var offen: [Tagesaufgabe] {
         punkte.filter(\.aktiv).sorted { ($0.faellig ?? .distantFuture, $0.titel) < ($1.faellig ?? .distantFuture, $1.titel) }
@@ -85,6 +102,7 @@ struct Tagesplan: Codable, Equatable {
     @discardableResult
     mutating func merken(_ aufgabe: Tagesaufgabe) -> Bool {
         guard aufgabe.gueltig else { return false }
+        let vorigerAbschluss = punkte.first { $0.id == aufgabe.id }?.erledigtAm
         var a = aufgabe
         a.titel = a.titel.trimmingCharacters(in: .whitespacesAndNewlines)
         a.stand += 1
@@ -95,7 +113,12 @@ struct Tagesplan: Codable, Equatable {
             guard aufgabe.stand == 0, !punkte.contains(where: { a.quelle != nil && a.quelle == $0.quelle }) else { return false }
             punkte.append(a)
         }
-        if a.aktiv { fokus = a.id }
+        if !a.aktiv || a.erledigtAm != nil && a.erledigtAm != vorigerAbschluss {
+            if uhr?.aufgabe == a.id { uhr = nil }
+            if fokus == a.id { fokus = nil }
+        } else if uhr == nil {
+            fokus = a.id
+        }
         return true
     }
 }
@@ -150,7 +173,7 @@ struct LetzteAenderung {
         var alt = aufgabe
         alt.stand = danach.stand
         guard neu.merken(alt) else { return nil }
-        neu.fokus = fokus
+        neu.fokus = neu.uhr?.aufgabe ?? fokus
         return neu
     }
 }

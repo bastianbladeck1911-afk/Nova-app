@@ -2,6 +2,15 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>UIAppFonts</key>
+	<array>
+		<string>DMSans_400Regular.ttf</string>
+		<string>DMSans_700Bold.ttf</string>
+		<string>Fraunces_400Regular.ttf</string>
+		<string>Fraunces_400Regular_Italic.ttf</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Nova gleicht deine Aufgaben im Heim-WLAN direkt mit dem von dir gekoppelten Nova-Server ab.</string>
 	<!-- Der Dienst zu Hause hat einen selbst ausgestellten Schluessel; Apples Netzschutz (ATS) laesst den sonst nicht zu.
 	     Die App prueft selbst: nur Adressen aus dem eigenen privaten Netz und nur der beim Koppeln gemerkte Fingerabdruck. -->
 	<key>NSAppTransportSecurity</key>

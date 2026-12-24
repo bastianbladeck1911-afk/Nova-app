@@ -67,7 +67,7 @@ jobs:
         bildschirm: [1, 2]
     name: "Prüfen auf Bildschirm ${{ matrix.bildschirm }}"
     runs-on: macos-15-intel         # ausgewichen am 14.12.: für macos-26 gab GitHub keinen Rechner (R7)
-    timeout-minutes: 30       # Höchstdauer, schützt das Freikontingent
+    timeout-minutes: 45       # Begrenzte Laufzeit für Simulatorstart und 252 Prüfungen
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # Fassung v7.0.1 (R8); am 13.12.2026 nachgesehen
         with:

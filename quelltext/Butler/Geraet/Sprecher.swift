@@ -30,9 +30,15 @@ final class Sprecher: ObservableObject {
     }
 
     private func stimme() -> AVSpeechSynthesisVoice? {
-        let liste = AVSpeechSynthesisVoice.speechVoices()
-            .filter { $0.language.hasPrefix("de-") }
-            .sorted { ($0.language == "de-DE" ? 0 : 1, $0.name) < ($1.language == "de-DE" ? 0 : 1, $1.name) }
+        let deutsch: [AVSpeechSynthesisVoice] = AVSpeechSynthesisVoice.speechVoices().filter { stimme in
+            stimme.language.hasPrefix("de-")
+        }
+        let liste: [AVSpeechSynthesisVoice] = deutsch.sorted { a, b in
+            let bevorzugt = a.language == "de-DE"
+            let andere = b.language == "de-DE"
+            if bevorzugt != andere { return bevorzugt }
+            return a.name < b.name
+        }
         switch wahl {
         case "cedar": return liste.first { $0.gender == .male } ?? AVSpeechSynthesisVoice(language: "de-DE")
         case "mann": return liste.first { $0.gender == .male }
@@ -42,16 +48,21 @@ final class Sprecher: ObservableObject {
         }
     }
 
-    func lies(_ text: String, mit nova: Nova) {
+    /// Dieselbe Prüfung beim Antippen und nach einer gesprochenen Frage.
+    func liesAntwort(_ antwort: Beitrag, mit nova: Nova) {
+        lies(antwort.text, mit: nova, nurLokal: !nova.darfCedarLesen(antwort), antwort: antwort)
+    }
+
+    func lies(_ text: String, mit nova: Nova, nurLokal: Bool = false, antwort quelle: Beitrag? = nil) {
         stopp()
         guard wahl != "aus", !text.isEmpty else { return }
         spricht = true
         beobachtung = Task { [weak self] in
             guard let ich = self, !Task.isCancelled else { return }
-            if ich.wahl == "cedar" {
+            if !nurLokal && ich.wahl == "cedar" {
                 ich.hinweis = "Cedar bereitet die Stimme vor …"
                 let vorher = nova.basis?.sitzung
-                let antwort = await nova.vorlesen(text)
+                let antwort = await nova.vorlesen(text, antwort: quelle)
                 guard !Task.isCancelled else { return }
                 guard vorher == nova.basis?.sitzung else { ich.stopp(); return }
                 if antwort.spielbar, let ton = try? AVAudioPlayer(data: antwort.ton),
