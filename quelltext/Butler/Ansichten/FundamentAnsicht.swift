@@ -520,10 +520,17 @@ struct LokalerUmstellungsAbschnitt: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if case .verfallen(let kennung, _) = hinweis.anzeige {
-                Button("Verstanden") { nova.umstellungVerstanden(kennung) }
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("umstellung-verstanden")
-                    .accessibilityHint("Blendet den Hinweis dauerhaft aus. Es wird nichts gesendet.")
+                Button {
+                    nova.umstellungVerstanden(kennung)
+                } label: {
+                    Text("Verstanden")
+                        .font(KP.dm(17, fett: true))
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("umstellung-verstanden")
+                .accessibilityHint("Blendet den Hinweis dauerhaft aus. Es wird nichts gesendet.")
                 if nova.meldung == Nova.umstellungNichtGespeichert {
                     Text(verbatim: Nova.umstellungNichtGespeichert).font(KP.dm(13))
                 }

@@ -54,10 +54,19 @@ final class UmstellungBedienungTests: XCTestCase {
         XCTAssertTrue(zeile.waitForExistence(timeout: 30))
     }
     @MainActor private func lokalesVerstanden() {
-        let weg = element("umstellung-verstanden")
-        XCTAssertTrue(hinrollen(weg) || hinrollen(weg, hoch:false))
+        let weg = app.buttons.matching(identifier: "umstellung-verstanden").firstMatch
+        // Nach dem Scrollen kann der Knopf noch teilweise unter der Titelleiste liegen.
+        // Die echte Schaltfläche in den sichtbaren Bereich bringen und genau einmal betätigen.
+        XCTAssertTrue(hinrollen(weg, hoch: false) || hinrollen(weg))
+        let fenster = app.windows.firstMatch.frame
+        if weg.frame.minY < fenster.minY + 120 {
+            app.swipeDown()
+        } else if weg.frame.maxY > fenster.maxY - 38 {
+            app.swipeUp()
+        }
+        XCTAssertTrue(weg.wait(for: \.isHittable, toEqual: true, timeout: 15))
         weg.tap()
-        XCTAssertTrue(weg.waitForNonExistence(timeout: 20))
+        XCTAssertTrue(weg.waitForNonExistence(timeout: 20), "Lokale Bestätigung nach einem Tippen")
         keinHinweis("verstanden")
     }
 
