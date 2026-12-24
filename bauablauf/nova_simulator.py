@@ -95,6 +95,100 @@ def geraete():
             return gewaehlt
     return []
 
+# Keine Protokollzeile wird gedruckt. Nur fest zugelassene Fehlerphrasen; bei
+# Typparametern höchstens Bezeichner aus dem bereits veröffentlichten Quellbaum
+# oder aus der festen SDK-Liste. Unbekannte Bezeichner und freie Texte entfallen.
+SDK_SYMBOLE = set("""
+Any AnyObject Void String Int UInt Double Float CGFloat Bool Character Data Date URL
+Optional Array Dictionary Set Result Error Never View some any TupleView Group Section
+ForEach Text Button Label TextField Binding State StateObject ObservedObject Environment
+NavigationLink NavigationStack List VStack HStack ZStack ViewBuilder EmptyView
+Swift SwiftUI Foundation UIKit Combine XCTest Codable Decodable Encodable Identifiable
+Equatable Hashable ObservableObject Task MainActor Sendable T U V R Content Element
+Key Value SelectionValue Header Footer GeometryProxy KeyPath WritableKeyPath
+LocalizedStringKey LocalizedStringResource True False
+""".split())
+
+def quell_symbole():
+    symbole=set(SDK_SYMBOLE)
+    # Nur Deklarationen in bereits exakt verifizierten und öffentlichen Swift-Dateien.
+    for p in QUELLE.rglob("*.swift"):
+        if not p.is_file() or p.is_symlink() or "Butler.xcodeproj" in p.parts:
+            continue
+        symbole.update(re.findall(r"\b(?:struct|enum|class|protocol|typealias|func|let|var)\s+([A-Za-z_][A-Za-z0-9_]{0,40})\b",p.read_text()))
+    return symbole
+
+def typtext(wert, symbole):
+    # Kein /, @, Backslash, %, Gleichheitszeichen, Klartext-Literal oder Zahlentoken.
+    # Auch ein formal passender, nicht allowlistbarer Bezeichner wird verworfen.
+    if len(wert)>80 or not re.fullmatch(r"[A-Za-z0-9_?!.<>,:\[\]() &-]+",wert):
+        return "<ausgelassen>"
+    teile=re.findall(r"[A-Za-z_][A-Za-z0-9_]*|\d+",wert)
+    if not teile or len(teile)>10 or any(t not in symbole for t in teile):
+        return "<ausgelassen>"
+    return wert
+
+def compilertext(text, symbole):
+    # Muster/Ersetzungen statt Klartext-Filter: auch ein eingeschleuster Suffix
+    # kann niemals in die Ausgabe gelangen. Unbekannte Diagnose bleibt unbekannt.
+    kurz=text[:800]
+    if re.search(r"the compiler is unable to type-check this expression in reasonable time",kurz,re.I):
+        return "the compiler is unable to type-check this expression in reasonable time"
+    feste = [
+        (r"unable to type-check this expression","unable to type-check this expression"),
+        (r"expression was too complex to be solved","expression was too complex to be solved"),
+        (r"no exact matches in call to","no exact matches in call"),
+        (r"cannot find a destination|unable to find a destination","Simulator destination unavailable"),
+        (r"requires a development team","unexpected code-signing requirement"),
+        (r"main actor-isolated|main actor isolation","main actor isolation violation"),
+        (r"captur(?:e|ed) var.*concurrently-executing code","unsafe concurrent capture"),
+        (r"non-sendable|non-Sendable","non-Sendable value crossing isolation"),
+        (r"cannot use explicit 'return' statement in body of result builder","explicit return in result builder"),
+        (r"cannot convert return expression of type","return expression type mismatch"),
+        (r"result builder .* does not implement","result builder does not implement required operation"),
+        (r"no such module","required module missing"),
+        (r"does not conform to protocol","protocol conformance missing"),
+        (r"initializer for conditional binding must have Optional type","conditional binding requires Optional type"),
+    ]
+    muster = [
+        (r"cannot convert value of type '([^'\n]{1,100})' to expected argument type '([^'\n]{1,100})'",
+         "cannot convert value of type {0} to expected argument type {1}"),
+        (r"value of type '([^'\n]{1,100})' has no member '([^'\n]{1,100})'","value of type {0} has no member {1}"),
+        (r"cannot find type '([^'\n]{1,100})' in scope","cannot find type {0} in scope"),
+        (r"cannot find '([^'\n]{1,100})' in scope","cannot find {0} in scope"),
+        (r"generic parameter '([^'\n]{1,100})' could not be inferred","generic parameter {0} could not be inferred"),
+        (r"missing argument for parameter '([^'\n]{1,100})' in call","missing argument for parameter {0} in call"),
+        (r"extra argument '([^'\n]{1,100})' in call","extra argument {0} in call"),
+        (r"ambiguous use of '([^'\n]{1,100})'","ambiguous use of {0}"),
+        (r"type '([^'\n]{1,100})' does not conform to protocol '([^'\n]{1,100})'","type {0} does not conform to protocol {1}"),
+        (r"'([^'\n]{1,100})' is unavailable in iOS","{0} is unavailable in iOS"),
+    ]
+    for pat,vorlage in muster:
+        m=re.search(pat,kurz,re.I)
+        if m:
+            fertig=vorlage.format(*(typtext(w,symbole) for w in m.groups()))
+            # Lange Diagnosen mit zwei Typen behalten einen sicheren festen Satz.
+            if len(fertig)>180:
+                return "Compiler type or symbol mismatch (long arguments omitted)"
+            return fertig
+    for pat,meldung in feste:
+        if re.search(pat,kurz,re.I):
+            return meldung
+    return "Compilerfehler (unbekannte Diagnose sicher ausgelassen)"
+
+def diagnosen(protokoll, dateinamen, symbole):
+    ergebnis=set()
+    # Es werden nur die Dateinamen aus dem Manifest akzeptiert; niemals der
+    # Pfad des Buildrechners, die Source-Zeile oder weitere Compiler-Notizen.
+    pat=re.compile(r"(?:^|[/\\])([A-Za-z0-9_]+\.swift):(\d{1,5})(?::(\d{1,5}))?: (?:fatal )?error: ([^\r\n]*)$")
+    for zeile in protokoll.splitlines():
+        m=pat.search(zeile)
+        if not m or m[1] not in dateinamen:
+            continue
+        stelle=m[1]+":"+m[2]+(":"+m[3] if m[3] else "")
+        ergebnis.add((stelle,compilertext(m[4],symbole)))
+    return sorted(ergebnis)[:12]
+
 def probe(nr, geraet, erwartet):
     flags = "$(inherited) DEBUG APP_TESTS" + (" HEIMWLAN_PROBE" if nr==2 else "")
     temp = Path(os.environ["RUNNER_TEMP"])
@@ -117,8 +211,9 @@ def probe(nr, geraet, erwartet):
     if lauf.returncode:
         # Ausschließlich feste Meldungen, Testnamen und Quellpositionen. Keine Rohdaten.
         fehler = protokoll.read_text(errors="replace")
-        for stelle in sorted(set(re.findall(r"([A-Za-z0-9_]+\.swift:\d+(?::\d+)?): (?:fatal )?error:",fehler)))[:12]:
-            print("::error::Fehler in " + stelle)
+        dateinamen={Path(p).name for p in json.loads(MANIFEST.read_text())["dateien"] if p.endswith(".swift")}
+        for stelle, meldung in diagnosen(fehler,dateinamen,quell_symbole()):
+            print("::error::Fehler in " + stelle + " – " + meldung)
         namen = sorted({t for z in fehler.splitlines() if "failed" in z or "error:" in z for t in erwartet if t in z})
         for name in namen[:12]:
             print("::error::Fehlgeschlagen – " + name)

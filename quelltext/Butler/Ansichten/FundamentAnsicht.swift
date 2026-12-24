@@ -194,6 +194,21 @@ struct FundamentAnsicht: View {
     }
 
     @ViewBuilder private func aufgaben(_ s: MeineBasis) -> some View {
+        meinTagAbschnitt()
+        aufgabeMerkenAbschnitt(s)
+        if let buch = nova.buch, buch.offen {
+            ausstehendeAufgaben(s, buch: buch)
+        } else if nova.aufgabenstand == nil {
+            if !nova.basisLaedt {
+                Text("Der Aufgabenstand ist unklar. Bitte aktualisieren.")
+                    .listRowBackground(farbe.flaeche)
+            }
+        } else {
+            aufgabenliste(s)
+        }
+    }
+
+    private func meinTagAbschnitt() -> some View {
         Section {
             NavigationLink { TagesplanAnsicht() } label: {
                 Label("Mein Tag", systemImage: "list.bullet.clipboard")
@@ -201,8 +216,11 @@ struct FundamentAnsicht: View {
             Text("Aufgaben hinzufügen, ändern, verschieben, pausieren und wiederholen.").font(.footnote)
         }.listRowBackground(farbe.flaeche)
         .sheet(item: $uebernahme) { wahl in Tageseditor(aufgabe: wahl) }
+    }
+
+    private func aufgabeMerkenAbschnitt(_ s: MeineBasis) -> some View {
         let kurz = titel.trimmingCharacters(in: .whitespacesAndNewlines)
-        Section {
+        return Section {
             TextField("Auf dem Nova-Server merken", text: $titel, prompt: nil, axis: .vertical)
             Button {
                 plan = BasisPlan(s, "„\(kurz)“ als Aufgabe speichern?", "merken", titel: kurz)
@@ -212,42 +230,51 @@ struct FundamentAnsicht: View {
         } footer: {
             Text("Bis zu 100 Zeichen. Keine Zugangsdaten eintragen. Du entscheidest selbst, was erledigt wird.")
         }.listRowBackground(farbe.flaeche)
-        if let buch = nova.buch, buch.offen {
-            Text(buch.hinweis)
-            ForEach(buch.ausgang.filter { nova.ohneBeleg.contains($0.nummer) }, id: \.nummer) { post in
-                Section("Kein Empfangsbeleg") {
-                    Text(post.ziel.titel + " · " + buch.meldung(fuer: post.ziel))
-                    Button("Diese Änderung erneut senden") {
-                        Task { await nova.abgleichen(wiederholen: post) }
-                    }
-                    .buttonStyle(.borderless)
+    }
+
+    @ViewBuilder private func ausstehendeAufgaben(_ s: MeineBasis, buch: Aufgabenbuch) -> some View {
+        let unbelegt: [Aenderung] = buch.ausgang.filter { nova.ohneBeleg.contains($0.nummer) }
+        let konflikte: [Aenderung] = buch.ausgang.filter { $0.phase == "konflikt" }
+        let sichtbar: [Eigenstand] = buch.liste.filter { $0.status != "archiv" }
+        Text(buch.hinweis)
+        ForEach(unbelegt, id: \.nummer) { post in
+            empfangsbeleg(buch, post: post)
+        }
+        ForEach(konflikte, id: \.nummer) { a in
+            aufgabenkonflikt(s, aenderung: a)
+        }
+        Button("Stand prüfen") { Task { await nova.abgleichen() } }
+        ForEach(sichtbar) { a in
+            LokaleAufgabenzeile(buch: buch, eintrag: a)
+        }
+    }
+
+    private func empfangsbeleg(_ buch: Aufgabenbuch, post: Aenderung) -> some View {
+        Section("Kein Empfangsbeleg") {
+            Text(post.ziel.titel + " · " + buch.meldung(fuer: post.ziel))
+            Button("Diese Änderung erneut senden") {
+                Task { await nova.abgleichen(wiederholen: post) }
+            }
+            .buttonStyle(.borderless)
+        }
+    }
+
+    @ViewBuilder private func aufgabenkonflikt(_ s: MeineBasis, aenderung a: Aenderung) -> some View {
+        if let alt = s.aufgaben.first(where: { $0.platz == a.ziel.platz }), let f = alt.fassung {
+            let serverFaellig: String = alt.faellig ?? ""
+            let serverText: String = "Server · \(alt.titel) · \(alt.stand) \(serverFaellig)"
+            let lokalStatus: String = a.ziel.status == "fertig" ? "Erledigt" : "Offen"
+            let lokalText: String = "iPhone · \(a.ziel.titel) · \(lokalStatus) \(a.ziel.termin)"
+            Text(serverText)
+            Text(lokalText)
+            Button("Serverfassung behalten") { nova.konflikt(a, fassung:f, lokal:false) }
+            if alt.offen {
+                Button("iPhone-Fassung verwenden") {
+                    nova.konflikt(a, fassung:f, lokal:true)
+                    Task { await nova.abgleichen() }
                 }
             }
-            ForEach(buch.ausgang.filter { $0.phase == "konflikt" }, id: \.nummer) { a in
-                if let alt = s.aufgaben.first(where: { $0.platz == a.ziel.platz }), let f = alt.fassung {
-                    Text("Server · " + alt.titel + " · " + alt.stand + " " + (alt.faellig ?? ""))
-                    Text("iPhone · " + a.ziel.titel + " · " + (a.ziel.status == "fertig" ? "Erledigt" : "Offen") + " " + a.ziel.termin)
-                    Button("Serverfassung behalten") { nova.konflikt(a, fassung:f, lokal:false) }
-                    if alt.offen {
-                        Button("iPhone-Fassung verwenden") {
-                            nova.konflikt(a, fassung:f, lokal:true)
-                            Task { await nova.abgleichen() }
-                        }
-                    }
-                } else { Text("Ziel unklar. Lokale Fassung bleibt erhalten.") }
-            }
-            Button("Stand prüfen") { Task { await nova.abgleichen() } }
-            ForEach(buch.liste.filter { $0.status != "archiv" }) { a in
-                LokaleAufgabenzeile(buch: buch, eintrag: a)
-            }
-        } else if nova.aufgabenstand == nil {
-            if !nova.basisLaedt {
-                Text("Der Aufgabenstand ist unklar. Bitte aktualisieren.")
-                    .listRowBackground(farbe.flaeche)
-            }
-        } else {
-            aufgabenliste(s)
-        }
+        } else { Text("Ziel unklar. Lokale Fassung bleibt erhalten.") }
     }
 
     @ViewBuilder private func aufgabenliste(_ s: MeineBasis) -> some View {
