@@ -275,6 +275,25 @@ html.gross .eintrag,html.gross .karte p,html.gross #tafel p{font-size:18px}
 #staub:not(.spielt) #meldung{top:calc(var(--randoben) + 115px);bottom:auto;left:15px;right:15px;line-height:1.32}
 #staub #tank:enabled:after{content:"Dock";font-size:10px;font-weight:850;color:#94ffdb}
 #staub #tank:enabled .fort{width:26px}
+/* Der erste Blick gehört dem Piloten. Die Fluganzeigen erscheinen beim Start. */
+#staub.landung>.kopfzeile,#staub.landung>.fort,#staub.landung>.werte{display:none}
+#staub.landung:after{background:linear-gradient(#12123035,transparent 23%,transparent 61%,#21174485 75%,#110f32ef 96%)}
+#staub.landung #start{inset:0;box-sizing:border-box;padding:0}
+#staub.landung #start h1{position:absolute;left:5.7%;top:calc(var(--randoben) + 1.8vh);font:1000 clamp(32px,calc(11.8vw - var(--randoben)*.135),64px)/1.12 ui-rounded,system-ui;letter-spacing:-.061em;transform:skew(-7deg);text-shadow:0 .07em #392c70,0 .13em .24em #20144488;margin:0}
+#start h1 span{color:#ffdc76}
+#staub.landung #start h1:after{content:"";position:absolute;right:-.48em;top:.01em;width:.47em;height:.47em;background:#a4fff7;clip-path:polygon(50% 0,62% 36%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 36%)}
+#staub.landung #start small{display:block;position:absolute;top:calc(var(--randoben) + 1.8vh + clamp(40px,calc(14vw - var(--randoben)*.14),76px));left:6.5%;color:#d7f6ff;font-size:clamp(10px,2.7vw,13px);letter-spacing:1.75px;font-weight:800;text-shadow:0 1px 5px #1f1455}
+#staub.landung #auftrag{position:absolute;bottom:calc(var(--randunten) + 124px);width:100%;margin:0;max-width:none;color:#fff;text-shadow:0 2px 6px #100933;font-weight:760}
+#staub.landung #auftrag:before{content:"↔";color:#81ffec;font-weight:900;margin-right:8px;font-size:1.4em}
+#staub.landung #himmel>g{transform:translate(320px,110px) rotate(-17deg) scale(.79)}
+#staub.landung nav button:not(#aktion){background:#211e49b0;border:1px solid #fff3;box-shadow:none}
+@media(max-height:680px){
+ #staub.landung #auftrag{bottom:calc(var(--randunten) + 100px)}
+ #staub.landung #start h1{font-size:10vw}
+ #staub.landung #start small{top:calc(var(--randoben) + 1.8vh + 12vw)}
+}
+@media(prefers-reduced-motion:reduce){#staub .fort i{transition:none}}
+
 #orbit{overflow:auto;overscroll-behavior:contain;color:#fff;flex:1}
 #orbit,#orbit *{touch-action:pan-y}
 #orbit .orbArt{height:clamp(125px,22vh,205px);position:relative;background:radial-gradient(ellipse at 50% 50%,#34488d,#161e4a 62%,#091535);border-radius:20px;overflow:hidden}
@@ -3113,7 +3132,9 @@ const navy='#253050',white='#fffcf1',orange='#ff7028',ice='#56fff9';
 function pilot(t){
  const style=s.orbit?.suit??-1,rankSuit=style<0?0:s.orbit.base[style],orange=style<0?'#ff7028':paints[style];
  if(rankSuit>=3&&flight?.kind!==1)bot(px+1,pz+.45,t,orange,.67);
- const run=hypot(dx,dz),bounce=abs(sin(step))*.095*run+.018*sin(t*.004),ground=height(px,pz);
+ const welcome=!s.seq&&!active&&!flight&&!blocked;
+ const run=hypot(dx,dz),stride=sin(step)*run;
+ const bounce=reduced?0:abs(stride)*.068+.014*sin(t*.004),ground=height(px,pz);
  const C=cos(heading),S=sin(heading);
  function part(i,x,y,z,a,b,c,col,m=0){
   shape(i,px+C*x+S*z,ground+y+bounce,pz-S*x+C*z,a,b,c,col,m,heading);
@@ -3142,8 +3163,8 @@ function pilot(t){
  }
  for(let i=0;i<4;i++)box(0,.8+i*.10,-.71,.135,.029,.012,s.cargo/capacity()*4>i?ice:'#426685',3);
  for(const side of [-1,1]){
-  const swing=side*sin(step)*run;
-  const foot=max(0,side*cos(step))*run*.19;
+  const swing=side*stride;
+  const foot=max(0,side*cos(step))*run*(reduced?.12:.23);
   ball(side*.196,.39+foot*.6,.19*swing,.175,.26,.18,white);
   box(side*.2,.2+foot,.26*swing,.18,.115,.196,orange);
   box(side*.2,.135+foot,.27*swing+.055,.19,.128,.235,navy);
@@ -3158,7 +3179,17 @@ function pilot(t){
  box(0,.91,.406,.091,.022,.015,ice,3);
  ball(0,1.18,0,.45,.116,.41,navy);
  for(const side of [-1,1]){
-  const swing=side<0?.12:.17*sin(step)*run;
+  if(side===1&&welcome){
+   // Schulter und Ellenbogen bleiben verbunden, die Hand winkt am Helm.
+   const wave=reduced?0:.32*sin(t*.006),x=.76+.30*sin(wave),y=1.1+.30*cos(wave);
+   ball(.49,1.01,.07,.217,.175,.16,white);
+   ball(.67,1.06,.105,.174,.159,.14,navy);
+   ball((.70+x)/2,(1.06+y)/2,.12,.143,.19,.14,orange);
+   ball(x,y,.13,.154,.165,.13,white);
+   ball(x-.118,y-.012,.204,.073,.1,.07,white);
+   continue;
+  }
+  const swing=side<0?.12:-.24*stride;
   ball(side*.429,.935,swing,.175,.216,.164,white);
   box(side*.47,.815,swing+.05,.15,.068,.142,orange);
   ball(side*.49,.72,swing+.095,.158,.147,.165,navy);
@@ -3207,21 +3238,29 @@ function pilot(t){
  box(-.48,1.012,.56,.091,.022,.1,navy);
  box(-.48,1.04,.56,.064,.014,.049,ice,3);
  box(-.48,.295,1.17,.23,.17,.206,orange);
- const width=.44+level(0)*.061;
+ const width=.44+level(0)*.086;
+ const twin=level(1)>0;
  for(let j=0;j<level(3);j++)box(-.48,.67-j*.061,.735+j*.067,.149,.032,.069,ice,3);
  if(level(0))for(const side of [-1,1]){
   const off=-.48+side*(width-.04);
   box(off,.227,1.31,.102,.164,.214,level(0)>=3?'#ffd042':orange);
   box(off,.209,1.526,.054,.072,.016,ice,3);
  }
- if(level(1))for(const side of [-1,1]){
-  box(-.48+side*.225,.39,1.31,.133,.111,.154,navy);
-  box(-.48+side*.225,.39,1.465,.094,.069,.014,ice,3);
+ if(twin){
+  // Zwei getrennte Einlässe mit einer frei sichtbaren Mittelstrebe.
+  box(-.48,.26,1.24,width,.092,.102,navy);
+  for(const side of [-1,1]){
+   const x=-.48+side*width*.55;
+   box(x,.204,1.35,width*.47,.147,.228,navy);
+   box(x,.32,1.32,width*.414,.087,.187,level(1)>2?'#ffbf43':white);
+   box(x,.201,1.583,width*.38,.055,.017,side<0?ice:'#ffd168',3);
+  }
+  for(let i=0;i<level(1);i++)box(-.68+i*.124,.412,1.31,.037,.018,.062,orange);
+ }else{
+  box(-.48,.195,1.31,width,.126,.19,navy);
+  box(-.48,.264,1.307,width*.92,.096,.155,white);
+  box(-.48,.169,1.498,width*.82,.033,.016,ice,3);
  }
- box(-.48,.195,1.31,width,.126,.19,navy);
- box(-.48,.264,1.307,width*.92,.096,.155,white);
- box(-.48,.169,1.498,width*.82,.033,.016,ice,3);
- for(let i=0;i<level(1);i++)box(-.68+i*.124,.365,1.31,.037,.018,.062,orange);
  return [px-.48*C+1.42*S,ground+.22,pz+.48*S+1.42*C];
 }
 function render(t){
@@ -3245,7 +3284,7 @@ function render(t){
   const c=['#ffda51','#7effff','#ff86dc'][surprise];
   shape(6,px,height(px,pz)+.12,pz,1.22,.11,1.22,c,6);
  }
- if(pointer!==null&&!unload)shape(6,mx,my,mz,.68,.4,.59,'#3efffb',6);
+ if(pointer!==null&&!unload)shape(6,mx+.28*sin(heading),my,mz+.28*cos(heading),.54,.21,.53,'#32cbf5',6);
  if(t-lastReward>550&&!$('gewinn').hidden)$('gewinn').hidden=true;
  const bound=camDist()*cv.width/cv.height/1.72+.75;
  let closest=Infinity,target,remaining=0;
@@ -3281,25 +3320,28 @@ function render(t){
   for(let j=0;j<6;j++){
    const q=clamp((t-p.t-j*7)/305,0,1),k=1-q;
    if(!k)continue;
-   const a=p.a+q*8+j*2.4,r=.31*k;
-   const vx=p.x*k+mx*q+sin(a)*r,vy=p.h*k+my*q+.68*sin(Math.PI*q)+.07,vz=p.y*k+mz*q+cos(a)*r;
+   const a=p.a+q*(reduced?0:6)+j*2.4,r=.27*k;
+   const vx=p.x*k+mx*q+sin(a)*r,vy=p.h*k+my*q+(reduced?.15:.64)*sin(Math.PI*q)+.07,vz=p.y*k+mz*q+cos(a)*r;
    shape(2,vx,vy,vz,.068*k,.076*k,.068*k,j%3?'#ffe373':ice,3);
    if(j%3===0)shape(6,vx,vy,vz,.21,.21,.21,'#ffd957',6);
   }
  }
  if(pointer!==null&&!unload){
-  // Drei Spiralspuren bündeln sich direkt an der Düse.
-  for(let j=0;j<3;j++)for(let i=0;i<12;i++){
-   const k=i/12,q=.012+((k-t*.0018+10000)%1);
-   const a=heading+(j-1)*.52+sin(q*3+t*.014)*.095;
-   const d=q*(1.02+level(0)*.074);
-   const x=mx+sin(a)*d,z=mz+cos(a)*d;
-   shape(2,x,my+.14*sin(q*2.5),z,.017,.019,.07,j===1?'#e7fffc':ice,3,a);
-   if(i%3===0)shape(6,x,my+.13*sin(q*2.5),z,.133,.119,.23,'#22cafe',6,a);
-  }
-  for(let i=0;i<9;i++){
-   const q=(i/12-t*.0014+10000)%1,a=i*2.4+t*.009;
-   shape(2,mx+sin(a)*q*reach()*.52,my+q*.14,mz+cos(a)*q*reach()*.52,.028,.026,.028,ice,3);
+  // Flusslinien enden vor den tatsächlichen Einlässen, nicht auf dem Gehäuse.
+  const twin=level(1)>0,S=sin(heading),C=cos(heading),width=.44+.086*level(0);
+  const lineCount=twin?4:3,length=twin?8:10;
+  for(let j=0;j<lineCount;j++){
+   const side=twin?(j<2?-1:1):0,offset=twin?side*width*.55:0;
+   const tint=side>0?'#ffda67':ice;
+   for(let i=0;i<length;i++){
+    const q=(i+(reduced?.5:1-(t*.005+j*.33)%1))/length;
+    const spread=twin?((j%2)-.5)*.8+side*.16:(j-1)*.59;
+    const across=offset+q*(spread+.07*sin(5*q+j));
+    const forward=.20+q*(.93+.115*level(0));
+    const x=mx+C*across+S*forward,z=mz-S*across+C*forward;
+    shape(2,x,my+.04+.075*sin(q*3),z,.024,.021,.065*(1-q*.48),i%4?tint:white,3,heading+spread*.64);
+    if(i===2||i===5)shape(6,x,my+.05,z,.11,.08,.14,tint,6,heading);
+   }
   }
  }
  const assist=active&&!s.done&&target&&remaining<=5;
@@ -3318,9 +3360,25 @@ function render(t){
   const a=Math.atan2(aim.x-px,aim.y-pz);
   const arrow=$('ziel');
   arrow.hidden=false;
-  const viewX=clamp((px-cx)*cv.clientHeight*.86/camDist(),-64,64);
-  const viewY=clamp((pz-cz)*cv.clientHeight*.47/camDist(),-55,55);
-  arrow.style.transform='translate(-50%,-50%) translate('+viewX+'px,'+viewY+'px) rotate('+a*-1+'rad) translateY('+min(100,cv.clientWidth*.256)+'px)';
+  // Den Zielwinkel behalten. Die Düse wie im Vertex-Shader projizieren
+  // und den Pfeil bei Kontakt seitlich neben den Saugstrom versetzen.
+  const w=cv.clientWidth,h=cv.clientHeight,dist=camDist(),base=min(100,w*.256);
+  const viewX=clamp((px-cx)*h*.86/dist,-64,64);
+  const viewY=clamp((pz-cz)*h*.47/dist,-55,55);
+  const ux=sin(a),uy=cos(a),half=.50+level(0)*.086;
+  const C=cos(heading),S=sin(heading);
+  let move=0;
+  for(const off of [-half,0,half]){
+   const z=mz-cz-off*S,y=my-.87,k=h*.86/(dist-.546*y-.838*z);
+   const x=(mx-cx+off*C)*k-viewX,b=(.546*z-.838*y)*k-.008*h-viewY;
+   const along=x*ux+b*uy,side=x*uy-b*ux;
+   const gap=(assist?22:18)+.30*k;
+   const weight=clamp((gap+18-hypot(along-base,side))/18,0,1);
+   move=max(move,weight*(gap-side));
+  }
+  const left=clamp(viewX+base*ux-move*uy,24-w/2,w/2-24);
+  const top=viewY+base*uy+move*ux;
+  arrow.style.transform='translate(-50%,-50%) translate('+left+'px,'+top+'px) rotate('+a*-1+'rad)';
   arrow.classList.toggle('nah',!!assist);
  }else $('ziel').hidden=true;
  if(assist){
@@ -3348,7 +3406,7 @@ function render(t){
 function advance(t){
  const dt=prev?clamp((t-prev)/1000,0,.09):0;prev=t;
  const targetZoom=active&&!s.done?1:0;
- zoom+=(targetZoom-zoom)*(reduced?1:1-Math.exp(-7*dt));
+ zoom=reduced?1:zoom+(targetZoom-zoom)*(1-Math.exp(-5.4*dt));
  if(active&&pointer!==null&&!s.done){
   const sliding=biome()===3&&zoneEffect(px,pz);
   const damping=sliding?1-Math.exp(-9*dt):1;
@@ -3358,7 +3416,7 @@ function advance(t){
   if(hypot(dx,dz)>.02){
    const angle=Math.atan2(dx,dz)-heading;
    heading+=Math.atan2(sin(angle),cos(angle))*(1-Math.exp(-20*dt));
-   step+=dt*12*hypot(dx,dz);
+   step+=dt*(sliding?8.3:11.4)*hypot(dx,dz);
    if(t-trail>238){
     const side=sin(step)>0?1:-1;
     prints.push({x:px+.16*side*cos(heading)-dx*.22,z:pz-.16*side*sin(heading)-dz*.22,t,a:heading});
@@ -3366,7 +3424,7 @@ function advance(t){
    }
   }
  }
- const f=reduced?1:1-Math.exp(-6.3*dt);
+ const f=reduced?1:1-Math.exp(-5.4*dt);
  cx+=(px+dx*(reduced?0:.92)-cx)*f;cz+=(pz+dz*(reduced?0:1.34)-cz)*f;
  nozzle={x:px,y:pz};
 }
@@ -3408,6 +3466,8 @@ cv.addEventListener('webglcontextlost',e=>{
 cv.addEventListener('webglcontextrestored',recover);
 $('nochmal').onclick=recover;
 function status(){
+ const landing=!s.seq&&!active&&!flight&&!blocked&&!!gpu;
+ $('staub').classList.toggle('landung',landing);
  if(flight){tripStatus();return}
  $('karte').hidden=false;$('karte').textContent=unlocked()?'Orbit':'Zonen';$('werk').textContent='Werkstatt';
  eventState();
@@ -3435,7 +3495,11 @@ function status(){
  $('tank').disabled=!s.cargo||!!unload||!active||s.done;
  $('tank').setAttribute('aria-label','Tank '+s.cargo+' von '+capacity()+'. Zum Entladen antippen');
  $('start').querySelector('small').textContent=s.done?'SEKTOR GEREINIGT' :'MONDPILOT · '+(s.n+1)+' / 18';
- $('start').querySelector('h1').textContent=s.done?(s.n===17?'Himmel klar!':'Sauber!'):'Lichtreflex';
+ const title=$('start').querySelector('h1');
+ if(landing){
+  title.innerHTML='Licht<span>reflex</span>';
+  $('start').querySelector('small').textContent='01  /  KORALLENSAUM';
+ }else title.textContent=s.done?(s.n===17?'Himmel klar!':'Sauber!'):'Lichtreflex';
  const erfolg=Number.isSafeInteger(s.praemie)&&s.praemie>=0?'Bonus ✦ '+s.praemie:'Sektor geschafft';
  $('auftrag').textContent=s.done?erfolg+(rekord()?' · Beste Serie × '+rekord():'')+(s.n===17?' · Ausrüstung bleibt.':''):
   s.round&&rekord()?'Runde '+(s.round+1)+' · Beste Serie × '+rekord():biome()?regions[biome()][6]:'Zieh zum Laufen und Saugen.';
