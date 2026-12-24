@@ -13,6 +13,8 @@ struct ButlerApp: App {
             #if DEBUG && APP_TESTS && targetEnvironment(simulator)
             if ProcessInfo.processInfo.arguments.contains("-startblatttest") {
                 TagesStartblattProbeAnsicht()
+            } else if ProcessInfo.processInfo.arguments.contains("-morgenkartentest") {
+                MorgenKarteProbeAnsicht()
             } else if ProcessInfo.processInfo.arguments.contains("-raumtest") {
                 RaumtestAnsicht()
             } else if ProcessInfo.processInfo.arguments.contains("-kartentest") {

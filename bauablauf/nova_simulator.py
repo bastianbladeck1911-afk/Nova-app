@@ -11,7 +11,7 @@ import sys
 WURZEL = Path(__file__).resolve().parents[1]
 QUELLE = WURZEL / "quelltext"
 MANIFEST = Path(__file__).with_name("nova_simulator_manifest.json")
-ZIELE = {"ButlerTests": 199, "ButlerUITests": 5}
+ZIELE = {"ButlerTests": 212, "ButlerUITests": 6}
 VARIANTEN = {"normal": 1, "heim": 2}
 LISTE_LIMIT = 60
 BOOT_LIMIT = 600
@@ -61,6 +61,20 @@ PFLICHT = {
     "testAbhakenRueckfrage",
     "testAbhakenStatusSagtWoDerHakenSteht",
     "testAbhakenVerbindungsverlustUndNeustart",
+    "testAbgleichWegFuehrtZuAufgaben",
+    "testAbgleichstandAusDemAufgabenbuch",
+    "testAbgleichstandIstNieEineErfolgsaussage",
+    "testAllgemeinesWortTrifftKeineAufgabe",
+    "testGanztageskarteMitAbgleichweg",
+    "testLokaleOeffnungOhneNovaServer",
+    "testRueckfrageAntworten",
+    "testRueckfrageUnterbrechungUeberNova",
+    "testRueckgaengigWirdEhrlichAbgelehnt",
+    "testTagesblattAnEchtenZustaenden",
+    "testTagesblattBelegUndAblage",
+    "testTagesblattKaltstartLokal",
+    "testTitelsucheWieAmServer",
+    "testZugangZuJederUhrzeitUndLokal",
 }
 
 class PruefFehler(ValueError):
@@ -71,7 +85,7 @@ def verlangen(gut, grund):
 
 def baum_pruefen(generiert=False):
     manifest = json.loads(MANIFEST.read_text())
-    verlangen(manifest["basis"] == "e44e9dbcb5ab87cdaaa34e187f7be9b0df28c223", "Unbekannte Basis")
+    verlangen(manifest["basis"] == "4c379dabe330fb98a63874991be53e8d1cd829cb", "Unbekannte Basis")
     dateien = {}
     for p in QUELLE.rglob("*"):
         verlangen(not p.is_symlink(), "Verweis im Projektbaum")

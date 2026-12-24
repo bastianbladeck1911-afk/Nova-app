@@ -25,25 +25,16 @@ struct TagesStartblatt: View {
     private var neben: Color { kontrast == .increased ? farbe.tinte : farbe.tinte2 }
     private var strich: CGFloat { kontrast == .increased ? 2.5 : 1.75 }
 
+    /// Runde 7: Die Ableitung aus dem laufenden Zustand liegt im Modell (`Startblatt.aus`) und ist dort getestet.
     private var blatt: Startblatt {
-        // „Verbunden“ heißt hier: Der Nova-Server hat in dieser Sitzung geantwortet (die Basis ist da) und seither
-        // ist kein Fehlschlag gemeldet. Der beim Start nur angenommene Stand ohne Antwort gilt als unbekannt.
-        let netz: Startblatt.Netz = nova.stand == .verbunden && nova.basis != nil ? .verbunden
-            : nova.stand == .nichtErreichbar ? .nichtErreichbar : .unbekannt
-        // Die Zahl der Entscheidungen gilt nur als bekannt, wenn der Kartenstand vollständig vom Nova-Server kam.
-        var wartend: Int?
-        if netz == .verbunden && !nova.kartenstandFehlt {
-            wartend = nova.fragen.filter { !nova.offeneAntworten.contains($0.kennung) }.count
-                + nova.auftragsliste.sichtbar.filter { !nova.auftragsliste.gesperrt($0) }.count
-        }
-        return Startblatt.bilden(planLesbar: mappe.bereit, plan: mappe.plan, netz: netz, wartend: wartend,
-                                 abgleichOffen: nova.buch?.offen == true, jetzt: jetzt)
+        Startblatt.aus(nova, planLesbar: mappe.bereit, plan: mappe.plan, jetzt: jetzt)
     }
 
     var body: some View {
         let b = blatt
         VStack(alignment: .leading, spacing: 12) {
             zustand(b)
+            if !b.abgleichWeg.isEmpty { AbgleichVerweis(titel: b.abgleichWeg, tinte: farbe.tinte) }
             if !b.satz.isEmpty { dasEine(b) }
             if !b.zeilen.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
@@ -83,17 +74,20 @@ struct TagesStartblatt: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: Zustandszeile · eine Zeile, klein, ohne Symbolteppich. Ein Symbol nur bei einer Störung.
+    // MARK: Zustandszeile · eine Zeile, klein, ohne Symbolteppich. Ein Symbol nur bei einer Störung oder wenn
+    // der Abgleich dich braucht. Der Satz sagt es immer selbst, das Symbol kommt nur dazu.
 
     @ViewBuilder private func zustand(_ b: Startblatt) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if b.statusIstStoerung {
                 Image(systemName: "icloud.slash").accessibilityHidden(true)
+            } else if b.brauchtKlaerung {
+                Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
             }
             Text(b.status).fixedSize(horizontal: false, vertical: true)
         }
         .font(.footnote)
-        .foregroundStyle(b.statusIstStoerung ? farbe.tinte : neben)
+        .foregroundStyle(b.statusIstStoerung || b.brauchtKlaerung ? farbe.tinte : neben)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("startblatt-zustand")
     }
@@ -216,5 +210,66 @@ struct TagesStartblatt: View {
             }
             gehakt.remove(z.id)
         }
+    }
+}
+
+/// Runde 7 · Der Weg vom Blatt zum bestehenden Abgleich unter „Aufgaben“. Nur Navigation: kein Senden, keine Änderung.
+/// Was dort möglich ist (erneut senden, Fassung wählen, Stand prüfen), bleibt dort und verlangt dort den eigenen Tipp.
+struct AbgleichVerweis: View {
+    let titel: String
+    let tinte: Color
+
+    var body: some View {
+        NavigationLink(value: MeineSeite.aufgaben) {
+            HStack(spacing: 6) {
+                Text(titel).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).accessibilityHidden(true)
+            }
+            .foregroundStyle(tinte)
+            .frame(minHeight: Mass.fingerziel)
+            .contentShape(Rectangle())
+        }
+        .accessibilityHint("Öffnet Aufgaben. Dort steht, was offen ist. Hier wird nichts gesendet.")
+        .accessibilityIdentifier("startblatt-abgleich")
+    }
+}
+
+/// Runde 7 · „Mein Tag“ in der lokalen Öffnung ohne Nova-Server (nach Face ID). Bewusst schlicht für eine Liste:
+/// nur Text und genau ein Verweis je Zeile. Abgehakt und geändert wird in „Mein Tag“ selbst, nicht hier.
+struct LokalerTagAbschnitt: View {
+    @EnvironmentObject private var nova: Nova
+    @EnvironmentObject private var mappe: Tagesmappe
+
+    var body: some View {
+        // Ohne Minutentakt: Die Liste zeichnet neu, sobald sich Plan oder Zustand ändern. „Überfällig“ kann bis dahin
+        // um Minuten nachlaufen. Maßgeblich ist „Mein Tag“ selbst.
+        let b: Startblatt = Startblatt.aus(nova, planLesbar: mappe.bereit, plan: mappe.plan, jetzt: Date())
+        Section("Mein Tag") {
+            Text(b.status).font(.footnote).accessibilityIdentifier("lokal-tag-zustand")
+            if !b.satz.isEmpty { Text(b.satz) }
+            ForEach(b.zeilen) { zeile in LokaleTageszeile(zeile: zeile) }
+            if b.eines == .unlesbar {
+                Button("Erneut öffnen") { mappe.laden() }
+            } else {
+                NavigationLink(b.verweis) { TagesplanAnsicht() }
+                    .accessibilityIdentifier("lokal-mein-tag")
+            }
+        }
+    }
+}
+
+/// Eine Aufgabe aus „Mein Tag“, nur zum Lesen. „Überfällig“ steht als Wort da.
+struct LokaleTageszeile: View {
+    let zeile: Startblatt.Zeile
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(zeile.titel)
+            if !zeile.zeit.isEmpty {
+                Text(zeile.zeit).font(.subheadline.weight(zeile.ueberfaellig ? .semibold : .regular)).monospacedDigit()
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(zeile.vorlesen)
     }
 }

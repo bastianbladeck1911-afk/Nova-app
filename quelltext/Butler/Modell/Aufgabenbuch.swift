@@ -120,7 +120,28 @@ struct Aufgabenbuch: Codable, Equatable {
     }
     private static func norm(_ s: String) -> String {
         s.folding(options: [.caseInsensitive], locale: Locale(identifier: "de_DE")).replacingOccurrences(of: "ß", with: "ss")
+            .split(separator: " ").joined(separator: " ")
     }
+    // Allgemeine Wörter benennen keine Aufgabe. Ein Name nur aus solchen Wörtern („Alles“, „Das“, „Heute“)
+    // trifft allein den vollständigen Titel, nie einen Teil. Dieselbe Liste steht in Server/dienst/aufgaben.py.
+    static let allgemein = Set(("alles alle allem allen das dies dieses diese diesen dieser die der den dem des es sie er ihn ihm ihr " +
+        "wir ich du mir mich dir dich man beide beides beiden etwas nichts eins ein eine einen einer einem eines " +
+        "mein meine meinen meiner meins dein deine jetzt nun schon bereits heute morgen gestern hier da dort damit davon " +
+        "so auch noch mal doch eben gerade fast bald gleich sofort endlich nur ganz sehr ja nein ok okay gut " +
+        "und oder aber mit für von vom zu zum zur im in am an auf aus bei nach vor um bis " +
+        "ist sind war waren wird wurde bin hat habe hab haben hast hatte kann muss soll was wer wie wo wann warum " +
+        "nicht kein keine keinen viel mehr rest erste zweite letzte andere anderen selbst wieder immer dann danach vorher " +
+        "aufgabe aufgaben " +
+        // Wörter für Verneinung, Bedingung und fremde Listen (siehe vorsicht): allein nie ein Aufgabenname.
+        "nie niemals keiner keinem ausser ohne statt wenn falls ob vielleicht kalender termin termine terminen " +
+        "erinnerung erinnerungen reminder reminders apple icloud outlook google").split(separator: " ").map(String.init))
+    private static func nurAllgemein(_ n: String) -> Bool {
+        n.split(separator: " ").allSatisfy { allgemein.contains(String($0)) }
+    }
+    // Der Text nach einer Rückfrage war keine Antwort darauf. Er wird weder ausgeführt noch gesendet (siehe Nova.eigen).
+    static let verworfen = "Das war keine eindeutige Antwort auf meine Rückfrage. Nichts geändert, nichts gesendet. Die Rückfrage ist damit beendet."
+    private static let keinZurueck = "Rückgängig machen kann Nova bei eigenen Aufgaben noch nicht. Ich habe nichts geändert. "
+    private static let zurueck = #"(?:(?:hey )?nova[, ]+)?(?:(?:kannst|könntest|würdest) du )?(?:(?:bitte )?(?:mache?n? )?(?:das |es |den haken |die änderung )?(?:bitte )?(?:wieder )?rückgängig(?: machen)?(?: bitte)?|undo|(?:das |den haken )?(?:bitte )?zurücknehmen|nimm (?:das|den haken) (?:bitte )?(?:wieder )?zurück|das war (?:falsch|ein fehler|ein versehen))"#
     // Anrede, Bitte und Artikel gehören nicht zum Titel. Gilt nur, wenn der Name so, wie er dasteht, nichts trifft.
     private func finden(_ name: String) -> (name: String, treffer: [Int]) {
         let direkt = suchen(name)
@@ -133,8 +154,13 @@ struct Aufgabenbuch: Codable, Equatable {
         k = k.trimmingCharacters(in: .whitespaces)
         return k.isEmpty || k == name ? (name, []) : (k, suchen(k))
     }
+    // Aufzählung wie am Nova-Server: „und“ oder Komma. Ein Titel, der selbst so etwas enthält, wird vorher als Ganzes gesucht.
+    private static func einzeln(_ name: String) -> [String] {
+        name.replacingOccurrences(of: #"\s*[,;]\s*(?:und )?| und "#, with: "\u{1}", options: .regularExpression)
+            .components(separatedBy: "\u{1}").filter { !$0.isEmpty }
+    }
     private func bekannt(_ name: String) -> Bool {
-        !finden(name).treffer.isEmpty || name.components(separatedBy: " und ").contains { !finden($0).treffer.isEmpty }
+        !finden(name).treffer.isEmpty || Self.einzeln(name).contains { !finden($0).treffer.isEmpty }
     }
     // Wo der Haken steht: nur auf dem iPhone, unterwegs oder vom Nova-Server abgeglichen.
     private func abgleichSatz(_ platz: String) -> String? {
@@ -151,11 +177,13 @@ struct Aufgabenbuch: Codable, Equatable {
         return a.titel + " ist erledigt. Stand vom letzten Abgleich mit dem Nova-Server."
     }
     private static let vorsicht = #"(?i)(?<![\p{L}\p{N}])(?:nicht|nie|niemals|kein\w*|außer|ausser|ohne|statt|wenn|falls|ob|vielleicht|kalender|termin\w*|erinnerung\w*|reminders?|apple|icloud|outlook|google)(?![\p{L}\p{N}])"#
-    private func suchen(_ name: String) -> [Int] {
+    // Wie am Nova-Server: der ganze Titel, sonst ganze Wörter an beliebiger Stelle des Titels.
+    private func suchen(_ name: String, in auswahl: [Int]? = nil) -> [Int] {
         let n = Self.norm(name)
-        let moeglich = liste.indices.filter { liste[$0].status != "archiv" }
+        let moeglich = auswahl ?? liste.indices.filter { liste[$0].status != "archiv" }
         let genau = moeglich.filter { Self.norm(liste[$0].titel) == n }
-        return genau.isEmpty ? moeglich.filter { Self.norm(liste[$0].titel).hasPrefix(n + " ") } : genau
+        if !genau.isEmpty || n.isEmpty || Self.nurAllgemein(n) { return genau }
+        return moeglich.filter { (" " + Self.norm(liste[$0].titel) + " ").contains(" " + n + " ") }
     }
     private mutating func setzen(_ a: Eigenstand) {
         liste.removeAll { $0.platz == a.platz }
@@ -182,6 +210,19 @@ struct Aufgabenbuch: Codable, Equatable {
             }
             return zeilen.map { standSatz($0) }.joined(separator:" ")
         }
+        // Rückgängig gibt es nicht: Der Nova-Server kann einen Haken nicht wieder öffnen. Ehrlich sagen, nichts senden.
+        if teile(Self.zurueck) != nil {
+            let zeilen = zuletzt.compactMap { id in liste.first { $0.platz == id } }
+            if !zeilen.isEmpty, zeilen.count == zuletzt.count {
+                return Self.keinZurueck + zeilen.map { standSatz($0) }.joined(separator:" ")
+            }
+        }
+        // Dieselbe Bitte mit Titel („Blumen gießen ist doch nicht erledigt“), nur für genau eine erledigte eigene Aufgabe.
+        if !frage, let x = teile(#"(.+?) (?:ist|sind) (?:doch |noch |gar )?nicht (?:erledigt|fertig|abgehakt)"#)
+                    ?? teile(#"(.+?) (?:bitte )?wieder (?:öffnen|aufmachen)"#) {
+            let f = finden(x[0]).treffer
+            if f.count == 1, liste[f[0]].status == "fertig" { return Self.keinZurueck + standSatz(liste[f[0]]) }
+        }
         var name = "", neu = "", datum = "", zeit = ""
         var aktion = "fertig"
         // Nur die nächste Nachricht darf die Auswahl treffen: der Titel, ein eindeutiges Wort daraus
@@ -192,14 +233,28 @@ struct Aufgabenbuch: Codable, Equatable {
             let auswahl = klaerung
             klaerung = []
             if auswahl.count == 4, !frage {
-                let n = Self.norm(text)
                 let moeglich = suchen(auswahl[1])
-                var wahl = moeglich.filter { Self.norm(liste[$0].titel) == n }
-                if wahl.isEmpty { wahl = moeglich.filter { (" " + Self.norm(liste[$0].titel) + " ").contains(" " + n + " ") } }
-                if wahl.count == 1 {
+                var wahl = suchen(text, in: moeglich)
+                var mehrere = false
+                if wahl.isEmpty, auswahl[0] == "fertig" {
+                    // Ausdrücklich mehrere vollständige Titel aus der Auswahl („Blumen gießen und Blumen kaufen“).
+                    let einzeln = Self.norm(text).components(separatedBy: " und ").map { t in
+                        moeglich.filter { Self.norm(liste[$0].titel) == t }
+                    }
+                    if einzeln.count > 1, einzeln.allSatisfy({ $0.count == 1 }), Set(einzeln.map { $0[0] }).count == einzeln.count {
+                        wahl = einzeln.map { $0[0] }
+                        mehrere = true
+                    }
+                }
+                if wahl.count == 1 || mehrere {
                     gewaehlt = true
-                    aktion = auswahl[0]; name = liste[wahl[0]].titel; neu = auswahl[2]; datum = auswahl[3]
+                    aktion = auswahl[0]; name = wahl.map { liste[$0].titel }.joined(separator: " und "); neu = auswahl[2]; datum = auswahl[3]
                     if let t = datum.split(separator:" ").last, t.contains(":") { zeit = String(t); datum = String(datum.prefix(10)) }
+                } else if wahl.count > 1 {
+                    // Die Antwort gehört zur Rückfrage, reicht aber noch nicht. Die Auswahl bleibt offen.
+                    klaerung = auswahl
+                    return "Das passt noch zu mehreren Aufgaben: " + wahl.map { liste[$0].titel }.joined(separator:", ") +
+                        ". Nichts geändert. Antworte mit dem ganzen Titel."
                 }
             }
         }
@@ -240,11 +295,11 @@ struct Aufgabenbuch: Codable, Equatable {
         } else if teile(#".*(?:verschieben|benenne|abhaken|hake? .+ ab|ist erledigt|lege? .+ aufgabe .+).*"#) != nil {
             zuletzt = []
             return "Die Änderung ist unklar. Nichts gespeichert."
-        } else { return nachRueckfrage ? "Nichts geändert. Bitte nenne den Auftrag erneut." : nil }
+        } else { return nachRueckfrage ? Self.verworfen : nil }
         zuletzt = []
         if aktion == "fertig" && !gewaehlt {
             if frage && !bitte {
-                let ziele = (finden(name).treffer.isEmpty ? name.components(separatedBy:" und ") : [name]).map { finden($0).treffer }
+                let ziele = (finden(name).treffer.isEmpty ? Self.einzeln(name) : [name]).map { finden($0).treffer }
                 guard ziele.allSatisfy({ $0.count == 1 }) else { return "Ich habe nichts geändert. Nenne zum Abhaken bitte nur den Aufgabentitel." }
                 zuletzt = ziele.map { liste[$0[0]].platz }
                 return ziele.map { standSatz(liste[$0[0]]) }.joined(separator:" ") + " Ich habe nichts geändert."
@@ -263,12 +318,16 @@ struct Aufgabenbuch: Codable, Equatable {
             setzen(a); zuletzt = [a.platz]
             return neu + " lokal angelegt." + (a.termin.isEmpty ? "" : " " + a.termin)
         }
-        let namen = aktion == "fertig" && finden(name).treffer.isEmpty ? name.components(separatedBy:" und ") : [name]
+        let namen = aktion == "fertig" && finden(name).treffer.isEmpty ? Self.einzeln(name) : [name]
         var aussagen = [String]()
         var geschrieben = false
         for roh in namen {
             let (n, treffer) = finden(roh)
-            guard !treffer.isEmpty else { aussagen.append(n + " nicht gefunden."); continue }
+            guard !treffer.isEmpty else {
+                aussagen.append(Self.nurAllgemein(Self.norm(n)) ? "Mit „" + n + "“ allein ändere ich nichts. Nenne bitte den Aufgabentitel."
+                                : n + " nicht gefunden.")
+                continue
+            }
             guard treffer.count == 1 else {
                 if klaerung.isEmpty { klaerung = [aktion,n,neu,datum + (zeit.isEmpty ? "" : " " + zeit)] }
                 aussagen.append("Welche Aufgabe meinst du mit „" + n + "“? " + treffer.map { liste[$0].titel }.joined(separator:", "))

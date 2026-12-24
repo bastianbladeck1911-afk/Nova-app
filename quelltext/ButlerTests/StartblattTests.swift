@@ -20,9 +20,9 @@ final class StartblattTests: XCTestCase {
     }
 
     private func blatt(_ aufgaben: [Tagesaufgabe] = [], lesbar: Bool = true, netz: Startblatt.Netz = .verbunden,
-                       wartend: Int? = 0, abgleichOffen: Bool = false) -> Startblatt {
+                       wartend: Int? = 0, abgleichOffen: Bool = false, abgleich: Startblatt.Abgleich? = nil) -> Startblatt {
         Startblatt.bilden(planLesbar: lesbar, plan: plan(aufgaben), netz: netz, wartend: wartend,
-                          abgleichOffen: abgleichOffen, jetzt: jetzt, kalender: k)
+                          abgleich: abgleich ?? (abgleichOffen ? .ausstehend : .keiner), jetzt: jetzt, kalender: k)
     }
 
     private func alleTexte(_ b: Startblatt) -> String {
@@ -185,7 +185,7 @@ final class StartblattTests: XCTestCase {
         var p = plan([Tagesaufgabe(titel: "Erst", faellig: zeit(10, 13)), Tagesaufgabe(titel: "Dann", faellig: zeit(10, 15)),
                       Tagesaufgabe(titel: "Täglich", faellig: zeit(10, 14), wiederholung: .taeglich)])
         func stand() -> Startblatt {
-            Startblatt.bilden(planLesbar: true, plan: p, netz: .verbunden, wartend: 0, abgleichOffen: false, jetzt: jetzt, kalender: k)
+            Startblatt.bilden(planLesbar: true, plan: p, netz: .verbunden, wartend: 0, abgleich: .keiner, jetzt: jetzt, kalender: k)
         }
         XCTAssertEqual(stand().zeilen.map(\.titel), ["Erst", "Täglich", "Dann"])
         var erst = p.punkte.first { $0.titel == "Erst" }!
@@ -202,5 +202,135 @@ final class StartblattTests: XCTestCase {
         dann.abschliessen(am: jetzt, kalender: k)
         XCTAssertTrue(p.merken(dann))
         XCTAssertEqual(stand().eines, .nichtsFaellig)
+    }
+
+    // MARK: Runde 7 · Abgleichstand, Zeitfenster, lokale Öffnung
+
+    private let alleAbgleiche: [Startblatt.Abgleich] = [.keiner, .ausstehend, .ungeklaert, .ohneBeleg, .konflikt, .unlesbar]
+
+    /// „Verbunden“ ohne Zusatz gibt es nur, wenn nichts offen ist. Was sich nicht von selbst klärt, sagt das auch.
+    func testAbgleichstandIstNieEineErfolgsaussage() {
+        let erfolg = "Verbunden mit Nova zu Hause"
+        XCTAssertEqual(blatt(abgleich: .keiner).status, erfolg)
+        XCTAssertEqual(blatt(abgleich: .ausstehend).status, "Verbunden · Abgleich deiner Aufgaben noch offen")
+        XCTAssertEqual(blatt(abgleich: .ungeklaert).status, "Verbunden · Empfang einer Änderung noch unbestätigt")
+        XCTAssertEqual(blatt(abgleich: .ohneBeleg).status, "Verbunden · Ein Empfangsbeleg fehlt. Das klärt sich nicht von selbst.")
+        XCTAssertEqual(blatt(abgleich: .konflikt).status, "Verbunden · Abweichender Aufgabenstand. Das klärt sich nicht von selbst.")
+        XCTAssertEqual(blatt(abgleich: .unlesbar).status, "Verbunden · Aufgabenstand auf diesem iPhone ungeklärt")
+        for a in alleAbgleiche where a != .keiner {
+            let b = blatt(abgleich: a)
+            XCTAssertNotEqual(b.status, erfolg, "\(a)")
+            XCTAssertFalse(b.status.contains("noch offen") && a.brauchtDich, "„noch offen“ verspricht eine Lösung von selbst: \(a)")
+            XCTAssertEqual(b.brauchtKlaerung, a == .ohneBeleg || a == .konflikt || a == .unlesbar, "\(a)")
+            XCTAssertFalse(b.statusIstStoerung, "Die Verbindung steht: kein Verbindungssymbol bei \(a)")
+            XCTAssertEqual(b.status.contains("klärt sich nicht von selbst"), a == .ohneBeleg || a == .konflikt, "\(a)")
+        }
+        XCTAssertFalse(blatt(abgleich: .keiner).brauchtKlaerung)
+    }
+
+    /// Zu jedem offenen Abgleichstand nennt das Blatt den bestehenden Weg unter „Aufgaben“. Ohne offenen Stand keinen.
+    func testAbgleichWegFuehrtZuAufgaben() {
+        let wege: [(Startblatt.Abgleich, String)] = [
+            (.keiner, ""), (.ausstehend, "Aufgaben öffnen"), (.ungeklaert, "Empfang unter Aufgaben prüfen"),
+            (.ohneBeleg, "Fehlenden Beleg unter Aufgaben klären"), (.konflikt, "Abweichung unter Aufgaben klären"),
+            (.unlesbar, "Aufgabenstand unter Aufgaben prüfen")]
+        XCTAssertEqual(wege.count, alleAbgleiche.count)
+        for (a, titel) in wege {
+            for netz in [Startblatt.Netz.verbunden, .nichtErreichbar, .unbekannt] {
+                XCTAssertEqual(blatt(netz: netz, abgleich: a).abgleichWeg, titel, "\(a) \(netz)")
+            }
+            // Reißt die Verbindung ab, bleibt der Hinweis über den Weg sichtbar, auch wenn die Zeile vom Netz spricht.
+            XCTAssertEqual(blatt(netz: .nichtErreichbar, abgleich: a).brauchtKlaerung, a.brauchtDich, "\(a)")
+            // In der lokalen Öffnung gibt es „Aufgaben“ nicht. Die eigenen Aufgaben stehen dort direkt darunter.
+            XCTAssertEqual(blatt(netz: .lokal, abgleich: a).abgleichWeg, "", "\(a)")
+            XCTAssertFalse(blatt(netz: .lokal, abgleich: a).brauchtKlaerung, "\(a)")
+        }
+        // Der Weg ist nie „das Eine“ und verdrängt weder die Entscheidung noch die nächste Aufgabe.
+        let aufgaben = [Tagesaufgabe(titel: "Um eins", faellig: zeit(10, 13))]
+        let mit = blatt(aufgaben, wartend: 1, abgleich: .konflikt)
+        XCTAssertEqual(mit.eines, .entscheidung)
+        XCTAssertEqual(mit.aktion, .entscheidungAnsehen)
+        XCTAssertEqual(mit.zeilen.map(\.titel), ["Um eins"])
+        XCTAssertEqual(mit.abgleichWeg, "Abweichung unter Aufgaben klären")
+        let ohne = blatt(aufgaben, abgleich: .ohneBeleg)
+        XCTAssertEqual(ohne.eines, .aufgabe)
+        XCTAssertNil(ohne.aktion, "Das Blatt selbst hat keine Aktion für den Abgleich: nur der Weg")
+    }
+
+    func testAbgleichstandAusDemAufgabenbuch() {
+        func eintrag(_ platz: String) -> Eigenstand {
+            Eigenstand(platz: platz, titel: "Probe " + platz, status: "fertig", tag: "", uhr: "", version: "eins")
+        }
+        func buch(_ phasen: [String]) -> Aufgabenbuch {
+            var b = Aufgabenbuch()
+            for (i, phase) in phasen.enumerated() {
+                b.liste.append(eintrag("p\(i)"))
+                b.ausgang.append(Aenderung(nummer: "n\(i)", ziel: eintrag("p\(i)"), phase: phase))
+            }
+            return b
+        }
+        func stand(_ b: Aufgabenbuch?, erwartet: Bool = true, ohne: Set<String> = []) -> Startblatt.Abgleich {
+            Startblatt.abgleich(buch: b, erwartet: erwartet, ohneBeleg: ohne)
+        }
+        XCTAssertEqual(stand(buch([])), .keiner)
+        XCTAssertEqual(stand(buch(["lokal"])), .ausstehend)
+        XCTAssertEqual(stand(buch(["lokal", "versucht"])), .ungeklaert)
+        XCTAssertEqual(stand(buch(["versucht"]), ohne: ["n0"]), .ohneBeleg)
+        XCTAssertEqual(stand(buch(["versucht"]), ohne: ["fremd"]), .ungeklaert, "Ein Beleg zu einer anderen Nummer zählt nicht")
+        XCTAssertEqual(stand(buch(["lokal", "versucht", "konflikt"]), ohne: ["n1"]), .konflikt)
+        // Fehlt die Ablage, obwohl es sie geben muss, ist der Stand unbekannt und nie „nichts offen“.
+        XCTAssertEqual(stand(nil), .unlesbar)
+        XCTAssertEqual(stand(nil, erwartet: false), .keiner)
+    }
+
+    /// Die Karte „Heute“ hängt nicht mehr an der Uhrzeit. Kalender, Erinnerungen und Vorlesen bleiben bei 8 bis 22 Uhr.
+    func testZugangZuJederUhrzeitUndLokal() {
+        for (stunde, minute, hell) in [(0, 0, false), (7, 59, false), (8, 0, true), (21, 59, true), (22, 0, false), (23, 30, false)] {
+            let t = zeit(10, stunde, minute)
+            XCTAssertEqual(Tageszugang.ueberblick(t, k), hell, "\(stunde):\(minute)")
+            XCTAssertEqual(Tageszugang.ueberblick(t, k), Morgenblick.offen(t, k), "dieselbe Grenze wie bisher")
+            XCTAssertNil(hell ? nil : Morgenblick.text(jetzt: t, termine: [], erinnerungen: [], kalender: k),
+                         "Außerhalb entsteht wie bisher kein Überblickstext")
+        }
+        XCTAssertTrue(Tageszugang.karte(vorn: true, angemeldet: true))
+        XCTAssertFalse(Tageszugang.karte(vorn: false, angemeldet: true), "Im Hintergrund steht nichts da")
+        XCTAssertFalse(Tageszugang.karte(vorn: true, angemeldet: false), "Ohne Anmeldung keine Karte im Gespräch")
+        // Der Plan ist nur nach Anmeldung oder nach der lokalen Öffnung mit Face ID offen.
+        XCTAssertFalse(Tageszugang.planOffen(angemeldet: false, lokalGeoeffnet: false))
+        XCTAssertTrue(Tageszugang.planOffen(angemeldet: true, lokalGeoeffnet: false))
+        XCTAssertTrue(Tageszugang.planOffen(angemeldet: false, lokalGeoeffnet: true))
+        // Früh und spät zeigt das Blatt dieselben Aufgaben, Überfälliges eingeschlossen.
+        let aufgaben = [Tagesaufgabe(titel: "Von gestern", faellig: zeit(9, 18)), Tagesaufgabe(titel: "Spät", faellig: zeit(10, 23))]
+        for (stunde, minute) in [(7, 30), (22, 30)] {
+            let b = Startblatt.bilden(planLesbar: true, plan: plan(aufgaben), netz: .verbunden, wartend: 0, abgleich: .keiner,
+                                      jetzt: zeit(10, stunde, minute), kalender: k)
+            XCTAssertEqual(b.zeilen.map(\.titel), ["Von gestern", "Spät"])
+            XCTAssertEqual(b.zeilen.map(\.ueberfaellig), [true, false])
+        }
+    }
+
+    func testLokaleOeffnungOhneNovaServer() {
+        let geheim = "TITELPROBE-4711"
+        let aufgaben = [Tagesaufgabe(titel: geheim, faellig: zeit(9, 18)), Tagesaufgabe(titel: "Ohne Termin")]
+        for a in alleAbgleiche {
+            let b = blatt(aufgaben, netz: .lokal, wartend: nil, abgleich: a)
+            XCTAssertEqual(b.status, "Ohne Nova zu Hause geöffnet · Mein Tag liegt auf diesem iPhone")
+            XCTAssertFalse(b.status.contains("Verbunden"))
+            XCTAssertTrue(b.statusIstStoerung)
+            XCTAssertEqual(b.eines, .aufgabe)
+            XCTAssertNil(b.aktion)
+            XCTAssertEqual(b.zeilen.map(\.titel), [geheim, "Ohne Termin"])
+            XCTAssertEqual(b.zeilen.first?.vorlesen, geheim + ", überfällig seit 9.3.")
+            for text in [b.status, b.satz, b.aktionstitel, b.verweis, b.abgleichWeg] { XCTAssertFalse(text.contains(geheim)) }
+        }
+        XCTAssertEqual(blatt(netz: .lokal, wartend: nil).satz, "„Mein Tag“ ist leer.")
+        XCTAssertEqual(blatt(aufgaben, lesbar: false, netz: .lokal, wartend: nil).eines, .unlesbar)
+        // Kein Aufgabentitel in irgendeinem Hinweis, in keinem Abgleichstand und keinem Netzstand.
+        for a in alleAbgleiche {
+            for netz in [Startblatt.Netz.verbunden, .nichtErreichbar, .unbekannt, .lokal] {
+                let b = blatt(aufgaben, netz: netz, abgleich: a)
+                for text in [b.status, b.satz, b.aktionstitel, b.verweis, b.abgleichWeg] { XCTAssertFalse(text.contains(geheim)) }
+            }
+        }
     }
 }

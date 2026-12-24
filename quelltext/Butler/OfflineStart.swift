@@ -33,6 +33,18 @@ func offlineStart(_ args: [String] = ProcessInfo.processInfo.arguments) -> Nova 
             precondition(nachher.liste == [ziel] && nachher.ausgang.count == 1)
             precondition(nachher.ausgang[0].ziel == ziel && nachher.ausgang[0].phase == "lokal")
         }
+        // Dieselbe fiktive Binderkennung für den echten WurzelAnsicht-/Tagesmappe-Weg.
+        Merker.probe = Kopplung(adresse: "", fingerabdruck: "", geraet: bindung, bestaetigt: true, laufnummer: 0)
+        let mappe = Tagesmappe()
+        mappe.laden()
+        precondition(mappe.bereit)
+        if erst {
+            precondition(mappe.plan.punkte.isEmpty)
+            precondition(mappe.speichern(Tagesaufgabe(titel: "Offline-Planprobe", faellig: Date().addingTimeInterval(-3600))))
+        } else {
+            precondition(mappe.plan.offen.map(\.titel) == ["Offline-Planprobe"])
+        }
+        mappe.schliessen()
         let n = Nova(simuliertMit: OhneDienst(), testbindung: bindung)
         // Synthetische Freigabe ausschließlich für diesen Prozess und die fiktive Liste.
         n.testPruefen = { $0 == "Gesicht" }

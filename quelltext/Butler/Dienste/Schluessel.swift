@@ -87,6 +87,10 @@ enum Schluesselbund {
 /// Merkt sich die Kopplung (wo Nova wohnt, Fingerabdruck, Kennung, laufende Nummer) im Schlüsselbund des iPhones:
 /// nur auf diesem Gerät, nicht in einer Sicherung. Kein Geheimnis darunter, aber auch nichts für fremde Augen.
 enum Merker {
+    #if DEBUG && APP_TESTS && targetEnvironment(simulator)
+    // Ausschließlich fiktive Prüf-Kopplung im unsignierten Simulatorprozess.
+    static var probe: Kopplung?
+    #endif
     private static let suche: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: "nova.kopplung",
@@ -94,6 +98,9 @@ enum Merker {
     ]
 
     static func lesen() -> Kopplung? {
+        #if DEBUG && APP_TESTS && targetEnvironment(simulator)
+        if let probe { return probe }
+        #endif
         var frage = suche
         frage[kSecReturnData as String] = true
         var fund: CFTypeRef?

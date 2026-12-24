@@ -5,6 +5,9 @@ import Combine
 struct MorgenKarte: View {
     /// Bringt eine wartende Karte im Gespräch ins Bild (für das Startblatt). Ohne Angabe gibt es dort keinen Knopf.
     var entscheidungZeigen: (() -> Void)?
+    #if DEBUG && APP_TESTS && targetEnvironment(simulator)
+    var probeZeit: Date? = nil  // Fiktive Uhrzeit, ausschließlich für die Ansicht im Simulator.
+    #endif
 
     @EnvironmentObject private var sprecher: Sprecher
     @EnvironmentObject private var nova: Nova
@@ -20,8 +23,15 @@ struct MorgenKarte: View {
 
     var body: some View {
         TimelineView(.everyMinute) { zeit in
+            #if DEBUG && APP_TESTS && targetEnvironment(simulator)
+            let jetzt = probeZeit ?? zeit.date
+            #else
             let jetzt = zeit.date
-            if phase == .active && nova.basis != nil && Morgenblick.offen(jetzt) {
+            #endif
+            // Runde 7: Die Karte mit dem Tagesblatt steht zu jeder Uhrzeit da. Der Überblick über Kalender und
+            // Erinnerungen und das Vorlesen bleiben wie bisher auf 8 bis 22 Uhr begrenzt.
+            let ueberblick = Tageszugang.ueberblick(jetzt)
+            if Tageszugang.karte(vorn: phase == .active, angemeldet: nova.basis != nil) {
                 VStack(alignment: .leading, spacing: 10) {
                     Button {
                         zugeklappt.toggle()
@@ -37,28 +47,30 @@ struct MorgenKarte: View {
                     if !zugeklappt {
                         // Runde 4: Startblatt statt des einzelnen Verweises. Der Weg zu „Mein Tag“ steht darin.
                         TagesStartblatt(jetzt: jetzt, entscheidungZeigen: entscheidungZeigen)
-                        if unvollstaendig {
-                            Text("Ein Teil deiner Auswahl ist nicht lesbar. Die Übersicht ist unvollständig.")
-                            Button("Erneut prüfen") { erneuern += 1 }
-                        }
-                        if let text, gelesenMit == Privatwahl.aktuell {
-                            Text(text).font(.body).fixedSize(horizontal: false, vertical: true)
-                            HStack {
-                                if sprecher.spricht {
-                                    Button("Stopp") { sprecher.stopp() }
-                                } else if sprecher.wahl != "aus" {
-                                    Button { lesen() } label: {
-                                        Label("Auf dem iPhone vorlesen", systemImage: "speaker.wave.2")
-                                    }.disabled(zuhoerer.hoert)
-                                }
-                                Spacer()
-                                Button { erneuern += 1 } label: { Image(systemName: "arrow.clockwise") }
-                                    .accessibilityLabel("Überblick aktualisieren")
-                            }.font(.subheadline.weight(.medium)).frame(minHeight: 44)
-                        } else if einrichten {
-                            NavigationLink("Private Kalender und Listen auswählen") { PrivatwahlAnsicht() }
-                        } else {
-                            ProgressView("Ich schaue nach …")
+                        if ueberblick {
+                            if unvollstaendig {
+                                Text("Ein Teil deiner Auswahl ist nicht lesbar. Die Übersicht ist unvollständig.")
+                                Button("Erneut prüfen") { erneuern += 1 }
+                            }
+                            if let text, gelesenMit == Privatwahl.aktuell {
+                                Text(text).font(.body).fixedSize(horizontal: false, vertical: true)
+                                HStack {
+                                    if sprecher.spricht {
+                                        Button("Stopp") { sprecher.stopp() }
+                                    } else if sprecher.wahl != "aus" {
+                                        Button { lesen() } label: {
+                                            Label("Auf dem iPhone vorlesen", systemImage: "speaker.wave.2")
+                                        }.disabled(zuhoerer.hoert)
+                                    }
+                                    Spacer()
+                                    Button { erneuern += 1 } label: { Image(systemName: "arrow.clockwise") }
+                                        .accessibilityLabel("Überblick aktualisieren")
+                                }.font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                            } else if einrichten {
+                                NavigationLink("Private Kalender und Listen auswählen") { PrivatwahlAnsicht() }
+                            } else {
+                                ProgressView("Ich schaue nach …")
+                            }
                         }
                     }
                 }
@@ -91,6 +103,8 @@ struct MorgenKarte: View {
     }
 
     private func laden(_ jetzt: Date) async {
+        // Außerhalb von 8 bis 22 Uhr wird wie bisher weder Kalender noch Erinnerungsliste gelesen.
+        guard Tageszugang.ueberblick(jetzt) else { text = nil; return }
         let w = Privatwahl.aktuell
         if gelesenMit != w {
             if gelesenMit != nil { sprecher.stopp() }

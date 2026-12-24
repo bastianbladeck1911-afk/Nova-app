@@ -479,6 +479,8 @@ struct LokaleAufgabenAnsicht: View {
     var body: some View {
         NavigationStack {
             List {
+                // Runde 7: Auch ohne Nova-Server ist der Plan „Mein Tag“ erreichbar. Er liegt auf diesem iPhone.
+                LokalerTagAbschnitt()
                 Section("Nur auf diesem iPhone") {
                     Text(nova.lokalerSchritt)
                     Text("Der Stand auf dem Nova-Server kann abweichen.").font(.footnote)

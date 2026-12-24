@@ -46,7 +46,7 @@ class Sperre(unittest.TestCase):
             kopie=Path(tmp)/"quelle"
             shutil.copytree(sim.QUELLE,kopie)
             with patch.object(sim,"QUELLE",kopie):
-                self.assertEqual(len(sim.baum_pruefen()),204)
+                self.assertEqual(len(sim.baum_pruefen()),218)
                 fremd=kopie/"fremd.txt"
                 fremd.write_text("Test")
                 with self.assertRaises(ValueError):sim.baum_pruefen()

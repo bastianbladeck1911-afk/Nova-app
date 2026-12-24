@@ -367,8 +367,9 @@ final class AblaufTests: XCTestCase {
             XCTAssertNil(b.bearbeiten("Blumen kaufen",jetzt:abhakZeit))
             XCTAssertEqual(abhakStand(b),gewaehlt,antwort)
         }
-        // Weiter mehrdeutig oder etwas ganz anderes: nichts geändert, Auswahl verbraucht.
-        for antwort in ["Blumen","Beide","Wie wird das Wetter","Sandwich"] {
+        // Etwas ganz anderes: nichts geändert, Auswahl verbraucht. („Blumen“ allein lässt seit Runde 6 die Auswahl offen,
+        // siehe testRueckfrageAntworten.)
+        for antwort in ["Beide","Wie wird das Wetter","Sandwich"] {
             var b = try frisch()
             let s = try XCTUnwrap(b.bearbeiten(antwort,jetzt:abhakZeit),antwort)
             XCTAssertTrue(s.contains("Nichts geändert"),antwort + " · " + s)
@@ -504,6 +505,614 @@ final class AblaufTests: XCTestCase {
             XCTAssertEqual(alle.filter { $0 == "basis_posten:beleg" }.count,1)
             XCTAssertFalse(alle.contains("chat_senden"),"Der Satz wird nie zum Chatauftrag")
         }
+    }
+
+    // Runde 6 · verbliebene Alltagsprobleme aus Runde 5. Alle Titel und Sätze sind erfunden.
+
+    // Ein allgemeines Wort ist kein Aufgabenname: „Alles erledigt“ darf „Alles aufräumen“ nicht treffen.
+    func testAllgemeinesWortTrifftKeineAufgabe() async throws {
+        for (titel, satz) in [("Alles aufräumen","Alles erledigt"),("Alles aufräumen","Alles ist erledigt"),
+                              ("Alles aufräumen","Ich habe alles erledigt"),("Alles aufräumen","Alles abhaken"),
+                              ("Alles aufräumen","Alles erledigt?"),("Alles aufräumen","Nova, alles ist erledigt"),
+                              ("Das Auto waschen","Das ist erledigt"),("Das Auto waschen","Das habe ich erledigt"),
+                              ("Das Auto waschen","Verschiebe das auf morgen"),("Das Auto waschen","Das auf morgen verschieben"),
+                              ("Das Auto waschen","Benenne das in Fahrrad putzen um"),
+                              ("Die Blumen gießen","Die ist erledigt"),("Heute Müll rausbringen","Heute erledigt"),
+                              ("Schon mal Koffer packen","Schon erledigt"),("Rechnung für das Auto zahlen","Das ist erledigt"),
+                              ("Noch Brot kaufen","Noch nicht erledigt"),("Alles aufräumen","Das alles ist erledigt"),
+                              ("Alles aufräumen","Sandwich und alles sind erledigt?"),
+                              // Ein Wort für fremde Listen oder Verneinung trifft keinen Titelteil (am Nova-Server ebenso).
+                              ("Zahnarzt Termin machen","Termin ist erledigt"),("Kalender aufhängen","Kalender ist erledigt"),
+                              ("Nie wieder zu spät","Nie abhaken")] {
+            var b = abhakBuch(titel,"Sandwich")
+            let vorher = b
+            let s = b.bearbeiten(satz,jetzt:abhakZeit)
+            XCTAssertEqual(b.liste,vorher.liste,satz + " · " + (s ?? "nil"))
+            XCTAssertEqual(b.ausgang,[],satz)
+            XCTAssertEqual(b.klaerung,[],satz)
+            XCTAssertFalse((s ?? "").contains("lokal"),satz + " · " + (s ?? "nil"))
+        }
+        // Die lange Form sagt, warum nichts geschieht. Die kurze bleibt wie ohne passende Aufgabe beim Chat.
+        var b = abhakBuch("Alles aufräumen","Sandwich")
+        XCTAssertEqual(b.bearbeiten("Alles ist erledigt",jetzt:abhakZeit),"Mit „Alles“ allein ändere ich nichts. Nenne bitte den Aufgabentitel.")
+        XCTAssertNil(b.bearbeiten("Alles erledigt",jetzt:abhakZeit))
+        XCTAssertTrue(b.ausgang.isEmpty)
+        // Der Titel oder ein eigenes Wort daraus trifft weiter, genau einmal.
+        for satz in ["Alles aufräumen ist erledigt","Alles aufräumen erledigt","aufräumen ist erledigt","Das Aufräumen ist erledigt"] {
+            var c = abhakBuch("Alles aufräumen","Sandwich")
+            XCTAssertEqual(c.bearbeiten(satz,jetzt:abhakZeit),"Alles aufräumen lokal erledigt.",satz)
+            XCTAssertEqual(c.ausgang.count,1,satz)
+        }
+        // Heißt eine Aufgabe genau so, ist der ganze Titel gemeint und nur dieser.
+        var d = abhakBuch("Alles","Alles aufräumen")
+        XCTAssertEqual(d.bearbeiten("Alles ist erledigt",jetzt:abhakZeit),"Alles lokal erledigt.")
+        XCTAssertEqual(abhakStand(d),["Alles":"fertig","Alles aufräumen":"offen"])
+        // Im gemischten Satz wird nur das Benannte erledigt.
+        var e = abhakBuch("Alles aufräumen","Sandwich")
+        let gemischt = try XCTUnwrap(e.bearbeiten("Sandwich und alles sind erledigt",jetzt:abhakZeit))
+        XCTAssertTrue(gemischt.contains("Sandwich lokal erledigt.") && gemischt.contains("„alles“ allein"),gemischt)
+        XCTAssertEqual(abhakStand(e),["Alles aufräumen":"offen","Sandwich":"fertig"])
+    }
+
+    // App und Nova-Server suchen gleich: ganzer Titel, sonst ganze Wörter an beliebiger Stelle. Mehrere Treffer: fragen.
+    func testTitelsucheWieAmServer() async throws {
+        for (titel, satz, ziel) in [("Blumen gießen","gießen ist erledigt","Blumen gießen"),("Blumen gießen","gießen erledigt","Blumen gießen"),
+                                    ("Blumen gießen","gießen abhaken","Blumen gießen"),("Blumen gießen","Hake gießen ab","Blumen gießen"),
+                                    ("Brot und Milch kaufen","Milch kaufen ist erledigt","Brot und Milch kaufen"),
+                                    ("Brot und Milch kaufen","Brot und Milch ist erledigt","Brot und Milch kaufen"),
+                                    ("Steuer 2026 abgeben","2026 ist erledigt","Steuer 2026 abgeben"),
+                                    ("Steuer 2026 abgeben","Die Steuer habe ich erledigt","Steuer 2026 abgeben"),
+                                    ("Blumen  gießen","blumen giessen  ist erledigt","Blumen  gießen")] {
+            var b = abhakBuch(titel,"Sandwich")
+            XCTAssertEqual(b.bearbeiten(satz,jetzt:abhakZeit),ziel + " lokal erledigt.",satz)
+            XCTAssertEqual(b.ausgang.map(\.ziel.titel),[ziel],satz)
+        }
+        // Ein Wortteil ist kein Wort.
+        var w = abhakBuch("Blumenwiese mähen","Sandwich")
+        XCTAssertEqual(w.bearbeiten("Blumen ist erledigt",jetzt:abhakZeit),"Blumen nicht gefunden.")
+        XCTAssertNil(w.bearbeiten("Blumen erledigt",jetzt:abhakZeit))
+        XCTAssertTrue(w.ausgang.isEmpty)
+        // Vorher traf nur der Titelanfang und hakte ohne Rückfrage ab. Jetzt wird wie am Nova-Server gefragt.
+        for (eins, zwei, satz) in [("Blumen gießen","Rote Blumen kaufen","Blumen ist erledigt"),
+                                   ("Blumen gießen","Rote Blumen kaufen","Blumen erledigt"),
+                                   ("Müll rausbringen","Altpapier und Müll wegbringen","Müll abhaken"),
+                                   ("Müll rausbringen","Altpapier und Müll wegbringen","Verschiebe Müll auf morgen")] {
+            var b = abhakBuch(eins,zwei,"Sandwich")
+            let frage = try XCTUnwrap(b.bearbeiten(satz,jetzt:abhakZeit),satz)
+            XCTAssertEqual(frage.filter { $0 == "?" }.count,1,frage)
+            XCTAssertTrue(frage.contains(eins) && frage.contains(zwei) && frage.contains("noch nichts geändert"),frage)
+            XCTAssertTrue(b.ausgang.isEmpty,satz)
+            XCTAssertEqual(Set(b.liste.map(\.status)),["offen"],satz)
+            XCTAssertEqual(Set(b.liste.map(\.tag)),[""],satz)
+        }
+        // Aufzählung mit Komma wie am Nova-Server. Ein Titel mit „und“ bleibt ganz.
+        var k = abhakBuch("Blumen gießen","Sandwich","Brot und Milch kaufen")
+        XCTAssertEqual(k.bearbeiten("Blumen gießen, Sandwich sind erledigt",jetzt:abhakZeit),"Blumen gießen lokal erledigt. Sandwich lokal erledigt.")
+        XCTAssertEqual(k.bearbeiten("Brot und Milch kaufen ist erledigt",jetzt:abhakZeit),"Brot und Milch kaufen lokal erledigt.")
+        XCTAssertEqual(k.ausgang.count,3)
+    }
+
+    // Nach einer Rückfrage: ausdrückliche Antworten treffen, halbe Antworten lassen die Auswahl offen,
+    // alles andere ändert nichts, wird nicht gesendet und beendet die Rückfrage mit einem klaren Satz.
+    func testRueckfrageAntworten() async throws {
+        func frisch(_ satz: String = "Blumen ist erledigt") throws -> Aufgabenbuch {
+            var b = abhakBuch("Blumen gießen","Blumen kaufen","Sandwich")
+            XCTAssertEqual(try XCTUnwrap(b.bearbeiten(satz,jetzt:abhakZeit)).filter { $0 == "?" }.count,1)
+            XCTAssertEqual(b.klaerung.count,4)
+            XCTAssertTrue(b.ausgang.isEmpty)
+            return b
+        }
+        // Ausdrücklich beide Titel.
+        for antwort in ["Blumen gießen und Blumen kaufen","blumen kaufen und blumen giessen."] {
+            var b = try frisch()
+            let s = try XCTUnwrap(b.bearbeiten(antwort,jetzt:abhakZeit))
+            XCTAssertTrue(s.contains("Blumen gießen lokal erledigt.") && s.contains("Blumen kaufen lokal erledigt."),s)
+            XCTAssertEqual(abhakStand(b),["Blumen gießen":"fertig","Blumen kaufen":"fertig","Sandwich":"offen"])
+            XCTAssertEqual(b.ausgang.count,2)
+            XCTAssertTrue(b.klaerung.isEmpty)
+        }
+        // Halbe Antwort: eine sichere zweite Rückfrage, die Auswahl bleibt, danach trifft der Titel genau einmal.
+        var halb = try frisch()
+        for _ in 0..<3 {
+            let s = try XCTUnwrap(halb.bearbeiten("Blumen",jetzt:abhakZeit))
+            XCTAssertEqual(s,"Das passt noch zu mehreren Aufgaben: Blumen gießen, Blumen kaufen. Nichts geändert. Antworte mit dem ganzen Titel.")
+            XCTAssertTrue(halb.ausgang.isEmpty)
+            XCTAssertEqual(halb.klaerung.count,4)
+        }
+        XCTAssertEqual(halb.bearbeiten("Blumen kaufen",jetzt:abhakZeit),"Blumen kaufen lokal erledigt.")
+        XCTAssertEqual(halb.ausgang.count,1)
+        XCTAssertNil(halb.bearbeiten("Blumen gießen",jetzt:abhakZeit),"Die Auswahl ist verbraucht")
+        XCTAssertEqual(halb.ausgang.count,1)
+        // Unpassend: Zustimmung ohne Titel, fremde Aufgabe, Zählwort, Frage, Titel mit Fragezeichen, anderes Thema,
+        // ein Titel aus der Auswahl zusammen mit einem fremden. Nie eine Änderung, nie eine offene Auswahl danach.
+        for anfang in ["Blumen ist erledigt","Verschiebe Blumen auf morgen um 9","Benenne Blumen in Strauß besorgen um"] {
+            for antwort in ["Ja","Beide","Alle","Keine","Die erste","Sandwich","Blumen gießen?","Wie wird das Wetter morgen in Köln?",
+                            "Blumen gießen und Sandwich","Blumen gießen und Blumen gießen","Erinnere mich an den Zahnarzt","Das","ok"] {
+                var b = try frisch(anfang)
+                let vorher = b
+                XCTAssertEqual(b.bearbeiten(antwort,jetzt:abhakZeit),Aufgabenbuch.verworfen,anfang + " · " + antwort)
+                XCTAssertEqual(b.liste,vorher.liste,antwort)
+                XCTAssertTrue(b.ausgang.isEmpty,antwort)
+                XCTAssertTrue(b.klaerung.isEmpty,antwort)
+                // Derselbe Text noch einmal ist danach eine gewöhnliche Eingabe, kein Auftrag an die Auswahl.
+                let danach = b
+                XCTAssertNil(b.bearbeiten(antwort,jetzt:abhakZeit),antwort)
+                XCTAssertEqual(b,danach,antwort)
+            }
+        }
+        XCTAssertTrue(Aufgabenbuch.verworfen.contains("Nichts geändert") && Aufgabenbuch.verworfen.contains("nichts gesendet"))
+        XCTAssertFalse(Aufgabenbuch.verworfen.contains("erledigt"))
+        // Beide Titel gelten nur beim Abhaken, nicht beim Verschieben oder Umbenennen.
+        var v = try frisch("Verschiebe Blumen auf morgen")
+        XCTAssertEqual(v.bearbeiten("Blumen gießen und Blumen kaufen",jetzt:abhakZeit),Aufgabenbuch.verworfen)
+        XCTAssertEqual(Set(v.liste.map(\.tag)),[""])
+        // Die Auswahl gilt für den Auftrag, zu dem gefragt wurde: Datum und Uhrzeit bleiben erhalten.
+        var t = try frisch("Verschiebe Blumen auf morgen um 9")
+        XCTAssertEqual(t.bearbeiten("kaufen",jetzt:abhakZeit),"Blumen kaufen lokal verschoben auf 21.12.2026 um 09:00 Uhr.")
+        XCTAssertEqual(t.ausgang.count,1)
+        // Hat sich die Liste seit der Rückfrage geändert, gilt die Auswahl nicht mehr. Auch dann: nichts geändert, klarer Satz.
+        var alt = try frisch()
+        alt.klaerung = [""]
+        XCTAssertEqual(alt.bearbeiten("Blumen gießen",jetzt:abhakZeit),Aufgabenbuch.verworfen)
+        XCTAssertTrue(alt.ausgang.isEmpty && alt.klaerung.isEmpty)
+    }
+
+    // Rückgängig gibt es nicht. Die Bitte wird ehrlich beantwortet, ändert nichts und läuft nicht als Chatnachricht weiter.
+    func testRueckgaengigWirdEhrlichAbgelehnt() async throws {
+        let bitten = ["Rückgängig","Rückgängig!","Mach das rückgängig","Bitte rückgängig machen","Kannst du das rückgängig machen?",
+                      "Nova, mach das bitte wieder rückgängig","Das war falsch","Das war ein Versehen","Nimm das zurück","Undo",
+                      "Blumen gießen ist doch nicht erledigt","Blumen gießen ist nicht erledigt","Blumen gießen wieder öffnen",
+                      "Die Blumen sind noch nicht fertig"]
+        for phase in ["lokal","versucht","konflikt",""] {
+            for bitte in bitten {
+                var b = abhakBuch("Blumen gießen","Sandwich")
+                XCTAssertEqual(b.bearbeiten("Blumen gießen ist erledigt",jetzt:abhakZeit),"Blumen gießen lokal erledigt.")
+                if phase.isEmpty { b.ausgang = [] } else { b.ausgang[0].phase = phase }
+                let vorher = b
+                let s = try XCTUnwrap(b.bearbeiten(bitte,jetzt:abhakZeit),phase + " · " + bitte)
+                XCTAssertTrue(s.hasPrefix("Rückgängig machen kann Nova bei eigenen Aufgaben noch nicht. Ich habe nichts geändert. Blumen gießen ist "),s)
+                XCTAssertEqual(s.contains("lokal erledigt"),!phase.isEmpty,phase + " · " + s)
+                XCTAssertEqual(b,vorher,phase + " · " + bitte)
+            }
+        }
+        // Ohne vorherige eigene Änderung ist „Rückgängig“ keine Aufgabensache: Chat wie bisher.
+        var leer = abhakBuch("Blumen gießen","Sandwich")
+        let vorher = leer
+        for bitte in ["Rückgängig","Mach das rückgängig","Das war falsch","Blumen gießen ist nicht erledigt","Sandwich wieder öffnen",
+                      "Das Wetter ist nicht fertig","Ist Blumen gießen nicht erledigt?"] {
+            XCTAssertNil(leer.bearbeiten(bitte,jetzt:abhakZeit),bitte)
+            XCTAssertEqual(leer,vorher,bitte)
+        }
+        // Eine offene Rückfrage bleibt von der Bitte unberührt.
+        var m = abhakBuch("Blumen gießen","Blumen kaufen","Sandwich")
+        _ = m.bearbeiten("Sandwich und Blumen sind erledigt",jetzt:abhakZeit)
+        XCTAssertEqual(m.klaerung.count,4)
+        XCTAssertTrue((m.bearbeiten("Rückgängig",jetzt:abhakZeit) ?? "").contains("Sandwich ist lokal erledigt"))
+        XCTAssertEqual(m.klaerung.count,4)
+        XCTAssertEqual(m.ausgang.count,1)
+        XCTAssertEqual(m.bearbeiten("Blumen kaufen",jetzt:abhakZeit),"Blumen kaufen lokal erledigt.")
+    }
+
+    // Über die App-Schicht: Rückfrage, Unterbrechung durch Neustart, unpassender Text, zweites Senden.
+    // Der Text geht nicht verloren, wird nicht heimlich gesendet und löst nie eine Aufgabenänderung aus.
+    @MainActor
+    func testRueckfrageUnterbrechungUeberNova() async throws {
+        func arten(_ l: TestLeitung) throws -> [String] {
+            try l.nachrichten.map { n in
+                let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(n.koerper.utf8)) as? [String:Any])
+                let art = obj["art"] as? String ?? "?"
+                let modus = (obj["inhalt"] as? [String:Any])?["modus"] as? String
+                return modus.map { art + ":" + $0 } ?? art
+            }
+        }
+        func zeile(_ platz: String, _ titel: String) -> String {
+            #"{"platz":"\#(platz)","titel":"\#(titel)","status":"offen","ergebnis":"","quelle":"","anbieter":"","fassung":"eins"}"#
+        }
+        let liste = basis.replacingOccurrences(of:#""aufgaben":[]"#,with:
+            #""hausFest":true,"aufgabenVersion":1,"folgeAufgaben":1,"aufgaben":["# +
+            zeile("eins","Blumen gießen") + "," + zeile("zwei","Blumen kaufen") + "]")
+        func ruhe() async throws { for _ in 0..<50 { try await Task.sleep(nanoseconds: 4_000_000) } }
+        let l = TestLeitung()
+        let id = "Rueckfrageprobe" + UUID().uuidString.replacingOccurrences(of:"-",with:"")
+        let datei = try Aufgabenbuch.datei(id)
+        defer { try? FileManager.default.removeItem(at:datei) }
+        let n = Nova(simuliertMit:l,testbindung:id)
+        l.antworten = [anfang,liste,verlauf,fragen]
+        await n.anmelden()
+        XCTAssertEqual(n.buch?.liste.count,2)
+        let start = l.nachrichten.count
+
+        // Mehrdeutig: eine lokale Rückfrage, nichts gesendet.
+        n.chatEntwurf = "Blumen ist erledigt"
+        XCTAssertTrue(n.senden("Blumen ist erledigt",gesprochen:false))
+        try await ruhe()
+        XCTAssertTrue(n.lokaleAntwort.contains("Welche Aufgabe meinst du") && n.lokaleAntwort.contains("noch nichts geändert"),n.lokaleAntwort)
+        XCTAssertEqual(n.chatEntwurf,"")
+        XCTAssertEqual(l.nachrichten.count,start)
+
+        // Unterbrechung: Die App startet neu. Die Rückfrage steht in der Datei, sonst nichts.
+        let neu = Nova(simuliertMit:l,testbindung:id)
+        l.antworten = [anfang,liste,verlauf,fragen]
+        await neu.anmelden()
+        XCTAssertEqual(neu.buch?.klaerung.count,4)
+        XCTAssertEqual(neu.buch?.ausgang,[])
+        let nachStart = l.nachrichten.count
+
+        // Statt einer Antwort ein ganz anderer Text: nicht ausgeführt, nicht gesendet, nicht verloren.
+        let fremd = "Wie wird das Wetter morgen in Köln?"
+        neu.chatEntwurf = fremd
+        XCTAssertFalse(neu.senden(fremd,gesprochen:false),"Kein Senden begonnen")
+        try await ruhe()
+        XCTAssertNil(neu.unterwegs)
+        XCTAssertEqual(neu.chatEntwurf,fremd,"Der Text bleibt im Eingabefeld")
+        XCTAssertTrue(neu.lokaleAntwort.hasPrefix(Aufgabenbuch.verworfen),neu.lokaleAntwort)
+        XCTAssertTrue(neu.lokaleAntwort.contains("Dein Text steht noch im Eingabefeld") && neu.lokaleAntwort.contains("Sende ihn noch einmal"),neu.lokaleAntwort)
+        XCTAssertEqual(l.nachrichten.count,nachStart,"Nichts ging zum Nova-Server")
+        XCTAssertEqual(neu.buch?.klaerung,[])
+        XCTAssertEqual(try Aufgabenbuch.lesen(datei).klaerung,[],"Das Ende der Rückfrage ist gespeichert")
+        XCTAssertEqual(neu.buch?.ausgang,[])
+        XCTAssertEqual(Set(neu.buch?.liste.map(\.status) ?? []),["offen"])
+
+        // Erst das zweite, bewusste Senden geht den normalen Chatweg, genau einmal, ohne Aufgabenänderung.
+        l.antworten = [#"{"ok":true,"grund":"ok","daten":{"beitrag":{"nr":1,"wer":"nutzer","text":"Wie wird das Wetter morgen in Köln?","zeit":1},"antwort":{"nr":2,"wer":"nova","text":"Probe","zeit":2},"ausgefuehrt":false}}"#]
+        XCTAssertTrue(neu.senden(fremd,gesprochen:false))
+        XCTAssertEqual(neu.unterwegs,fremd)
+        try await ruhe()
+        XCTAssertEqual(neu.chatEntwurf,"")
+        XCTAssertEqual(try arten(l).filter { $0 == "chat_senden" }.count,1)
+        XCTAssertEqual(neu.buch?.ausgang,[])
+
+        // Ein neuer vollständiger Satz gilt, genau einmal. Die Verbindung reißt beim Senden des Hakens.
+        l.antworten = [nil]
+        neu.chatEntwurf = "Blumen gießen ist erledigt"
+        XCTAssertTrue(neu.senden("Blumen gießen ist erledigt",gesprochen:false))
+        try await ruhe()
+        let posten = try XCTUnwrap(neu.buch?.ausgang.first)
+        XCTAssertEqual(neu.buch?.ausgang.count,1)
+        XCTAssertEqual(posten.ziel.titel,"Blumen gießen")
+        XCTAssertEqual(posten.phase,"versucht")
+        // Rückgängig direkt danach: ehrliche Antwort, kein zweiter Posten, keine Chatnachricht.
+        neu.chatEntwurf = "Rückgängig"
+        XCTAssertTrue(neu.senden("Rückgängig",gesprochen:false))
+        try await ruhe()
+        XCTAssertNil(neu.unterwegs)
+        XCTAssertTrue(neu.lokaleAntwort.contains("Rückgängig machen kann Nova") && neu.lokaleAntwort.contains("unbestätigt"),neu.lokaleAntwort)
+        XCTAssertEqual(neu.buch?.ausgang,[posten])
+        let alle = try arten(l)
+        XCTAssertEqual(alle.filter { $0 == "chat_senden" }.count,1,"Nur die bewusst gesendete Frage")
+        XCTAssertEqual(alle.filter { $0 == "basis_posten:setzen" }.count,1,"Genau ein Schreibauftrag")
+
+        // Offline, nur die lokale Liste: derselbe Schutz. Der Satz verspricht dort kein späteres Senden.
+        let l2 = TestLeitung()
+        let id2 = "Rueckfrageoffline" + UUID().uuidString.replacingOccurrences(of:"-",with:"")
+        let datei2 = try Aufgabenbuch.datei(id2)
+        defer { try? FileManager.default.removeItem(at:datei2) }
+        var buch = abhakBuch("Blumen gießen","Blumen kaufen")
+        buch.revision = 1
+        XCTAssertNotNil(buch.bearbeiten("Blumen ist erledigt",jetzt:abhakZeit))
+        try buch.speichern(datei2)
+        let off = Nova(simuliertMit:l2,testbindung:id2)
+        l2.antworten = [nil]
+        await off.anmelden()
+        off.testPruefen = { $0 == "Gesicht" }
+        await off.lokalOeffnen()
+        XCTAssertTrue(off.nurAufgaben)
+        let gesendet = l2.nachrichten.count
+        off.chatEntwurf = "Beide"
+        XCTAssertFalse(off.senden("Beide",gesprochen:false))
+        XCTAssertEqual(off.lokaleAntwort,Aufgabenbuch.verworfen + " Dein Text steht noch im Eingabefeld.")
+        XCTAssertEqual(off.chatEntwurf,"Beide")
+        XCTAssertEqual(off.buch?.ausgang,[])
+        XCTAssertEqual(try Aufgabenbuch.lesen(datei2).klaerung,[])
+        XCTAssertFalse(off.senden("Beide",gesprochen:false))
+        XCTAssertEqual(off.lokaleAntwort,"Offline kann ich nur eigene Aufgaben bearbeiten.")
+        XCTAssertEqual(l2.nachrichten.count,gesendet,"Offline geht nichts hinaus")
+        XCTAssertEqual(off.buch?.ausgang,[])
+    }
+
+    // Runde 6 und 7 · Tagesblatt an echten Zuständen der App-Schicht. Die Eingänge kommen aus einer laufenden `Nova`
+    // und einer echten `Tagesmappe` (Plandatei auf der Platte), abgeleitet über dieselbe Funktion wie in der Ansicht
+    // (`Startblatt.aus`, `Tageszugang`). Die Ansicht selbst läuft unter Linux nicht: Geprüft wird, was das Blatt in
+    // diesen Zuständen sagt und wohin es führt, nicht wie es aussieht. Alle Daten sind erfunden.
+    //
+    // Runde 7 ersetzt die drei in Runde 6 nur festgehaltenen Befunde durch das korrigierte Verhalten:
+    //   1 · Ohne Beleg, bei Konflikt und bei unlesbarer Ablage steht nie eine Erfolgsaussage da, und das Blatt nennt
+    //       den bestehenden Weg unter „Aufgaben“. Das Blatt sendet und ändert dabei nichts.
+    //   2 · Vor 8 und ab 22 Uhr ist das Blatt da. Kalender, Erinnerungen und Vorlesen bleiben bei 8 bis 22 Uhr.
+    //   3 · Kaltstart ohne Nova-Server: Nach der lokalen Öffnung mit Face ID ist „Mein Tag“ zugänglich.
+    private func blattListe(_ status: String, _ fassung: String, folge: Int) -> String {
+        basis.replacingOccurrences(of:#""aufgaben":[]"#,with:
+            #""hausFest":true,"aufgabenVersion":1,"folgeAufgaben":\#(folge),"aufgaben":[{"platz":"probe","titel":"Blumen gießen","status":"\#(status)","ergebnis":"","quelle":"","anbieter":"","fassung":"\#(fassung)"}]"#)
+    }
+    private func blattRuhe() async throws { for _ in 0..<50 { try await Task.sleep(nanoseconds: 4_000_000) } }
+    private func blattUhr(_ stunde: Int, _ minute: Int) -> Date {
+        Calendar.current.date(bySettingHour: stunde, minute: minute, second: 0, of: Date())!
+    }
+    private func blattSetzen(_ l: TestLeitung) -> Int { l.nachrichten.filter { $0.koerper.contains("setzen") }.count }
+
+    /// Angemeldet, Haken im Chat, die Verbindung reißt beim Senden, Neustart, der Nova-Server kennt keinen Beleg.
+    @MainActor
+    private func blattOhneBeleg(_ l: TestLeitung, _ id: String, _ mappe: Tagesmappe) async throws -> (Nova, Aenderung) {
+        let mittag = blattUhr(12, 0)
+        let n = Nova(simuliertMit:l,testbindung:id)
+        l.antworten = [anfang,blattListe("offen","eins",folge:1),verlauf,fragen]
+        await n.anmelden()
+        // 1 · Angemeldet, alles abgeglichen: die einzige Lage mit „Verbunden“ ohne Zusatz.
+        var b = Startblatt.aus(n,planLesbar:mappe.bereit,plan:mappe.plan,jetzt:mittag)
+        XCTAssertEqual(b.status,"Verbunden mit Nova zu Hause")
+        XCTAssertEqual(b.abgleichWeg,"")
+        XCTAssertFalse(b.brauchtKlaerung)
+        XCTAssertEqual(b.zeilen.map(\.titel),["Planprobe gestern","Planprobe spät"])
+        // 2 · Haken im Chat, die Verbindung reißt beim Senden. Kein „Verbunden“, der Plan bleibt stehen,
+        //     und der Weg zu „Aufgaben“ steht da.
+        l.antworten = [nil]
+        n.chatEntwurf = "Blumen gießen ist erledigt"
+        XCTAssertTrue(n.senden("Blumen gießen ist erledigt",gesprochen:false))
+        try await blattRuhe()
+        XCTAssertEqual(n.buch?.ausgang.first?.phase,"versucht")
+        b = Startblatt.aus(n,planLesbar:mappe.bereit,plan:mappe.plan,jetzt:mittag)
+        XCTAssertFalse(b.status.hasPrefix("Verbunden"),b.status)
+        XCTAssertTrue(b.statusIstStoerung)
+        XCTAssertEqual(b.abgleichWeg,"Empfang unter Aufgaben prüfen")
+        XCTAssertEqual(b.zeilen.map(\.titel),["Planprobe gestern","Planprobe spät"])
+        XCTAssertNotEqual(b.eines,.entscheidung,"Unbekannter Kartenstand wird nicht als Entscheidung gezeigt")
+        // 3 · Neustart mit Verbindung, der Beleg fehlt.
+        let neu = Nova(simuliertMit:l,testbindung:id)
+        let posten = try XCTUnwrap(try Aufgabenbuch.lesen(try Aufgabenbuch.datei(id)).ausgang.first)
+        let unbekannt = #"{"ok":true,"grund":"ok","daten":{"nummer":"\#(posten.nummer)","status":"unbekannt"}}"#
+        l.antworten = [anfang,blattListe("offen","eins",folge:1),verlauf,fragen,unbekannt]
+        await neu.anmelden()
+        // Zwischen Anmeldung und Belegprüfung: gesendet, Empfang unbestätigt. Auch das ist kein Erfolg.
+        b = Startblatt.aus(neu,planLesbar:mappe.bereit,plan:mappe.plan,jetzt:mittag)
+        XCTAssertEqual(b.status,"Verbunden · Empfang einer Änderung noch unbestätigt")
+        XCTAssertFalse(b.brauchtKlaerung)
+        await neu.abgleichen()
+        XCTAssertTrue(neu.ohneBeleg.contains(posten.nummer))
+        return (neu,posten)
+    }
+
+    @MainActor
+    private func blattMappe(_ id: String) throws -> Tagesmappe {
+        let mittag = blattUhr(12, 0)
+        Merker.probe = Kopplung(adresse: "", fingerabdruck: "", geraet: id, bestaetigt: true, laufnummer: 0)
+        let mappe = Tagesmappe()
+        mappe.laden()
+        XCTAssertTrue(mappe.bereit)
+        XCTAssertTrue(mappe.speichern(Tagesaufgabe(titel: "Planprobe gestern", faellig: mittag.addingTimeInterval(-86_400))))
+        XCTAssertTrue(mappe.speichern(Tagesaufgabe(titel: "Planprobe spät", faellig: blattUhr(23, 45))))
+        return mappe
+    }
+    private func blattAufraeumen(_ id: String) {
+        if let ort = try? Aufgabenbuch.datei(id) { try? FileManager.default.removeItem(at:ort) }
+        Merker.probe = nil
+    }
+
+    @MainActor
+    func testTagesblattAnEchtenZustaenden() async throws {
+        let mittag = blattUhr(12, 0)
+        let l = TestLeitung()
+        let id = "Blattprobe" + UUID().uuidString.replacingOccurrences(of:"-",with:"")
+        defer { blattAufraeumen(id) }
+        let mappe = try blattMappe(id)
+        let (neu,posten) = try await blattOhneBeleg(l,id,mappe)
+        let datei = try Aufgabenbuch.datei(id)
+
+        // Befund 1a · Ohne Beleg: keine Erfolgsaussage, der Satz sagt, dass es sich nicht von selbst klärt,
+        // und der Weg führt zu „Aufgaben“ (dort steht „Diese Änderung erneut senden“).
+        var z = Startblatt.aus(neu,planLesbar:mappe.bereit,plan:mappe.plan,jetzt:mittag)
+        XCTAssertEqual(z.status,"Verbunden · Ein Empfangsbeleg fehlt. Das klärt sich nicht von selbst.")
+        XCTAssertTrue(z.brauchtKlaerung)
+        XCTAssertFalse(z.statusIstStoerung)
+        XCTAssertEqual(z.abgleichWeg,"Fehlenden Beleg unter Aufgaben klären")
+        XCTAssertNil(z.aktion,"Das Blatt hat keine eigene Aktion für den Abgleich")
+        XCTAssertEqual(z.zeilen.map(\.titel),["Planprobe gestern","Planprobe spät"],"Der Plan bleibt daneben stehen")
+        // Es bleibt so, auch nach weiteren Abgleichen. Das Blatt zu bilden sendet nichts und ändert die Datei nicht.
+        let setzenVorher = blattSetzen(l)
+        for _ in 0..<3 {
+            l.antworten = [#"{"ok":true,"grund":"ok","daten":{"nummer":"\#(posten.nummer)","status":"unbekannt"}}"#]
+            await neu.abgleichen()
+            let gesendet = l.nachrichten.count
+            let bytes = try Data(contentsOf:datei)
+            for _ in 0..<5 { z = Startblatt.aus(neu,planLesbar:mappe.bereit,plan:mappe.plan,jetzt:mittag) }
+            XCTAssertEqual(l.nachrichten.count,gesendet,"Das Blatt sendet nie")
+            XCTAssertEqual(try Data(contentsOf:datei),bytes,"Das Blatt ändert die Ablage nie")
+            XCTAssertEqual(z.status,"Verbunden · Ein Empfangsbeleg fehlt. Das klärt sich nicht von selbst.")
+            XCTAssertEqual(neu.buch?.ausgang.first?.phase,"versucht")
+        }
+        XCTAssertEqual(blattSetzen(l),setzenVorher,"Ohne den Tipp unter „Aufgaben“ wird nichts erneut gesendet")
+
+        // Befund 1b · Der bestehende Weg „Diese Änderung erneut senden“: Der Dienst meldet eine Abweichung.
+        let konflikt = #"{"ok":true,"grund":"ok","daten":{"nummer":"\#(posten.nummer)","status":"konflikt"}}"#
+        l.antworten = [konflikt,blattListe("wartet","drei",folge:2)]
+        await neu.abgleichen(wiederholen: try XCTUnwrap(neu.buch?.ausgang.first))
+        XCTAssertEqual(blattSetzen(l),setzenVorher+1,"Genau ein erneutes Senden, mit derselben Nummer")
+        XCTAssertEqual(neu.buch?.ausgang.first?.phase,"konflikt")
+        z = Startblatt.aus(neu,planLesbar:mappe.bereit,plan:mappe.plan,jetzt:mittag)
+        XCTAssertEqual(z.status,"Verbunden · Abweichender Aufgabenstand. Das klärt sich nicht von selbst.")
+        XCTAssertTrue(z.brauchtKlaerung)
+        XCTAssertEqual(z.abgleichWeg,"Abweichung unter Aufgaben klären")
+        let gesendet = l.nachrichten.count
+        await neu.abgleichen()
+        XCTAssertEqual(l.nachrichten.count,gesendet,"Ein Konflikt wird nie von selbst gesendet")
+        XCTAssertEqual(Startblatt.aus(neu,planLesbar:mappe.bereit,plan:mappe.plan,jetzt:mittag).status,z.status)
+        // Reißt jetzt die Verbindung ab, spricht die Zeile vom Netz. Der Weg zum Konflikt bleibt stehen.
+        l.antworten = [nil]
+        await neu.auffrischen()
+        if neu.stand == .nichtErreichbar {
+            let weg = Startblatt.aus(neu,planLesbar:mappe.bereit,plan:mappe.plan,jetzt:mittag)
+            XCTAssertFalse(weg.status.hasPrefix("Verbunden"))
+            XCTAssertEqual(weg.abgleichWeg,"Abweichung unter Aufgaben klären")
+            XCTAssertTrue(weg.brauchtKlaerung)
+        } else {
+            XCTFail("Die Probe hat keinen Verbindungsabriss erzeugt")
+        }
+        l.antworten = [verlauf,fragen]
+        await neu.auffrischen()
+        XCTAssertEqual(neu.stand,.verbunden)
+        // Erst die Entscheidung unter „Aufgaben“ („Serverfassung behalten“) löst den Stand auf.
+        neu.konflikt(try XCTUnwrap(neu.buch?.ausgang.first),fassung:"drei",lokal:false)
+        XCTAssertEqual(neu.buch?.offen,false)
+        z = Startblatt.aus(neu,planLesbar:mappe.bereit,plan:mappe.plan,jetzt:mittag)
+        XCTAssertEqual(z.status,"Verbunden mit Nova zu Hause")
+        XCTAssertEqual(z.abgleichWeg,"")
+        XCTAssertFalse(z.brauchtKlaerung)
+
+        // Befund 2 · Zeitfenster: Die Karte „Heute“ hängt nicht an der Uhrzeit, das Blatt zeigt früh und spät
+        // dieselben Aufgaben. Kalender, Erinnerungen und Vorlesen bleiben bei 8 bis 22 Uhr.
+        for (stunde, minute, hell) in [(0,5,false),(7,30,false),(7,59,false),(8,0,true),(21,59,true),(22,0,false),(22,30,false)] {
+            let zeit = blattUhr(stunde, minute)
+            XCTAssertTrue(Tageszugang.karte(vorn:true,angemeldet:neu.basis != nil),"\(stunde):\(minute)")
+            XCTAssertEqual(Tageszugang.ueberblick(zeit),hell,"\(stunde):\(minute)")
+            XCTAssertEqual(Tageszugang.ueberblick(zeit),Morgenblick.offen(zeit))
+            let frueh = Startblatt.aus(neu,planLesbar:mappe.bereit,plan:mappe.plan,jetzt:zeit)
+            XCTAssertEqual(frueh.zeilen.map(\.titel),["Planprobe gestern","Planprobe spät"],"\(stunde):\(minute)")
+            XCTAssertEqual(frueh.zeilen.first?.ueberfaellig,true)
+            XCTAssertEqual(frueh.status,"Verbunden mit Nova zu Hause")
+        }
+        XCTAssertFalse(Tageszugang.karte(vorn:false,angemeldet:true))
+        // Abgemeldet: keine Karte, kein offener Plan.
+        neu.sperren()
+        XCTAssertFalse(Tageszugang.karte(vorn:true,angemeldet:neu.basis != nil))
+        XCTAssertFalse(Tageszugang.planOffen(angemeldet:neu.basis != nil,lokalGeoeffnet:neu.nurAufgaben))
+    }
+
+    /// Befund 1 · der gute Ausgang und die unlesbare Ablage.
+    @MainActor
+    func testTagesblattBelegUndAblage() async throws {
+        let mittag = blattUhr(12, 0)
+        let l = TestLeitung()
+        let id = "Blattbeleg" + UUID().uuidString.replacingOccurrences(of:"-",with:"")
+        defer { blattAufraeumen(id) }
+        let mappe = try blattMappe(id)
+        let (neu,posten) = try await blattOhneBeleg(l,id,mappe)
+        // „Diese Änderung erneut senden“, der Nova-Server speichert und bestätigt. Erst danach steht „Verbunden“ allein.
+        XCTAssertNotEqual(Startblatt.aus(neu,planLesbar:mappe.bereit,plan:mappe.plan,jetzt:mittag).status,"Verbunden mit Nova zu Hause")
+        l.antworten = [#"{"ok":true,"grund":"ok","daten":{"nummer":"\#(posten.nummer)","status":"gespeichert"}}"#,
+                       blattListe("fertig","zwei",folge:2)]
+        await neu.abgleichen(wiederholen: try XCTUnwrap(neu.buch?.ausgang.first))
+        XCTAssertEqual(neu.buch?.offen,false)
+        XCTAssertTrue(neu.ohneBeleg.isEmpty)
+        let z = Startblatt.aus(neu,planLesbar:mappe.bereit,plan:mappe.plan,jetzt:mittag)
+        XCTAssertEqual(z.status,"Verbunden mit Nova zu Hause")
+        XCTAssertEqual(z.abgleichWeg,"")
+
+        // Die Ablage der eigenen Aufgaben auf dem iPhone ist unlesbar: Stand unbekannt, nie „Verbunden“ allein.
+        let id2 = "Blattdefekt" + UUID().uuidString.replacingOccurrences(of:"-",with:"")
+        let datei2 = try Aufgabenbuch.datei(id2)
+        defer { try? FileManager.default.removeItem(at:datei2) }
+        try Data("kaputt".utf8).write(to:datei2)
+        let l2 = TestLeitung()
+        let defekt = Nova(simuliertMit:l2,testbindung:id2)
+        l2.antworten = [anfang,blattListe("offen","eins",folge:1),verlauf,fragen]
+        await defekt.anmelden()
+        XCTAssertNil(defekt.buch)
+        let d = Startblatt.aus(defekt,planLesbar:mappe.bereit,plan:mappe.plan,jetzt:mittag)
+        XCTAssertEqual(d.status,"Verbunden · Aufgabenstand auf diesem iPhone ungeklärt")
+        XCTAssertTrue(d.brauchtKlaerung)
+        XCTAssertEqual(d.abgleichWeg,"Aufgabenstand unter Aufgaben prüfen")
+        XCTAssertEqual(try Data(contentsOf:datei2),Data("kaputt".utf8),"Die unlesbare Datei wird nicht überschrieben")
+        // Führt der Nova-Server die Aufgaben in der alten Fassung, gibt es keine Ablage und nichts zu klären.
+        let l3 = TestLeitung()
+        let altdienst = Nova(simuliertMit:l3,testbindung:"Blattalt" + UUID().uuidString.replacingOccurrences(of:"-",with:""))
+        l3.antworten = [anfang,basis,verlauf,fragen]
+        await altdienst.anmelden()
+        XCTAssertNil(altdienst.buch)
+        XCTAssertEqual(Startblatt.aus(altdienst,planLesbar:mappe.bereit,plan:mappe.plan,jetzt:mittag).status,"Verbunden mit Nova zu Hause")
+    }
+
+    /// Befund 3 · Kaltstart ohne Nova-Server. Die Mappe wird so geöffnet und geschlossen wie in WurzelAnsicht:
+    /// allein nach `Tageszugang.planOffen`.
+    @MainActor
+    func testTagesblattKaltstartLokal() async throws {
+        let mittag = blattUhr(12, 0)
+        let id = "Blattkalt" + UUID().uuidString.replacingOccurrences(of:"-",with:"")
+        defer { blattAufraeumen(id) }
+        // Vorgeschichte: einmal angemeldet, ein Haken liegt noch auf dem iPhone. Dann wird die App beendet.
+        let vorher = try blattMappe(id)
+        let l0 = TestLeitung()
+        _ = try await blattOhneBeleg(l0,id,vorher)
+        vorher.schliessen()
+        let datei = try Aufgabenbuch.datei(id)
+        let ordner = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+            .appendingPathComponent("Tagesplan")
+        func planBytes() throws -> [String: Data] {
+            var daten = [String: Data]()
+            let baum = try XCTUnwrap(FileManager.default.enumerator(at: ordner, includingPropertiesForKeys: nil))
+            for case let url as URL in baum where !url.hasDirectoryPath { daten[url.path] = try Data(contentsOf: url) }
+            return daten
+        }
+
+        let l = TestLeitung()
+        let kalt = Nova(simuliertMit:l,testbindung:id)
+        let mappe = Tagesmappe()
+        func zugang() {                                  // WurzelAnsicht: onChange(Tageszugang.planOffen)
+            let offen = Tageszugang.planOffen(angemeldet:kalt.basis != nil,lokalGeoeffnet:kalt.nurAufgaben)
+            if !offen { mappe.schliessen() } else if !mappe.bereit { mappe.laden() }
+        }
+        l.antworten = [nil]
+        await kalt.anmelden()
+        zugang()
+        XCTAssertEqual(kalt.stand,.nichtErreichbar)
+        XCTAssertNil(kalt.basis)
+        // Vor Face ID bleibt alles zu: kein Plan, keine Karte.
+        XCTAssertFalse(mappe.bereit)
+        XCTAssertTrue(mappe.plan.punkte.isEmpty)
+        XCTAssertFalse(Tageszugang.karte(vorn:true,angemeldet:kalt.basis != nil))
+        // Face ID abgelehnt: weiter zu.
+        kalt.testPruefen = { _ in false }
+        await kalt.lokalOeffnen()
+        zugang()
+        XCTAssertFalse(kalt.nurAufgaben)
+        XCTAssertFalse(mappe.bereit)
+        // Face ID bestätigt: Der Plan auf dem iPhone ist da, ohne eine weitere Nachricht an den Nova-Server.
+        let gesendet = l.nachrichten.count
+        let bytes = try planBytes()
+        let buchBytes = try Data(contentsOf:datei)
+        kalt.testPruefen = { $0 == "Gesicht" }
+        await kalt.lokalOeffnen()
+        zugang()
+        XCTAssertTrue(kalt.nurAufgaben)
+        XCTAssertNil(kalt.basis)
+        XCTAssertTrue(mappe.bereit)
+        for stunde in [6,12,23] {
+            let b = Startblatt.aus(kalt,planLesbar:mappe.bereit,plan:mappe.plan,jetzt:blattUhr(stunde,10))
+            XCTAssertEqual(b.status,"Ohne Nova zu Hause geöffnet · Mein Tag liegt auf diesem iPhone")
+            XCTAssertFalse(b.status.contains("Verbunden"))
+            XCTAssertTrue(b.statusIstStoerung)
+            XCTAssertEqual(b.zeilen.map(\.titel),["Planprobe gestern","Planprobe spät"],"\(stunde) Uhr")
+            XCTAssertEqual(b.zeilen.first?.vorlesen.contains("überfällig"),true)
+            XCTAssertEqual(b.abgleichWeg,"","In der lokalen Öffnung steht die Aufgabenliste direkt darunter")
+            XCTAssertNil(b.aktion)
+            XCTAssertNotEqual(b.eines,.entscheidung,"Ohne Nova-Server ist über Entscheidungen nichts bekannt")
+        }
+        XCTAssertEqual(l.nachrichten.count,gesendet,"Öffnen und Anzeigen senden nichts")
+        XCTAssertEqual(try planBytes(),bytes,"Öffnen und Anzeigen ändern den Plan nicht")
+        XCTAssertEqual(try Data(contentsOf:datei),buchBytes,"Öffnen und Anzeigen ändern die Aufgabenablage nicht")
+        XCTAssertEqual(kalt.buch?.ausgang.count,1,"Der ausstehende Haken bleibt, wie er war")
+        XCTAssertEqual(kalt.buch?.ausgang.first?.phase,"versucht")
+        // Im Plan arbeiten geht lokal (derselbe Weg wie „Erledigt“ in „Mein Tag“) und bleibt umkehrbar.
+        var erledigt = try XCTUnwrap(mappe.plan.punkte.first { $0.titel == "Planprobe gestern" })
+        erledigt.abschliessen(am: mittag)
+        XCTAssertTrue(mappe.speichern(erledigt))
+        XCTAssertEqual(Startblatt.aus(kalt,planLesbar:mappe.bereit,plan:mappe.plan,jetzt:mittag).zeilen.map(\.titel),["Planprobe spät"])
+        mappe.rueckgaengig()
+        XCTAssertEqual(Startblatt.aus(kalt,planLesbar:mappe.bereit,plan:mappe.plan,jetzt:mittag).zeilen.map(\.titel),
+                       ["Planprobe gestern","Planprobe spät"])
+        XCTAssertEqual(l.nachrichten.count,gesendet,"„Mein Tag“ bleibt auf dem iPhone")
+        XCTAssertEqual(try Data(contentsOf:datei),buchBytes)
+        // Sperren schließt den Plan wieder. Die Datei bleibt.
+        kalt.sperren()
+        zugang()
+        XCTAssertFalse(mappe.bereit)
+        XCTAssertTrue(mappe.plan.punkte.isEmpty)
+        let wieder = Tagesmappe()
+        wieder.laden()
+        XCTAssertEqual(wieder.plan.offen.map(\.titel),["Planprobe gestern","Planprobe spät"])
+        // Eine andere Kopplung sieht diesen Plan nicht.
+        Merker.probe = Kopplung(adresse: "", fingerabdruck: "", geraet: id + "x", bestaetigt: true, laufnummer: 0)
+        let fremd = Tagesmappe()
+        fremd.laden()
+        XCTAssertTrue(fremd.plan.punkte.isEmpty)
     }
 
     #endif

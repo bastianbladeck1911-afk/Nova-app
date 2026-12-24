@@ -389,6 +389,13 @@ final class Nova: ObservableObject {
         do {
             try b.speichern(ort)
             buch = b
+            if antwort == Aufgabenbuch.verworfen {
+                // Keine Antwort auf die Rückfrage: nichts ausführen, nichts senden, den Text nicht verlieren.
+                // Erst ein zweites, bewusstes Senden geht den normalen Weg.
+                lokaleAntwort = antwort + " Dein Text steht noch im Eingabefeld." +
+                    (nurAufgaben ? "" : " Sende ihn noch einmal, wenn er als normale Nachricht gemeint ist.")
+                return false
+            }
             lokaleAntwort = antwort
             chatEntwurf = ""
             if !nurAufgaben {

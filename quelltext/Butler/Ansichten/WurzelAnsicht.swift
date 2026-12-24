@@ -80,6 +80,15 @@ struct WurzelAnsicht: View {
                 }
             }
         }
+        // Runde 7: Der Plan „Mein Tag“ ist auch nach der lokalen Öffnung mit Face ID offen (ohne Nova-Server).
+        // Wechselt die lokale Öffnung in die Anmeldung, bleibt der Zugang offen und der Block oben lädt neu.
+        .onChange(of: Tageszugang.planOffen(angemeldet: nova.basis != nil, lokalGeoeffnet: nova.nurAufgaben)) { _, offen in
+            if !offen {
+                mappe.schliessen()
+            } else if !mappe.bereit {
+                mappe.laden()
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .novaPrivatwahl)) { _ in
             daten.auswahlZuruecksetzen()
             sprecher.stopp()
