@@ -232,6 +232,7 @@ struct FundamentAnsicht: View {
 
     @ViewBuilder private func aufgaben(_ s: MeineBasis) -> some View {
         meinTagAbschnitt()
+        if !archiv { AppleAufgabenAbschnitt().listRowBackground(farbe.flaeche) }
         aufgabeMerkenAbschnitt(s)
         if let buch = nova.buch, buch.offen {
             ausstehendeAufgaben(s, buch: buch)

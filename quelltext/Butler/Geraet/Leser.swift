@@ -120,8 +120,11 @@ enum Leser {
                 let liste = gefunden.compactMap { eintrag -> Aufgabe? in
                     guard let k = eintrag.calendar, wahl.listen.contains(k.calendarIdentifier),
                           Privatwahl.zulaessig(k, art: .reminder) else { return nil }
+                    guard !eintrag.isCompleted else { return nil }
+                    let teile = eintrag.dueDateComponents
                     return Aufgabe(id: eintrag.calendarItemIdentifier, titel: einzeilig(eintrag.title),
-                            faellig: eintrag.dueDateComponents.flatMap { Calendar.current.date(from: $0) })
+                            faellig: teile.flatMap { Calendar.current.date(from: $0) },
+                            mitUhrzeit: teile?.hour != nil || teile?.minute != nil || teile?.second != nil)
                 }
                 withExtendedLifetime(speicher) {}     // der Speicher muss leben, bis die Antwort da ist
                 weiter.resume(returning: liste)

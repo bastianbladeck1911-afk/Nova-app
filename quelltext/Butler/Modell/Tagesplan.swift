@@ -171,6 +171,7 @@ struct Tagesplan: Codable, Equatable {
 
     // Optional, damit Pläne von vor dem Parkplatz lesbar bleiben.
     var parkplatz: [String: Parknotiz]?
+    var notionSeite: String?
 
     var offen: [Tagesaufgabe] {
         punkte.filter(\.aktiv).sorted { ($0.faellig ?? .distantFuture, $0.titel) < ($1.faellig ?? .distantFuture, $1.titel) }

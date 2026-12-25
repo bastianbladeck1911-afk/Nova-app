@@ -18,8 +18,13 @@ struct Fokuskarte: View {
         TimelineView(.everyMinute) { zeit in
             let auswahl = Tagesauswahl(mappe.plan, jetzt: zeit.date)
             let stand = Startblatt.aus(nova, planLesbar: mappe.bereit, plan: mappe.plan, jetzt: zeit.date)
+            let hinweis = nova.umstellungOffen(vordergrund: phase == .active)
+            let leer = mappe.bereit && auswahl.fokus == nil && auswahl.heute.isEmpty &&
+                auswahl.anzahlHeute == 0 && auswahl.eingang.isEmpty && auswahl.spaeter.isEmpty &&
+                hinweis == nil && stand.eines != .entscheidung && !stand.statusIstStoerung &&
+                stand.abgleichWeg.isEmpty && mappe.meldung.isEmpty
             VStack(alignment: .leading, spacing: 6) {
-                if let hinweis = nova.umstellungOffen(vordergrund: phase == .active) {
+                if let hinweis {
                     UmstellungsKarte(hinweis: hinweis)
                         .environment(\.colorScheme, .light)
                 }
@@ -38,12 +43,6 @@ struct Fokuskarte: View {
                     Text("Dein Tag ist gerade nicht lesbar.")
                     Button("Erneut öffnen") { mappe.laden() }.frame(minHeight: 44)
                 } else {
-                    if let id = gespeichert, let a = mappe.plan.punkte.first(where: { $0.id == id }) {
-                        Button { editor = a } label: {
-                            Label("Gespeichert · " + ablageort(a, auswahl) + " · Ändern", systemImage: "checkmark.circle.fill")
-                                .font(KP.dm(14, fett: true)).frame(minHeight: 44)
-                        }.accessibilityIdentifier("einwurf-gesichert")
-                    }
                     if let a = auswahl.fokus {
                         vorn(a, jetzt: zeit.date)
                     } else {
@@ -62,20 +61,12 @@ struct Fokuskarte: View {
                 }
                 if !mappe.meldung.isEmpty { Text(mappe.meldung).font(KP.dm(14)).foregroundStyle(KP.rost) }
             }
-            .padding(.horizontal,20).padding(.top,8).padding(.bottom,18)
+            .padding(.horizontal,20).padding(.top, leer ? 0 : 8).padding(.bottom, leer ? 0 : 18)
             .background(KP.creme.opacity(0.98),in: RoundedRectangle(cornerRadius: 23))
         }
         .sheet(item: $klein) { a in
             KleinerSchritt(aufgabe: a).presentationDetents([.medium, .large])
         }
-    }
-
-    private func ablageort(_ a: Tagesaufgabe, _ tag: Tagesauswahl) -> String {
-        if a.fertig { return "Erledigt" }
-        if a.pausiert { return "Pausiert" }
-        if a.projekt != .offen { return a.projekt.rawValue }
-        if tag.eingang.contains(where: { $0.id == a.id }) { return "Eingang" }
-        return tag.heute.contains(where: { $0.id == a.id }) ? "Heute" : "Später"
     }
 
     @ViewBuilder private func vorn(_ a: Tagesaufgabe, jetzt: Date) -> some View {
@@ -129,21 +120,13 @@ struct Fokuskarte: View {
             Text("Kurze Pause bis " + Tageshilfe.zeit(ende)).font(KP.titel(26))
             Text("Die Fristen findest du in „Mein Tag“.").font(KP.dm(15))
         } else if tag.anzahlHeute > 0 {
-            Text("Tagesaufgaben geschafft.").font(KP.titel(28))
+            Text("Nova-Aufgaben geschafft.").font(KP.titel(28))
             Text("Du hast heute " + String(tag.anzahlHeute) + (tag.anzahlHeute == 1 ? " Aufgabe erledigt." : " Aufgaben erledigt.")).font(KP.dm(15))
         } else if !tag.eingang.isEmpty {
-            Text("Platz im Tagesplan.").font(KP.titel(28))
-            Text("Im Eingang warten deine Ideen. Du kannst dir eine aussuchen.").font(KP.dm(15))
-        } else {
-            Text("Was möchtest du dir merken?").font(KP.titel(27))
-            Text("Eine Sache reicht für den Anfang.").font(KP.dm(15))
+            Text("Im Eingang").font(KP.titel(28))
+            Text("Du kannst dir eine Idee für heute aussuchen.").font(KP.dm(15))
         }
-        if tag.eingang.isEmpty && tag.heute.isEmpty {
-            Button { editor = Tagesaufgabe() } label: {
-                Label("Gedanke festhalten", systemImage: "plus").font(KP.dm(16, fett: true))
-                    .padding(.horizontal, 18).frame(minHeight: 46).foregroundStyle(KP.creme).background(KP.wald, in: Capsule())
-            }
-        } else {
+        if !tag.eingang.isEmpty || !tag.heute.isEmpty {
             NavigationLink { TagesplanAnsicht().modifier(NovaTinte()) } label: {
                 Label(tag.heute.isEmpty ? "Eingang ansehen" : "Aufgaben ansehen", systemImage: "tray")
                     .font(KP.dm(16, fett: true)).frame(minHeight: 44)
@@ -225,6 +208,7 @@ private struct Fokusknopf: View {
 struct Tageskapitel: View {
     @Binding var filter: Tagesfilter
     @Binding var editor: Tagesaufgabe?
+    let quelle: AppleUebersicht
     let nachOben: () -> Void
     @EnvironmentObject private var mappe: Tagesmappe
     @EnvironmentObject private var nova: Nova
@@ -245,11 +229,13 @@ struct Tageskapitel: View {
                 (Text("Mein ").font(KP.titel(62)) + Text("Tag").font(KP.titel(62,kursiv: true)))
                     .tracking(-3).accessibilityAddTraits(.isHeader)
                 if mappe.bereit {
-                    HStack {
-                        Text(gesamt == 0 ? "Heute ist noch nichts eingeplant." : "\(tag.anzahlHeute) von \(gesamt) erledigt").font(KP.dm(16))
-                        ProgressView(value: Double(tag.anzahlHeute),total: Double(max(1,gesamt)))
-                            .tint(KP.gold).accessibilityHidden(true)
-                            .animation(ruhig ? nil : .easeInOut, value: tag.anzahlHeute)
+                    if gesamt > 0 {
+                        HStack {
+                            Text("Nova · \(tag.anzahlHeute) von \(gesamt) erledigt").font(KP.dm(16))
+                            ProgressView(value: Double(tag.anzahlHeute),total: Double(max(1,gesamt)))
+                                .tint(KP.gold).accessibilityHidden(true)
+                                .animation(ruhig ? nil : .easeInOut, value: tag.anzahlHeute)
+                        }
                     }
                     liste(tag).padding(.top,10)
                 } else {
@@ -288,15 +274,21 @@ struct Tageskapitel: View {
                     NavigationLink("Gedanken ordnen", value: GedankenZiel.ordnen).frame(minHeight: 60)
                 }
             } else {
-                if zeilen.isEmpty {
-                    Text(filter == .heute ? "Heute ist nichts mehr offen." : "Keine Einträge").padding()
+                if zeilen.isEmpty && apple.isEmpty && !quelle.laedt {
+                    Text(filter == .heute ? "Keine offenen Nova-Aufgaben für heute." : "Keine Nova-Einträge").padding()
+                }
+                if !apple.isEmpty {
+                    ForEach(Array(apple.prefix(alle ? apple.count : 2))) { eintrag in
+                        AppleZeile(zeile: eintrag).padding(.vertical, 4)
+                        Divider()
+                    }
                 }
                 ForEach(Array(zeilen.prefix(alle ? zeilen.count : 3))) { a in
                     reihe(a, fokus: tag.fokus?.id == a.id)
                     Divider()
                 }
-                if zeilen.count > 3 {
-                    Button(alle ? "Weniger anzeigen" : "Alle \(zeilen.count) anzeigen") { alle.toggle() }.frame(minHeight: 44)
+                if zeilen.count > 3 || apple.count > 2 {
+                    Button(alle ? "Weniger anzeigen" : "Alle \(zeilen.count + apple.count) anzeigen") { alle.toggle() }.frame(minHeight: 44)
                 }
                 Button {
                     var a = Tagesaufgabe()
@@ -309,6 +301,15 @@ struct Tageskapitel: View {
             }
             if !mappe.meldung.isEmpty { Text(mappe.meldung).foregroundStyle(KP.rost) }
         }.foregroundStyle(KP.wald).padding(12).background(KP.creme.opacity(0.98),in: RoundedRectangle(cornerRadius: 24))
+    }
+
+    private var apple: [AppleTag.Zeile] {
+        switch filter {
+        case .heute: return quelle.tag.heute
+        case .eingang: return quelle.tag.eingang
+        case .spaeter: return quelle.tag.spaeter
+        case .gedanken, .erledigt: return []
+        }
     }
 
     // Nur ein erfolgreich gespeicherter Abschluss bleibt sichtbar, bis der Tab wechselt.

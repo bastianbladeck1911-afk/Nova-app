@@ -11,13 +11,10 @@ import CryptoKit
 import LocalAuthentication
 #endif
 
-/// Nur für einen einzelnen Raumtipp. Keine Wiederverwendung für andere Wünsche.
+/// Die Zielliste gilt nur für einen einzelnen Raumtipp, auch in derselben Sitzung.
 private final class RaumFreigabe {
     private let wunsch: Schaltwunsch
     private var offen: [String: Kachel]
-    #if canImport(LocalAuthentication)
-    let kontext = LAContext()
-    #endif
 
     init(_ plan: RaumSchaltung) {
         wunsch = plan.wunsch
@@ -31,9 +28,6 @@ private final class RaumFreigabe {
 
     func beenden() {
         offen.removeAll()
-        #if canImport(LocalAuthentication)
-        kontext.invalidate()
-        #endif
     }
 }
 
@@ -52,6 +46,7 @@ final class Nova: ObservableObject {
 
     // Ein geschütztes Entwurfsfach pro Kopplung. Ohne Anmeldung bleiben die Texte verdeckt.
     @Published var chatEntwurf = ""
+    @Published var einwurf = ""
     @Published var gedankenText = ""
     // Ältere Dienste lesen bei jeder freien Chatfrage auch das Haus.
     // Auf ihnen nur die getrennte, werkzeuglose Sortierfunktion verwenden.
@@ -99,7 +94,10 @@ final class Nova: ObservableObject {
         chatEntwurf = ""
         entwuerfeSichern()
     }
-    var schrift: Schreibstand { Schreibstand(chat: chatEntwurf, gedanken: gedankenText, karte: gedankenKarte, pruefung: chatPruefung) }
+    var schrift: Schreibstand {
+        Schreibstand(chat: chatEntwurf, gedanken: gedankenText, karte: gedankenKarte,
+                     pruefung: chatPruefung, einwurf: einwurf.isEmpty ? nil : einwurf)
+    }
 
     private func entwuerfeOeffnen() {
         guard let geraet = kopplung?.geraet, !geraet.isEmpty, fachGeraet == nil else { return }
@@ -107,9 +105,12 @@ final class Nova: ObservableObject {
             if let alt = try Entwurfsfach.lesen(geraet), schrift.leer && !alt.leer {
                 chatPruefung = alt.pruefung
                 chatEntwurf = alt.chat
+                einwurf = alt.einwurf ?? ""
                 gedankenText = alt.gedanken
                 gedankenKarte = alt.karte
-                schreibHinweis = "Entwurf zurückgeholt. Prüfe vor dem Senden, ob schon eine Antwort da ist."
+                if !alt.chat.isEmpty || !alt.gedanken.isEmpty || alt.pruefung != nil {
+                    schreibHinweis = "Entwurf zurückgeholt. Prüfe vor dem Senden, ob schon eine Antwort da ist."
+                }
             }
             fachGeraet = geraet
         } catch { schreibHinweis = "Ich kann den letzten Entwurf gerade nicht öffnen. Ich überschreibe ihn nicht." }
@@ -129,6 +130,7 @@ final class Nova: ObservableObject {
     }
 
     private func entwuerfeVerwerfen() {
+        einwurf = ""
         chatPruefung = nil
         chatEntwurf = ""
         gedankenText = ""
@@ -144,6 +146,7 @@ final class Nova: ObservableObject {
     private var kartenFolge = 0
     @Published private(set) var raeume: [Raum]?
     @Published private(set) var hausHinweis: String?
+    @Published private(set) var hausAnmeldefehler: String?
     @Published private(set) var messungen: [HausMessung] = []
     @Published private(set) var fragen: [Frage] = []
     @Published private(set) var weggelegt: [Frage] = []
@@ -317,6 +320,7 @@ final class Nova: ObservableObject {
 
     private let verbindung: Verbindung
     private let raumUhr: () -> Date
+    private let hausAnmeldung = HausAnmeldung()
     private var kopplung: Kopplung?
     /// Das laufende Koppeln mit dem selbst gerechneten Fertig-Wort. Nur im Arbeitsspeicher, nie angezeigt, nie gesendet.
     private var versuch: Koppelversuch?
@@ -753,20 +757,27 @@ final class Nova: ObservableObject {
         let start = anmeldung
         basisLaedt = true
         basisMeldung = ""
-        defer { if start == anmeldung { basisLaedt = false } }
+        defer {
+            if start == anmeldung {
+                if basis == nil { hausAnmeldung.beenden() }
+                basisLaedt = false
+            }
+        }
         do {
             let fragezeichen: BasisAnfang = try await frage(.basisAnfrage, Leer())
             guard start == anmeldung, nurAufgaben == ausLokal else { return }
             guard !Task.isCancelled else { return }
             angefragt = true
             let neu: MeineBasis = try await frage(.basisStart, fragezeichen, mit: .freigabe,
-                                                 anzeige: "Bei Nova anmelden")
-            guard start == anmeldung, gekoppelt, nurAufgaben == ausLokal, !Task.isCancelled else { return }
+                                                 anzeige: "Nova öffnen und freigegebenes Licht und Szenen in dieser Sitzung steuern")
+            guard start == anmeldung, gekoppelt, let geraet = kopplung?.geraet,
+                  nurAufgaben == ausLokal, !Task.isCancelled else { return }
             guard neu.kosten == 0, !neu.sitzung.isEmpty else {
                 basisMeldung = "Anmeldung nicht bestätigt. Bitte erneut prüfen."
                 if ausLokal { lokaleAntwort = "Die Anmeldung wurde nicht bestätigt. Deine Liste auf diesem iPhone bleibt, wie sie ist." }
                 return
             }
+            try hausAnmeldung.bestaetigen(geraet: geraet, sitzung: neu.sitzung)
             if ausLokal {
                 // Erst die bestätigte Anmeldung beendet den lokalen Modus. Die Datei bleibt die Quelle der Änderungen.
                 nurAufgaben = false
@@ -809,6 +820,7 @@ final class Nova: ObservableObject {
     }
 
     func sperren(_ hinweis: String = "", beimNaechstenOeffnen: Bool = false) {
+        hausAnmeldung.beenden()
         startAnmeldungOffen = beimNaechstenOeffnen
         netzVorFreigabeFehlt = false
         frischtAuf = false
@@ -837,6 +849,7 @@ final class Nova: ObservableObject {
         basisMeldung = hinweis
         unterwegs = nil
         hausHinweis = nil
+        hausAnmeldefehler = nil
         hausZeit = nil
         hausLiest = false
         hausTakt = HausTakt()
@@ -1012,6 +1025,9 @@ final class Nova: ObservableObject {
         }
         func pruefeRaum() throws {
             // Zwischen dem Tipp und der Bestätigung kann die Freigabezeit enden.
+            if art == .hausSchalten {
+                guard hausZugang, gemerkt.geraet == kopplung?.geraet else { throw CancellationError() }
+            }
             if art == .hausSchalten, raumLampe == nil {
                 guard let auftrag = inhalt as? HausSchalten, schluessel == .freigabe,
                       let lampe = hausKachel(auftrag.kennung),
@@ -1026,6 +1042,8 @@ final class Nova: ObservableObject {
             }
         }
         try pruefeRaum()
+        let kontext = try hausAnmeldung.fuerNachricht(art, mit: schluessel, geraet: gemerkt.geraet,
+                                                       sitzung: basis?.sitzung)
         func signieren() async throws -> String {
             // Auch ein anderer Aufrufer darf auf keinem realen Gerät ein Ja
             // unterschreiben. Die Testleitung simuliert ohne Signaturschlüssel.
@@ -1033,18 +1051,17 @@ final class Nova: ObservableObject {
                 guard schluessel == .geraet, let wahl = inhalt as? AuftragAntwort,
                       wahl.entscheidung == "nein" else { throw CancellationError() }
             }
-            #if canImport(LocalAuthentication)
-            if let kontext = raum?.kontext {
-                return try await withTaskCancellationHandler {
-                    try Task.checkCancellation()
+            if let kontext {
+                try Task.checkCancellation()
+                do {
                     return try await Task.detached {
                         try Schluesselbund.unterschreiben(text, mit: .freigabe, anzeige: anzeige, kontext: kontext)
                     }.value
-                } onCancel: {
-                    kontext.invalidate()
+                } catch where art == .hausSchalten {
+                    if anfang == anmeldung { hausAnmeldung.beenden() }
+                    throw HausAnmeldung.Fehler.gesperrt
                 }
             }
-            #endif
             return try await Task.detached {
                 try Schluesselbund.unterschreiben(text, mit: schluessel, anzeige: anzeige)
             }.value
@@ -1621,13 +1638,17 @@ final class Nova: ObservableObject {
     // Die Zeit liest nur die lokale Timeline. Unveränderte Abrufe zeichnen nicht die ganze App neu.
     private(set) var hausZeit: Date?
     var schaltzeit: Bool { HausRegeln.schaltzeit(raumUhr()) }
+    var hausZugang: Bool {
+        gekoppelt && basis?.hausFest == true && basis?.eingeschraenkt != true &&
+        hausAnmeldefehler == nil && !abgewiesen && !trennt
+    }
 
     func hausKachel(_ kennung: String) -> Kachel? {
         raeume?.lazy.flatMap(\.geraete).first { $0.kennung == kennung }
     }
 
     private func darfSchalten(_ kachel: Kachel, _ wunsch: Schaltwunsch) -> Bool {
-        gekoppelt && basis?.hausFest == true && hausHinweis == nil &&
+        hausZugang && hausHinweis == nil &&
         HausRegeln.aktuell(hausZeit, jetzt: Date()) && hausKachel(kachel.kennung) == kachel &&
         HausRegeln.freigegeben(kachel, wunsch, zur: raumUhr())
     }
@@ -1635,7 +1656,7 @@ final class Nova: ObservableObject {
     func hausBeobachten(automatisch: Bool) async {
         let start = anmeldung
         await hausLaden()
-        while automatisch, !Task.isCancelled, start == anmeldung, basis?.hausFest == true {
+        while automatisch, !Task.isCancelled, start == anmeldung, hausZugang {
             let licht = raeume?.contains(where: { !$0.geraete.isEmpty }) == true
             let pause = hausTakt.pause(licht: licht, stromsparen: ProcessInfo.processInfo.isLowPowerModeEnabled)
             do { try await Task.sleep(nanoseconds: pause) } catch { return }
@@ -1659,7 +1680,7 @@ final class Nova: ObservableObject {
 
     /// Ein Fehler darf keinen alten Messwert als aktuell stehen lassen.
     func hausLaden(leise: Bool = false) async {
-        guard !Task.isCancelled, gekoppelt, basis?.hausFest == true, schaltetGerade == 0,
+        guard !Task.isCancelled, hausZugang, schaltetGerade == 0,
               !hausLiest || !leise, (hausPauseBis?.timeIntervalSinceNow ?? 0) <= 0 else { return }
         hausFolge += 1
         let versuch = hausFolge
@@ -1686,7 +1707,7 @@ final class Nova: ObservableObject {
     /// Sammelbefehl an das Haus und keinen zweiten Sendeversuch.
     func raumSchalten(_ plan: RaumSchaltung) async {
         guard schaltetGerade == 0, !Task.isCancelled else { return }
-        guard gekoppelt, basis?.hausFest == true, hausHinweis == nil,
+        guard hausZugang, hausHinweis == nil,
               let raeume, plan == RaumSchaltung(plan.raum, in: raeume, einschalten: plan.einschalten),
               HausRegeln.aktuell(hausZeit, jetzt: Date()),
               plan.ziele.allSatisfy({ HausRegeln.freigegeben($0, plan.wunsch, zur: raumUhr()) }) else {
@@ -1752,6 +1773,10 @@ final class Nova: ObservableObject {
         } catch {
             guard start == anmeldung else { return }
             if !begonnen && Task.isCancelled { return }
+            if error is HausAnmeldung.Fehler {
+                hausAnmeldefehler = "\(bestaetigt) von \(plan.ziele.count) Änderungen bestätigt. Bitte Nova neu entsperren und den Raum prüfen."
+                return
+            }
             let stand = bestaetigt == plan.ziele.count ? "Endstand unklar." :
                 "\(bestaetigt) von \(plan.ziele.count) Änderungen bestätigt."
             hausUnklar("\(plan.raum.rawValue) · \(stand) Ich schalte nicht erneut. Bitte den Zustand prüfen.", fehler: error)
@@ -1823,6 +1848,10 @@ final class Nova: ObservableObject {
             }
         } catch {
             guard start == anmeldung else { return }
+            if error is HausAnmeldung.Fehler {
+                hausAnmeldefehler = "Kein Schaltbefehl gesendet. Bitte Nova neu entsperren."
+                return
+            }
             hausUnklar("Änderung nicht bestätigt. Ich schalte nicht erneut. Bitte Zustand prüfen.", fehler: error)
         }
     }

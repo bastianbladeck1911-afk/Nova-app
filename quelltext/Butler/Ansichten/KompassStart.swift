@@ -18,6 +18,8 @@ struct KompassStart: View {
     @State private var sichtbar = false
     @State private var kopfHoehe: CGFloat = 44
     @State private var fussHoehe: CGFloat = 60
+    @State private var ausEinwurf: UUID?
+    @FocusState private var schreibt: Bool
 
     private var nacht: Bool { tag > 0.48 && karte < 0.88 }
     private var tinte: Color { nacht ? KP.creme : KP.wald }
@@ -34,7 +36,9 @@ struct KompassStart: View {
                 }
                 VStack(spacing: 0) {
                     kopf.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { kopfHoehe = $0 }
-                    kapitel(h)
+                    MitAppleTerminen(automatisch: true) { quelle in
+                        kapitel(h, quelle)
+                    }
                     eingabe.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fussHoehe = $0 }
                 }
                 .padding(.vertical, 3)
@@ -56,12 +60,27 @@ struct KompassStart: View {
         .buttonStyle(.plain)
         .font(KP.dm()).foregroundStyle(KP.wald).tint(KP.wald)
         .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(for: AppleZiel.self) { ziel in
+            switch ziel {
+            case .plan: ApplePlan().modifier(NovaTinte())
+            case .auswahl: PrivatwahlAnsicht().modifier(NovaTinte())
+            }
+        }
         .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { zug in
             let weg = zug.translation
-            if weg.width > 70 && abs(weg.height) < weg.width * 0.6 { menue() }
+            if !schreibt && weg.width > 70 && abs(weg.height) < weg.width * 0.6 { menue() }
         })
-        .sheet(item: $editor) { a in Tageseditor(aufgabe: a) { gespeichert = $0.id }.modifier(NovaTinte()) }
+        .sheet(item: $editor, onDismiss: { ausEinwurf = nil }) { a in
+            Tageseditor(aufgabe: a) { neu in
+                if neu.id == ausEinwurf {
+                    nova.einwurf = ""
+                    nova.entwuerfeSichern()
+                }
+                gespeichert = neu.id
+            }.modifier(NovaTinte())
+        }
         .onAppear { sichtbar = true }
+        .onChange(of: schreibt) { _, an in if an { gespeichert = nil } }
         .task(id: phase) {
             guard phase == .active else { return }
             await Task.yield()
@@ -84,13 +103,13 @@ struct KompassStart: View {
         withAnimation(ruhig ? nil : .easeOut(duration: 0.85)) { morgen = 1 }
     }
 
-    private func kapitel(_ hoehe: CGFloat) -> some View {
+    private func kapitel(_ hoehe: CGFloat, _ quelle: AppleUebersicht) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
                     VStack(spacing: 0) {
                         Begruessung().padding(.top, 16)
-                        Tagesausblick(sichtbar: sichtbar && phase == .active)
+                        Tagesausblick(quelle: quelle)
                         Spacer(minLength: 18)
                         Fokuskarte(editor: $editor, gespeichert: $gespeichert, sichtbar: sichtbar && phase == .active && tag < 1)
                         sprung("Mein Tag", .tag, proxy)
@@ -102,7 +121,7 @@ struct KompassStart: View {
                         return min(1,max(0,-r.minY/max(1,r.height)))
                     } action: { tag = $0 }
                     VStack(spacing: 0) {
-                        Tageskapitel(filter: $filter, editor: $editor) { springe(.jetzt, proxy) }
+                        Tageskapitel(filter: $filter, editor: $editor, quelle: quelle) { springe(.jetzt, proxy) }
                             .padding(.top, 38)
                         Spacer(minLength: 24)
                         sprung("Meine Bereiche", .karte, proxy)
@@ -123,6 +142,7 @@ struct KompassStart: View {
                     } action: { karte = $0 }
                 }.frame(maxWidth: .infinity)
             }.coordinateSpace(name: "kompass").scrollIndicators(.hidden)
+                .scrollDismissesKeyboard(.interactively)
         }
     }
 
@@ -147,17 +167,16 @@ struct KompassStart: View {
                 KPSymbol.home.bild(20).frame(width: 44, height: 44)
                     .background(KP.creme.opacity(nacht ? 0.12 : 0.46), in: Circle())
             }.accessibilityLabel("Haussteuerung öffnen").accessibilityIdentifier("start-haus")
-            Button { editor = Tagesaufgabe() } label: {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 5) {
-                        KPSymbol.plus.bild(18)
-                        Text("Festhalten").font(KP.dm(15,fett: true))
-                    }.fixedSize()
-                    KPSymbol.plus.bild()
-                }.padding(.horizontal, 12).frame(minWidth: 44,minHeight: 44)
-                    .background(KP.creme.opacity(nacht ? 0.12 : 0.46),in: Capsule())
-                    .overlay(Capsule().stroke(tinte.opacity(0.2)))
-            }.accessibilityLabel("Festhalten").accessibilityIdentifier("start-einwurf").disabled(!mappe.bereit)
+            NavigationLink(value: ChatEinstieg.text) {
+                Image(systemName: "bubble.left").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44)
+                    .background(KP.creme.opacity(nacht ? 0.12 : 0.46), in: Circle())
+                    .overlay(alignment: .topTrailing) {
+                        if !nova.chatEntwurf.isEmpty {
+                            Circle().fill(KP.rost).frame(width: 9, height: 9).padding(4)
+                        }
+                    }
+            }.accessibilityLabel(nova.chatEntwurf.isEmpty ? "Frag Nova" : "Chatentwurf öffnen")
+                .accessibilityIdentifier("start-chat")
             Button(action: menue) {
                 KPSymbol.menu.bild(18).frame(width: 44,height: 44)
                     .background(KP.creme.opacity(nacht ? 0.12 : 0.46),in: Circle())
@@ -167,29 +186,97 @@ struct KompassStart: View {
             .background((nacht ? KP.tief : KP.sand).opacity(tag > 0.15 && tag < 0.85 || karte > 0.7 && karte < 1 ? 0.85 : 0))
     }
 
+    private func ablageort(_ a: Tagesaufgabe, _ tag: Tagesauswahl) -> String {
+        if a.fertig { return "Erledigt" }
+        if a.pausiert { return "Pausiert" }
+        if a.projekt != .offen { return a.projekt.rawValue }
+        if tag.eingang.contains(where: { $0.id == a.id }) { return "Eingang" }
+        return tag.heute.contains(where: { $0.id == a.id }) ? "Heute" : "Später"
+    }
+
     private var eingabe: some View {
-        HStack(spacing: 8) {
-            NavigationLink(value: ChatEinstieg.text) {
-                HStack(spacing: 14) {
-                    HStack(spacing: 2) {
-                        ForEach([7,15,23,11,18,8], id: \.self) { h in
-                            Capsule().fill(h == 23 ? KP.rost : KP.wald).frame(width: 2.6,height: CGFloat(h))
-                        }
-                    }.accessibilityHidden(true)
-                    Text(nova.chatEntwurf.isEmpty ? "Frag Nova …" : nova.chatEntwurf).lineLimit(1)
-                    Spacer(minLength: 0)
-                }.padding(.leading, 20).frame(minHeight: 44).contentShape(Rectangle())
+        VStack(spacing: 5) {
+            if let id = gespeichert, !schreibt, nova.einwurf.isEmpty,
+               let a = mappe.plan.punkte.first(where: { $0.id == id }) {
+                let tag = Tagesauswahl(mappe.plan, jetzt: Date())
+                Button { editor = a } label: {
+                    Label("Gespeichert · " + ablageort(a, tag) + " · Ändern", systemImage: "checkmark.circle.fill")
+                        .font(KP.dm(14, fett: true)).frame(minHeight: 44)
+                }.accessibilityIdentifier("einwurf-gesichert")
+            } else if schreibt || !nova.einwurf.isEmpty {
+                HStack {
+                    Text(ziel).font(KP.dm(14, fett: true))
+                    Spacer()
+                    if nova.einwurf.count > 140 {
+                        Text("\(nova.einwurf.count)/160").font(KP.dm(14))
+                            .foregroundStyle(nova.einwurf.count > 160 ? KP.rost : KP.wald)
+                    }
+                    if schreibt {
+                        Button { schreibt = false } label: {
+                            Image(systemName: "keyboard.chevron.compact.down").frame(width: 44, height: 44)
+                        }.accessibilityLabel("Tastatur schließen")
+                    }
+                }.padding(.leading, 14)
             }
-            NavigationLink(value: ChatEinstieg.mikrofon) {
-                KPSymbol.mic.bild(23).foregroundStyle(KP.creme)
-                    .frame(width: 44,height: 44).background(KP.wald,in: Circle())
-            }.accessibilityLabel("Mit Nova sprechen")
-                .disabled(nova.basisLaedt || nova.unterwegs != nil || nova.chatUngeklaert)
+            HStack(spacing: 6) {
+                Button {
+                    schreibt = false
+                    let a = Tagesaufgabe(titel: nova.einwurf)
+                    ausEinwurf = a.id
+                    editor = a
+                } label: {
+                    KPSymbol.plus.bild(19).frame(width: 44, height: 44)
+                        .background(KP.wald.opacity(0.08), in: Circle())
+                }.accessibilityLabel("Mit Datum oder Projekt festhalten")
+                    .accessibilityIdentifier("start-einwurf").disabled(!mappe.bereit)
+
+                TextField("Gedanke festhalten …", text: $nova.einwurf,
+                          prompt: Text("Gedanke festhalten …").foregroundColor(KP.wald.opacity(0.75)),
+                          axis: .vertical)
+                    .lineLimit(1...3).focused($schreibt)
+                    .autocorrectionDisabled(true)
+                    .font(KP.dm(16)).frame(minHeight: 44)
+                    .accessibilityIdentifier("kompass-eingabe")
+                    .disabled(!mappe.bereit)
+
+                if schreibt || !nova.einwurf.isEmpty {
+                    Button(action: festhalten) {
+                        Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(KP.creme)
+                            .frame(width: 44, height: 44).background(KP.wald, in: Circle())
+                    }.accessibilityLabel("Gedanke speichern").accessibilityIdentifier("kompass-speichern")
+                        .disabled(!mappe.bereit || !einwurfGueltig)
+                } else {
+                    NavigationLink(value: ChatEinstieg.mikrofon) {
+                        KPSymbol.mic.bild(23).foregroundStyle(KP.creme)
+                            .frame(width: 44, height: 44).background(KP.wald, in: Circle())
+                    }.accessibilityLabel("Mit Nova sprechen")
+                        .disabled(nova.basisLaedt || nova.unterwegs != nil || nova.chatUngeklaert)
+                }
+            }
         }
-        .padding(8).padding(.leading,-8).background(KP.creme,in: Capsule())
-        .overlay(Capsule().stroke(KP.wald.opacity(0.16)))
+        .padding(8).foregroundStyle(KP.wald).background(KP.creme, in: RoundedRectangle(cornerRadius: 30))
+        .overlay(RoundedRectangle(cornerRadius: 30).stroke(KP.wald.opacity(0.16)))
         .shadow(color: KP.tief.opacity(0.18),radius: 14,y: 6)
-        .frame(maxWidth: 576).padding(.horizontal,22)
+        .frame(maxWidth: 576).padding(.horizontal, 18)
+        .layoutPriority(1)
+    }
+
+    private var einwurfGueltig: Bool {
+        nova.einwurf.count <= 160 && !nova.einwurf.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var ziel: String {
+        let vorschlag = Tagesprojekt.vorschlag(nova.einwurf)
+        return vorschlag == .offen ? "Eingang" : "Eingang · " + vorschlag.rawValue
+    }
+
+    private func festhalten() {
+        let a = Tagesaufgabe(titel: nova.einwurf)
+        guard a.gueltig, mappe.speichern(a) else { return }
+        gespeichert = a.id
+        nova.einwurf = ""
+        nova.entwuerfeSichern()
+        schreibt = false
     }
 }
 

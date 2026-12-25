@@ -34,7 +34,7 @@ private struct HausSeite: View {
 
     private var farbe: Tiefblau { .fuer(schema) }
     private var aktuell: Bool { HausRegeln.aktuell(nova.hausZeit, jetzt: Date()) }
-    private var schaltbar: Bool { aktuell && nova.schaltzeit && nova.hausHinweis == nil }
+    private var schaltbar: Bool { nova.hausZugang && aktuell && nova.schaltzeit && nova.hausHinweis == nil }
     private let nacht = "Nachtruhe · Schalten ist von 8 bis 22 Uhr möglich."
     private let spalten = [GridItem(.adaptive(minimum: 148), spacing: 12)]
 
@@ -50,6 +50,12 @@ private struct HausSeite: View {
                     VerbindenHinweis(satz: "Hier schaltest du Licht und mehr, nach Räumen sortiert. Dafür muss die App einmal mit Nova zu Hause verbunden werden.")
                 } else if nova.basis?.hausFest != true {
                     satz("Die sichere Liste für dein Zuhause ist noch nicht eingerichtet. Bis dahin fragt Nova hier keine Geräte ab und schaltet nichts.")
+                } else if nova.basis?.eingeschraenkt == true {
+                    satz("In dieser eingeschränkten Sitzung kannst du das Haus nicht steuern.")
+                } else if let fehler = nova.hausAnmeldefehler {
+                    satz(fehler)
+                    Button("Zur Anmeldung") { nova.sperren() }
+                        .buttonStyle(Nebenknopf())
                 } else if let raeume = nova.raeume {
                     if let hinweis = nova.hausHinweis {
                         satz(hinweis)
@@ -95,8 +101,8 @@ private struct HausSeite: View {
         .background(TiefblauGrund())
         .navigationTitle(ziel?.rawValue ?? "Haussteuerung")
         .toolbarBackground(.hidden, for: .navigationBar)
-        .task(id: [phase == .active, nova.basis?.hausFest == true, automatisch]) {
-            guard phase == .active, nova.basis?.hausFest == true else { return }
+        .task(id: [phase == .active, nova.hausZugang, automatisch]) {
+            guard phase == .active, nova.hausZugang else { return }
             await nova.hausBeobachten(automatisch: automatisch)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: getippt)
@@ -106,6 +112,14 @@ private struct HausSeite: View {
         .onDisappear {
             raumAufgabe?.cancel()
             einzelAufgabe?.cancel()
+        }
+        .onChange(of: phase) { _, neu in
+            guard neu != .active else { return }
+            raumAufgabe?.cancel()
+            einzelAufgabe?.cancel()
+        }
+        .onChange(of: nova.hausZugang) { _, offen in
+            if !offen { dimmen = nil }
         }
         .sheet(item: $dimmen) { kachel in
             mitHausuhr { dimmer(kachel) }
@@ -517,7 +531,7 @@ private struct HausSeite: View {
             defer { beschaeftigt = nil; einzelAufgabe = nil }
             guard phase == .active, !Task.isCancelled else { return }
             await nova.schalten(kachel, wunsch)
-            if kachel.art == .szene && nova.hausHinweis == nil && !Task.isCancelled {
+            if kachel.art == .szene && nova.hausHinweis == nil && nova.hausZugang && !Task.isCancelled {
                 await nova.hausLaden()
                 if !automatisch {
                     do { try await Task.sleep(nanoseconds: 1_200_000_000) } catch { return }

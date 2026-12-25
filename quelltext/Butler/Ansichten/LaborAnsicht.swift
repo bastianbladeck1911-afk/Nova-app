@@ -1,9 +1,10 @@
-// Trading-Lab (Auftrag 041): Spielgeldrunde mit öffentlichen Tageskursen. Nur Anzeige: Kurve (als Linie), Kontostand je Ansatz, letzte Trades.
+// Trading-Lab: Serverrunde anzeigen und lokal mit abgeschlossenen Spielgeldständen rechnen.
 // Kein echtes Geld, keine Zugänge, kein Schreibweg, keine Rangfolge, keine Farbwertung, keine Prognose.
 import SwiftUI
 
 struct LaborAnsicht: View {
     @EnvironmentObject private var nova: Nova
+    @State private var lernrunde = false
     @Environment(\.colorScheme) private var schema
 
     private var farbe: Tiefblau { .fuer(schema) }
@@ -14,7 +15,14 @@ struct LaborAnsicht: View {
                 if !nova.gekoppelt {
                     VerbindenHinweis(satz: "Hier siehst du die Spielgeldrunde. Dafür muss die App einmal mit Nova zu Hause verbunden werden.")
                 } else if let labor = nova.gesamtstand?.labor {
-                    if let tag = LaborRechnung.versuchstag(von: labor.von, bis: labor.bis, punkte: labor.punkte) {
+                    Picker("Ansicht", selection: $lernrunde) {
+                        Text("Serverbots").tag(false)
+                        Text("Lernrunde").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    if lernrunde {
+                        Lernrunde(labor: labor, farbe: farbe)
+                    } else if let tag = LaborRechnung.versuchstag(von: labor.von, bis: labor.bis, punkte: labor.punkte) {
                         ergebnis(labor, tag: tag)
                     } else {
                         Text("Frühere Runde · Archiv").font(KP.titel(23).bold())
@@ -184,5 +192,113 @@ struct KurvenLinie: Shape {
         }
         if hoehen.count == 1 { weg.addLine(to: CGPoint(x: rect.maxX, y: weg.currentPoint?.y ?? rect.midY)) }
         return weg
+    }
+}
+
+private struct Lernrunde: View {
+    let labor: StandGesamt.Labor
+    let farbe: Tiefblau
+    @State private var profil = Lernlabor.Profil.mutig
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Spielgeld auf diesem Gerät").font(KP.titel(23).bold())
+            Text("Beide Konten starten mit 200 €. Deine Serverbots bleiben unverändert.")
+                .foregroundStyle(farbe.tinte2)
+            if let daten = Lernlabor.messungen(labor, jetzt: Date()), daten.count >= 4 {
+                let schritte = Lernlabor.simulieren(daten, profil: profil)
+                if let ende = schritte.last {
+                    Picker("Maximaler Einsatz", selection: $profil) {
+                        ForEach(Lernlabor.Profil.allCases, id: \.self) { p in
+                            Text("Bis \(p.rawValue) %").tag(p)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    Text("Von \(daten[2].datum) bis \(ende.id) · UTC")
+                        .font(KP.dm(13)).foregroundStyle(farbe.tinte2)
+                    vergleich(schritte, ende: ende)
+                    protokoll(schritte)
+                    regeln
+                } else {
+                    Text("Die Kontostände sind unplausibel. Zieh nach unten, um sie neu zu laden.")
+                }
+            } else {
+                Text("Für die Lernrunde braucht Nova mindestens vier abgeschlossene, zeitlich geordnete Stände von „Halten“ aus der aktuellen Runde.")
+            }
+        }
+        .font(KP.dm(15))
+        .foregroundStyle(farbe.tinte)
+    }
+
+    private func vergleich(_ schritte: [Lernlabor.Schritt], ende: Lernlabor.Schritt) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Lernbot").font(KP.dm(17, fett: true))
+            Text(LaborRechnung.euro(ende.lernbot.stand)).font(KP.titel(30).bold())
+            if ende.lernbot.gestoppt {
+                Label("Verlustbremse aktiv · Rest in bar", systemImage: "pause.circle")
+            }
+            kurven(schritte)
+            bilanz(ende.lernbot)
+            Divider()
+            LabeledContent("Feste Quote · gestrichelt", value: LaborRechnung.euro(ende.vergleich.stand))
+                .font(KP.dm(15, fett: true))
+            bilanz(ende.vergleich)
+            if ende.vergleich.gestoppt {
+                Label("Verlustbremse aktiv · Rest in bar", systemImage: "pause.circle")
+            }
+        }
+        .monospacedDigit()
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glas()
+    }
+
+    private func bilanz(_ konto: Lernlabor.Konto) -> some View {
+        Text("Kosten \(LaborRechnung.euro(konto.kosten)) · Größter Rückgang \(LaborRechnung.prozent(konto.rueckgang * 100))")
+            .font(KP.dm(13)).foregroundStyle(farbe.tinte2)
+    }
+
+    // Beide Linien gemeinsam skalieren, damit gleiche Stände auf gleicher Höhe liegen.
+    private func kurven(_ schritte: [Lernlabor.Schritt]) -> some View {
+        let lerner = [200.0] + schritte.map { $0.lernbot.stand }
+        let fest = [200.0] + schritte.map { $0.vergleich.stand }
+        let hoehen = LaborRechnung.balken(lerner + fest).map(\.hoehe)
+        return ZStack {
+            KurvenLinie(hoehen: Array(hoehen.prefix(lerner.count)))
+                .stroke(farbe.akzent, lineWidth: 2.5)
+            KurvenLinie(hoehen: Array(hoehen.suffix(fest.count)))
+                .stroke(farbe.tinte, style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+        }
+        .frame(height: 76)
+        .padding(.vertical, 4)
+        .accessibilityHidden(true)
+    }
+
+    private func protokoll(_ schritte: [Lernlabor.Schritt]) -> some View {
+        DisclosureGroup("Lernverlauf · \(schritte.count) Schritte") {
+            ForEach(schritte.reversed()) { schritt in
+                VStack(alignment: .leading, spacing: 4) {
+                    LabeledContent(schritt.id, value: LaborRechnung.euro(schritt.lernbot.stand))
+                    Text("\(schritt.regel.rawValue) · Einsatz \(Int((schritt.anteil * 100).rounded())) %")
+                        .foregroundStyle(farbe.tinte2)
+                }
+                .padding(.vertical, 6)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private var regeln: some View {
+        DisclosureGroup("Wie lernt der Bot?") {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Die Messreihe stammt aus dem Spielgeldkonto „Halten“. Die Abstände können variieren. Der heutige UTC-Tag bleibt außen vor.")
+                Text("Trend setzt nach Anstiegen ein, Gegenbewegung nach Rückgängen. Der Bot beginnt mit Trend. Nach jedem Schritt zählen dessen Nettorenditen je Regel zu 20 % und die bisherige Bewertung zu 80 %.")
+                Text("Die höhere Bewertung bestimmt die Regel. Sind beide negativ, pausiert der Bot. Ein Signal gilt erst am nächsten Messpunkt.")
+                Text("Das Vergleichskonto setzt bei jedem Schritt den gewählten Höchstanteil ein. Beide Konten zahlen zusätzlich 0,2 % pro umgeschichtetem Betrag. Die Endstände enthalten offene Positionen.")
+                Text("Ab 15 % Rückgang vom Hoch verkauft das betroffene Konto am Messpunkt und bleibt in bar. Der Verlust kann höher ausfallen.")
+            }
+            .padding(.vertical, 8)
+            .foregroundStyle(farbe.tinte2)
+        }
     }
 }

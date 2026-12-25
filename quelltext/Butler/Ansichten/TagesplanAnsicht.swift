@@ -26,6 +26,7 @@ struct TagesplanAnsicht: View {
                 } footer: {
                     Text("Wische eine Aufgabe zum Archivieren nach links. Dieser Plan gehört zur aktuellen Verbindung auf deinem iPhone. Deine Aufgaben auf dem Nova-Server bleiben separat erhalten.")
                 }
+                AppleAufgabenAbschnitt()
                 if let letzter = mappe.schritt {
                     Section {
                         Button {
@@ -48,9 +49,6 @@ struct TagesplanAnsicht: View {
                             if mappe.speichern(neu) { weiter = mappe.plan.zuletzt }
                         }
                     }
-                }
-                if mappe.plan.punkte.isEmpty {
-                    ContentUnavailableView("Platz für deinen Tag", systemImage: "checklist", description: Text("Beginne mit einer einzigen Aufgabe."))
                 }
                 let tag = Tagesauswahl(mappe.plan, jetzt: Date())
                 gruppe("Eingang", tag.eingang)

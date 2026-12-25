@@ -9,8 +9,9 @@ struct Schreibstand: Codable, Equatable {
     let gedanken: String
     let karte: Entwurf
     var pruefung: ChatPruefung? = nil
+    var einwurf: String? = nil
     var leer: Bool {
-        pruefung == nil && chat.isEmpty && gedanken.isEmpty && karte.punkte.isEmpty && karte.platz.isEmpty &&
+        (einwurf ?? "").isEmpty && pruefung == nil && chat.isEmpty && gedanken.isEmpty && karte.punkte.isEmpty && karte.platz.isEmpty &&
         karte.frage.isEmpty && karte.ursprung.isEmpty
     }
 }

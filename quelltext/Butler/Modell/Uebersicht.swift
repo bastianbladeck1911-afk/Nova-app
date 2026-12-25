@@ -14,6 +14,8 @@ struct Aufgabe: Identifiable, Equatable {
     let id: String
     let titel: String
     let faellig: Date?
+    // Eine echte Uhrzeit um 00 Uhr unterscheidet sich von einem reinen Datum.
+    var mitUhrzeit: Bool = false
 }
 
 enum Uebersicht {

@@ -36,8 +36,8 @@ enum ErlaubnisArt: String, CaseIterable, Identifiable, Hashable {
     /// Wozu Nova die Erlaubnis in dieser Version nutzt.
     var wozu: String {
         switch self {
-        case .kalender: return "Nova zeigt dir im Dashboard deine Termine der nächsten sieben Tage."
-        case .erinnerungen: return "Nova zeigt dir im Dashboard deine offenen Erinnerungen."
+        case .kalender: return "Nova zeigt in „Mein Tag“ und im Dashboard Termine deiner Auswahl für die nächsten sieben Tage."
+        case .erinnerungen: return "Nova zeigt in „Mein Tag“ und im Dashboard offene Erinnerungen deiner ausgewählten Listen."
         case .kontakte: return "Nova zählt, wie viele Kontakte du hast. Mehr passiert in dieser Version nicht."
         case .fotos: return "Nova zählt, wie viele Fotos du freigibst. Mehr passiert in dieser Version nicht."
         case .mikrofon: return "Du sprichst, und Nova schreibt deine Worte in die Chatzeile."

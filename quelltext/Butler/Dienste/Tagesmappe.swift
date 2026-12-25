@@ -135,6 +135,13 @@ final class Tagesmappe: ObservableObject {
         return schreiben(neu)
     }
 
+    func lesezeichen(_ kennung: String?) -> Bool {
+        guard bereit, kennung == nil || NotionSeite.ziel(kennung) != nil else { return false }
+        var neu = plan
+        neu.notionSeite = kennung
+        return schreiben(neu)
+    }
+
     func fokussieren(_ zeit: Fokuszeit) {
         guard bereit, plan.offen.contains(where: { $0.id == zeit.aufgabe }) else { return }
         var neu = plan

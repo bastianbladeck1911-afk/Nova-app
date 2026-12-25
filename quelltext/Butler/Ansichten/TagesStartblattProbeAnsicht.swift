@@ -56,6 +56,28 @@ private struct MorgenProbeLeitung: Verbindung {
     }
 }
 
+/// Frische, leere Tagesmappe ohne Schlüsselbund, reale Verbindung oder Kalenderauswahl.
+@MainActor
+struct KompassEinwurfProbe: View {
+    @StateObject private var mappe = Tagesmappe(simulatorStartblattProbe: true)
+    @StateObject private var nova = Nova(simuliertMit: MorgenProbeLeitung())
+    var body: some View {
+        NavigationStack {
+            if nova.basis != nil && mappe.bereit {
+                KompassStart(menue: {})
+            } else {
+                ProgressView()
+            }
+        }
+        .environmentObject(mappe)
+        .environmentObject(nova)
+        .task {
+            mappe.laden()
+            await nova.anmelden()
+        }
+    }
+}
+
 @MainActor
 struct MorgenKarteProbeAnsicht: View {
     @StateObject private var mappe = Tagesmappe(simulatorStartblattProbe: true)

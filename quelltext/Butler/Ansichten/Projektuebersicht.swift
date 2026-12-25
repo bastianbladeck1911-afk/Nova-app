@@ -55,6 +55,17 @@ struct Projektuebersicht: View {
             } else if nova.basis != nil {
                 Button("Tagesplan erneut laden") { mappe.laden() }
             }
+            if mappe.bereit, let basis = nova.basis, basis.eingeschraenkt != true {
+                Section("Notion") {
+                    if let ziel = NotionSeite.ziel(mappe.plan.notionSeite) {
+                        Link(destination: ziel) { Label("Nova · Kompass öffnen", systemImage: "safari") }
+                    }
+                    NavigationLink { NotionLesezeichen() } label: {
+                        Label(mappe.plan.notionSeite == nil ? "Kompass verknüpfen" : "Lesezeichen ändern",
+                              systemImage: "bookmark")
+                    }
+                }
+            }
             Section("Auf dem Mini-PC") {
                 if let basis = nova.basis, basis.eingeschraenkt != true {
                     NavigationLink(value: MeineSeite.aufgaben) {
@@ -181,5 +192,39 @@ private struct Projektliste: View {
             }
             if !a.naechster.isEmpty { Text(verbatim: a.naechster).font(KP.dm(16)) }
         }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+    }
+}
+
+
+private struct NotionLesezeichen: View {
+    @EnvironmentObject private var mappe: Tagesmappe
+    @Environment(\.dismiss) private var schliessen
+    @State private var eingabe = ""
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Notion-Seitenlink", text: $eingabe)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                if let id = NotionSeite.kennung(aus: eingabe), let ziel = NotionSeite.ziel(id) {
+                    Link("Seite in Notion ansehen", destination: ziel)
+                    Button("Als Kompass speichern") {
+                        if mappe.lesezeichen(id) { schliessen() }
+                    }
+                } else if !eingabe.isEmpty {
+                    Text("Bitte kopiere den Seitenlink direkt aus Notion.")
+                }
+            } footer: {
+                Text("Öffne „Nova · Kompass“ in Notion und wähle „Link kopieren“. Nova speichert nur die Seitenkennung in deiner Tagesmappe. Aufgaben werden nicht synchronisiert.")
+            }
+            if mappe.plan.notionSeite != nil {
+                Button("Lesezeichen entfernen", role: .destructive) {
+                    if mappe.lesezeichen(nil) { schliessen() }
+                }
+            }
+            if !mappe.meldung.isEmpty { Text(mappe.meldung) }
+        }
+        .navigationTitle("Notion")
+        .font(KP.dm())
     }
 }
