@@ -20,7 +20,8 @@ private struct HausSeite: View {
     @State private var raumAufgabe: Task<Void, Never>?
     @EnvironmentObject private var nova: Nova
     @Environment(\.colorScheme) private var schema
-    @State private var beschaeftigt: Set<String> = []
+    @State private var beschaeftigt: String?
+    @State private var einzelAufgabe: Task<Void, Never>?
     @State private var dimmen: Kachel?
     @State private var getippt = 0
     @State private var prueftFreigaben = false
@@ -46,7 +47,17 @@ private struct HausSeite: View {
                     raumwahl(raeume)
                     if let hinweis = nova.hausHinweis {
                         satz(hinweis)
-                        Button("Erneut prüfen") { Task { await nova.hausLaden() } }
+                        if let bis = nova.hausPauseBis, bis > Date() {
+                            TimelineView(.periodic(from: .now, by: 1)) { zeit in
+                                if zeit.date < bis {
+                                    Text(bis, style: .timer).monospacedDigit()
+                                } else {
+                                    Button("Erneut prüfen") { Task { await nova.hausLaden() } }
+                                }
+                            }
+                        } else {
+                            Button("Erneut prüfen") { Task { await nova.hausLaden() } }
+                        }
                     }
                     if ziel == nil && raeume.isEmpty && nova.messungen.isEmpty && nova.hausHinweis == nil && nova.meldung == nil {
                         VStack(alignment: .leading, spacing: 12) {
@@ -108,36 +119,47 @@ private struct HausSeite: View {
         .background(TiefblauGrund())
         .navigationTitle(ziel?.rawValue ?? "Haussteuerung")
         .toolbarBackground(.hidden, for: .navigationBar)
-        .task(id: phase) {
+        .task(id: [phase == .active, nova.basis?.hausFest == true, automatisch]) {
             guard phase == .active, nova.basis?.hausFest == true else { return }
-            await nova.hausLaden()
-            while automatisch && !Task.isCancelled {                             // nur solange diese Seite offen ist
-                try? await Task.sleep(nanoseconds: 45_000_000_000)
-                if Task.isCancelled { break }
-                await nova.hausLaden(leise: true)
-            }
+            await nova.hausBeobachten(automatisch: automatisch)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: getippt)
         .refreshable {
             await nova.hausLaden()
         }
-        .onDisappear { raumAufgabe?.cancel() }
+        .onDisappear {
+            raumAufgabe?.cancel()
+            einzelAufgabe?.cancel()
+        }
         .sheet(item: $dimmen) { kachel in
-            HelligkeitBlatt(kachel: kachel) { prozent in
-                if let wunsch = HausRegeln.helligkeit(kachel, prozent: prozent) {
-                    schalte(kachel, wunsch)
+            if let aktuell = nova.hausKachel(kachel.kennung), aktuell.name == kachel.name,
+               aktuell.art == .licht, aktuell.erreichbar, nova.hausHinweis == nil {
+                HelligkeitBlatt(kachel: aktuell, wartet: beschaeftigt != nil || nova.schaltetGerade != 0) { prozent in
+                    if let wunsch = HausRegeln.helligkeit(aktuell, prozent: prozent) {
+                        schalte(aktuell, wunsch)
+                    }
                 }
+            } else {
+                VStack(spacing: 20) {
+                    Text(nova.hausHinweis ?? "Die Lampe ist gerade nicht erreichbar.")
+                    Button("Schließen") { dimmen = nil }
+                }
+                .padding()
             }
         }
     }
 
     @ViewBuilder
     private func raumwahl(_ raeume: [Raum]) -> some View {
-        TimelineView(.periodic(from: nova.hausZeit ?? .now, by: 5)) { _ in
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
             let frisch = HausRegeln.aktuell(nova.hausZeit, jetzt: Date())
             let bereit = frisch && nova.hausHinweis == nil
             let zeit = nova.hausZeit
             VStack(alignment: .leading, spacing: 14) {
+                if !nova.schaltzeit && !raeume.isEmpty {
+                    Label("Nachtruhe · Schalten ist von 8 bis 22 Uhr möglich.", systemImage: "moon")
+                        .font(KP.dm(15))
+                }
                 if let ziel {
                     if let raum = ziel.finden(in: raeume) {
                         let lampen = HausRegeln.geraete(raum)
@@ -147,6 +169,12 @@ private struct HausSeite: View {
                             reihe {
                                 alleKnopf(ziel, in: raeume, an: true, bereit: bereit)
                                 alleKnopf(ziel, in: raeume, an: false, bereit: bereit)
+                            }
+                            if schaltet == ziel {
+                                HStack {
+                                    ProgressView()
+                                    Text(HausRegeln.raumstand(raum))
+                                }
                             }
                             if lampen.contains(where: { !$0.erreichbar }) {
                                 satz("Einzelne Lampen sind nicht erreichbar. Die übrigen kannst du einzeln schalten.")
@@ -162,7 +190,7 @@ private struct HausSeite: View {
                             raumTaste(raum, in: raeume, bereit: bereit)
                         }
                     }
-                    Text("Tippen schaltet das Licht. Gedrückt halten öffnet den Raum.")
+                    Text(nova.schaltzeit ? "Tippen schaltet das Licht. Gedrückt halten öffnet den Raum." : "Tippen öffnet den Raum.")
                         .font(KP.dm(15))
                         .foregroundStyle(farbe.tinte2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -190,13 +218,13 @@ private struct HausSeite: View {
 
     private func raumTaste(_ ziel: LichtRaum, in raeume: [Raum], bereit: Bool) -> some View {
         let raum = ziel.finden(in: raeume)
-        let plan = bereit ? RaumSchaltung(ziel, in: raeume) : nil
+        let plan = bereit && nova.schaltzeit ? RaumSchaltung(ziel, in: raeume) : nil
         let schaltbar = plan != nil && schaltet == nil && nova.schaltetGerade == 0
         let an = bereit && (raum.map(HausRegeln.anzahlAn) ?? 0) > 0
         let farbton = an ? farbe.aufAktion : farbe.tinte
         let form = RoundedRectangle(cornerRadius: Mass.eckeGlas, style: .continuous)
         let stand = bereit ? (raum.map(HausRegeln.raumstand) ?? "Keine Lampen") : "Stand unklar"
-        let status = schaltet == ziel ? "Schalte …" : stand
+        let status = schaltet == ziel ? "Schalte … · " + stand : stand
         let aktion = plan?.einschalten == true ? "Alle Lampen einschalten" : "Alle Lampen ausschalten"
         return VStack(alignment: .leading, spacing: 5) {
             HStack {
@@ -210,6 +238,8 @@ private struct HausSeite: View {
                         .font(KP.dm(17,fett: true))
                         .frame(width: 32, height: 32)
                         .background(farbton.opacity(an ? 0.15 : 0.08), in: Circle())
+                } else if bereit && raum != nil {
+                    Image(systemName: "chevron.right")
                 } else {
                     Image(systemName: "exclamationmark.circle")
                 }
@@ -268,12 +298,12 @@ private struct HausSeite: View {
                 .glas(ecke: Mass.eckeKlein, bedienbar: true)
         }
         .buttonStyle(.plain)
-        .disabled(!bereit || plan == nil || schaltet != nil || nova.schaltetGerade != 0)
+        .disabled(!bereit || !nova.schaltzeit || plan == nil || schaltet != nil || nova.schaltetGerade != 0)
         .accessibilityIdentifier(an ? "raum-alle-an" : "raum-alle-aus")
     }
 
     private func raumTippen(_ plan: RaumSchaltung) {
-        guard schaltet == nil, nova.schaltetGerade == 0, phase == .active else { return }
+        guard schaltet == nil, beschaeftigt == nil, nova.schaltetGerade == 0, phase == .active else { return }
         schaltet = plan.raum
         getippt += 1
         raumAufgabe = Task {
@@ -347,14 +377,16 @@ private struct HausSeite: View {
             .glas(ecke: Mass.fingerziel / 2, bedienbar: true)
         }
         .buttonStyle(.plain)
-        .disabled(beschaeftigt.contains(szene.kennung) || nova.schaltetGerade != 0)
-        .opacity(beschaeftigt.contains(szene.kennung) ? 0.5 : 1)
+        .disabled(!nova.schaltzeit || nova.hausHinweis != nil || !szene.erreichbar || beschaeftigt != nil || nova.schaltetGerade != 0)
+        .overlay { if beschaeftigt == szene.kennung { ProgressView() } }
         .accessibilityLabel("Szene \(szene.name)")
         .accessibilityHint("Startet die Szene")
     }
 
     /// Eine freigegebene Lampe. An: helle Fläche, dunkle Schrift. Aus: Glas.
     private func kachelKnopf(_ kachel: Kachel) -> some View {
+        let wartet = beschaeftigt == kachel.kennung
+        let status = wartet ? "Schalte …" : HausRegeln.zustand(kachel)
         let an = kachel.an && kachel.erreichbar
         let schrift = an ? farbe.aufAktion : farbe.tinte
         let form = RoundedRectangle(cornerRadius: Mass.eckeGlas, style: .continuous)
@@ -373,7 +405,7 @@ private struct HausSeite: View {
                     .foregroundStyle(schrift)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                Text(HausRegeln.zustand(kachel))
+                Text(status)
                     .font(KP.dm(13))
                     .monospacedDigit()
                     .foregroundStyle(an ? farbe.aufAktion.opacity(0.7) : farbe.tinte2)
@@ -386,13 +418,14 @@ private struct HausSeite: View {
             .contentShape(form)
         }
         .buttonStyle(.plain)
-        .disabled(!kachel.erreichbar || nova.schaltetGerade != 0)
+        .disabled(!kachel.erreichbar || !nova.schaltzeit || nova.hausHinweis != nil || beschaeftigt != nil || nova.schaltetGerade != 0)
         .opacity(!kachel.erreichbar ? 0.45 : 1)
-        .animation(.novaHerein, value: an)
-        .accessibilityLabel(HausRegeln.vorlesen(kachel))
+        .accessibilityLabel(Text(kachel.name + ", " + status))
         .accessibilityHint(kachel.an ? "Schaltet aus" : "Schaltet an")
         .overlay(alignment: .topTrailing) {
-            if kachel.art == .licht, kachel.erreichbar {
+            if wartet {
+                ProgressView().tint(schrift).frame(width: Mass.fingerziel, height: Mass.fingerziel)
+            } else if kachel.art == .licht, kachel.erreichbar, nova.schaltzeit, nova.hausHinweis == nil {
                 Button {
                     guard nova.schaltetGerade == 0 else { return }
                     dimmen = kachel
@@ -416,17 +449,20 @@ private struct HausSeite: View {
     }
 
     private func schalte(_ kachel: Kachel, _ wunsch: Schaltwunsch) {
-        guard schaltet == nil, nova.schaltetGerade == 0, !beschaeftigt.contains(kachel.kennung) else { return }
+        guard phase == .active, schaltet == nil, nova.schaltetGerade == 0, beschaeftigt == nil else { return }
         getippt += 1
-        beschaeftigt.insert(kachel.kennung)
-        Task {
+        beschaeftigt = kachel.kennung
+        einzelAufgabe = Task {
+            defer { beschaeftigt = nil; einzelAufgabe = nil }
+            guard phase == .active, !Task.isCancelled else { return }
             await nova.schalten(kachel, wunsch)
-            if kachel.art == .szene && nova.hausHinweis == nil {
-                await nova.hausLaden()                           // eine Szene ändert mehrere Lampen
-                try? await Task.sleep(nanoseconds: 1_200_000_000)  // Lampen brauchen einen Moment
-                await nova.hausLaden(leise: true)
+            if kachel.art == .szene && nova.hausHinweis == nil && !Task.isCancelled {
+                await nova.hausLaden()
+                if !automatisch {
+                    do { try await Task.sleep(nanoseconds: 1_200_000_000) } catch { return }
+                    await nova.hausLaden(leise: true)
+                }
             }
-            beschaeftigt.subtract([kachel.kennung])
         }
     }
 }
@@ -434,11 +470,13 @@ private struct HausSeite: View {
 /// Das Blatt für die Helligkeit einer Lampe: eine große Zahl, ein Regler. Gesendet wird, wenn der Finger loslässt.
 struct HelligkeitBlatt: View {
     let kachel: Kachel
+    let wartet: Bool
     let setzen: (Int) -> Void
 
     @Environment(\.colorScheme) private var schema
     @Environment(\.dismiss) private var schliessen
     @State private var wert: Double = 50
+    @State private var bewegt = false
 
     private var farbe: Tiefblau { .fuer(schema) }
 
@@ -463,21 +501,27 @@ struct HelligkeitBlatt: View {
                 .foregroundStyle(farbe.tinte)
                 .accessibilityHidden(true)
             Slider(value: $wert, in: 1...100, step: 1) { bewegtSich in
+                bewegt = bewegtSich
                 if !bewegtSich {
                     setzen(Int(wert))
                 }
             }
+            .disabled(wartet)
             .tint(farbe.tinte)
             .accessibilityLabel("Helligkeit")
             .accessibilityValue("\(Int(wert)) Prozent")
+            if wartet { ProgressView("Helligkeit einstellen …") }
             Spacer(minLength: 0)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(TiefblauGrund())
         .presentationDetents([.height(260)])
-        .onAppear {
-            wert = Double(kachel.helligkeit ?? 50)
+        .onChange(of: kachel, initial: true) { _, neu in
+            if !bewegt { wert = Double(neu.helligkeit ?? 50) }
+        }
+        .onChange(of: wartet) { _, neu in
+            if !neu && !bewegt { wert = Double(kachel.helligkeit ?? 50) }
         }
     }
 }

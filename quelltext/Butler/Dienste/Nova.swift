@@ -834,6 +834,9 @@ final class Nova: ObservableObject {
         unterwegs = nil
         hausHinweis = nil
         hausZeit = nil
+        hausLiest = false
+        hausTakt = HausTakt()
+        hausPauseBis = nil
         raumFreigabe?.beenden()
         raumFreigabe = nil
         schaltetGerade = 0
@@ -948,7 +951,7 @@ final class Nova: ObservableObject {
         letzteNetzantwort = anfrage.laufnummer
         if neu == .nichtErreichbar { aufgabenVeraltet() }
         if neu == .verbunden { abgewiesen = false }              // nur eine bestätigte Antwort hebt die Abweisung auf
-        stand = neu
+        if stand != neu { stand = neu }
     }
 
     /// Sendet eine Nachricht und liest die Antwort. Laufen zwei Nachrichten fast gleichzeitig, kann die spätere die
@@ -1004,6 +1007,13 @@ final class Nova: ObservableObject {
             raumLampe = nil
         }
         func pruefeRaum() throws {
+            // Zwischen dem Tipp und der Bestätigung kann die Freigabezeit enden.
+            if art == .hausSchalten, raumLampe == nil {
+                guard let auftrag = inhalt as? HausSchalten, schluessel == .freigabe,
+                      let lampe = hausKachel(auftrag.kennung),
+                      darfSchalten(lampe, Schaltwunsch(aktion: auftrag.aktion, wert: auftrag.wert))
+                else { throw CancellationError() }
+            }
             if let lampe = raumLampe, let auftrag = inhalt as? HausSchalten {
                 guard raum === raumFreigabe, basis?.hausFest == true, hausHinweis == nil,
                       HausRegeln.aktuell(hausZeit, jetzt: Date()),
@@ -1063,6 +1073,7 @@ final class Nova: ObservableObject {
             }
         } catch {
             guard anfang == anmeldung else { throw CancellationError() }
+            if art == .hausHolen && Task.isCancelled { throw CancellationError() }
             verbindungMelden(.nichtErreichbar, fuer: gemerkt)
             throw NovaFehler.nichtErreichbar
         }
@@ -1600,29 +1611,66 @@ final class Nova: ObservableObject {
     }
 
     private var hausFolge = 0
-    @Published private(set) var hausZeit: Date?
-    private func hausUnklar(_ grund: String) {
+    private var hausLiest = false
+    private var hausTakt = HausTakt()
+    private(set) var hausPauseBis: Date?
+    // Die Zeit liest nur die lokale Timeline. Unveränderte Abrufe zeichnen nicht die ganze App neu.
+    private(set) var hausZeit: Date?
+    var schaltzeit: Bool { HausRegeln.schaltzeit(raumUhr()) }
+
+    func hausKachel(_ kennung: String) -> Kachel? {
+        raeume?.lazy.flatMap(\.geraete).first { $0.kennung == kennung }
+    }
+
+    private func darfSchalten(_ kachel: Kachel, _ wunsch: Schaltwunsch) -> Bool {
+        gekoppelt && basis?.hausFest == true && hausHinweis == nil &&
+        HausRegeln.aktuell(hausZeit, jetzt: Date()) && hausKachel(kachel.kennung) == kachel &&
+        HausRegeln.freigegeben(kachel, wunsch, zur: raumUhr())
+    }
+
+    func hausBeobachten(automatisch: Bool) async {
+        let start = anmeldung
+        await hausLaden()
+        while automatisch, !Task.isCancelled, start == anmeldung, basis?.hausFest == true {
+            let licht = raeume?.contains(where: { !$0.geraete.isEmpty }) == true
+            let pause = hausTakt.pause(licht: licht, stromsparen: ProcessInfo.processInfo.isLowPowerModeEnabled)
+            do { try await Task.sleep(nanoseconds: pause) } catch { return }
+            guard !Task.isCancelled, start == anmeldung else { return }
+            await hausLaden(leise: true)
+        }
+    }
+
+    private func hausUnklar(_ grund: String, fehler: Error? = nil) {
+        hausTakt.gelesen(erfolg: false, geaendert: false)
         hausZeit = nil
         messungen = []
         raeume = []
-        hausHinweis = grund
+        if let fehler, case NovaFehler.abgelehnt(.zuVieleNachrichten) = fehler {
+            hausPauseBis = Date().addingTimeInterval(60)
+            hausHinweis = grund + " Nova braucht eine Minute Pause."
+        } else {
+            hausHinweis = grund
+        }
     }
 
     /// Ein Fehler darf keinen alten Messwert als aktuell stehen lassen.
     func hausLaden(leise: Bool = false) async {
-        guard gekoppelt, basis?.hausFest == true, schaltetGerade == 0 else { return }
+        guard !Task.isCancelled, gekoppelt, basis?.hausFest == true, schaltetGerade == 0,
+              !hausLiest || !leise, (hausPauseBis?.timeIntervalSinceNow ?? 0) <= 0 else { return }
         hausFolge += 1
         let versuch = hausFolge
         let start = anmeldung
         let vorher = schaltungen
+        hausLiest = true
+        defer { if start == anmeldung && versuch == hausFolge { hausLiest = false } }
         do {
             let haus: HausStand = try await frage(.hausHolen, Leer())
-            guard start == anmeldung, basis?.hausFest == true, vorher == schaltungen, versuch == hausFolge else { return }
-            hausUebernehmen(haus)
+            guard start == anmeldung, basis?.hausFest == true, vorher == schaltungen, versuch == hausFolge,
+                  !Task.isCancelled else { return }
+            hausUebernehmen(haus, leise: leise)
         } catch {
             guard start == anmeldung, vorher == schaltungen, versuch == hausFolge, !Task.isCancelled else { return }
-            hausUnklar("Keine aktuellen Hausdaten. Bitte erneut prüfen.")
-            if !leise { melden(error) }
+            hausUnklar("Keine aktuellen Hausdaten. Bitte erneut prüfen.", fehler: error)
         }
     }
 
@@ -1677,7 +1725,10 @@ final class Nova: ObservableObject {
                 let antwort: Geschaltet = try await einmal(.hausSchalten, auftrag, mit: .freigabe,
                                                             anzeige: beschreibung, raum: freigabe)
                 guard start == anmeldung else { return }
-                guard plan.bestaetigt(antwort.geraet, fuer: lampe) else { throw NovaFehler.nichtErreichbar }
+                guard basis?.hausFest == true, plan.bestaetigt(antwort.geraet, fuer: lampe),
+                      let stand = self.raeume else { throw NovaFehler.nichtErreichbar }
+                // Jede bestätigte Lampe direkt anzeigen, ohne die restlichen Lampen abzuwarten.
+                self.raeume = HausRegeln.ersetzt(stand, durch: antwort.geraet)
                 bestaetigt += 1
             }
             freigabe.beenden()
@@ -1699,11 +1750,11 @@ final class Nova: ObservableObject {
             if !begonnen && Task.isCancelled { return }
             let stand = bestaetigt == plan.ziele.count ? "Endstand unklar." :
                 "\(bestaetigt) von \(plan.ziele.count) Änderungen bestätigt."
-            hausUnklar("\(plan.raum.rawValue) · \(stand) Ich schalte nicht erneut. Bitte den Zustand prüfen.")
+            hausUnklar("\(plan.raum.rawValue) · \(stand) Ich schalte nicht erneut. Bitte den Zustand prüfen.", fehler: error)
         }
     }
 
-    private func hausUebernehmen(_ haus: HausStand) {
+    private func hausUebernehmen(_ haus: HausStand, leise: Bool = false) {
         // Vor dem Filtern prüfen. Auch ein ausgeblendetes Gerät könnte dieselbe Kennung tragen.
         let ziele = haus.raeume.flatMap(\.geraete).map(\.kennung)
         let namen = haus.raeume.map { LichtRaum(name: $0.name)?.rawValue ?? $0.name }
@@ -1713,23 +1764,26 @@ final class Nova: ObservableObject {
             hausUnklar("Geräte oder Räume sind nicht eindeutig. Bitte erneut prüfen.")
             return
         }
-        hausZeit = Date()
-        messungen = (haus.messwerte ?? []).filter { ["wetter", "temperatur"].contains($0.art) }
-        raeume = haus.raeume.compactMap { raum in
+        let werte = (haus.messwerte ?? []).filter { ["wetter", "temperatur"].contains($0.art) }
+        let neu: [Raum] = haus.raeume.compactMap { raum in
             let erlaubt = raum.geraete.filter { $0.art == .licht || $0.art == .szene }
             return erlaubt.isEmpty ? nil : Raum(name: raum.name, geraete: erlaubt)
         }
-        hausHinweis = HausRegeln.hinweis(haus.hinweis)
-        meldung = nil
+        let hinweis = HausRegeln.hinweis(haus.hinweis)
+        hausTakt.gelesen(erfolg: hinweis == nil, geaendert: raeume != neu || !leise)
+        if !HausRegeln.aktuell(hausZeit, jetzt: Date()) { objectWillChange.send() }
+        hausZeit = Date()
+        if messungen != werte { messungen = werte }
+        if raeume != neu { raeume = neu }
+        if hausHinweis != hinweis { hausHinweis = hinweis }
+        if !leise && meldung != nil { meldung = nil }
     }
 
 
     /// Nur bestätigte Schaltzustände anzeigen. Keine automatische Wiederholung.
     func schalten(_ kachel: Kachel, _ wunsch: Schaltwunsch) async {
-        guard gekoppelt, basis?.hausFest == true, hausHinweis == nil,
-              schaltetGerade == 0, let hausZeit, (0...90).contains(Date().timeIntervalSince(hausZeit)),
-              raeume?.contains(where: { $0.geraete.contains(kachel) }) == true,
-              HausRegeln.freigegeben(kachel, wunsch, zur: Date()) else {
+        guard !Task.isCancelled, schaltetGerade == 0 else { return }
+        guard darfSchalten(kachel, wunsch) else {
             meldung = "Schaltung nicht freigegeben oder Stand zu alt. Bitte erneut prüfen."
             return
         }
@@ -1742,17 +1796,26 @@ final class Nova: ObservableObject {
             let ergebnis: Geschaltet = try await frage(.hausSchalten, inhalt, mit: .freigabe,
                                                          anzeige: "Lichtänderung bestätigen")
             guard start == anmeldung else { return }
-            guard ergebnis.geraet.art == kachel.art, ergebnis.geraet.kennung == kachel.kennung else {
+            guard basis?.hausFest == true, ergebnis.geraet.art == kachel.art,
+                  ergebnis.geraet.kennung == kachel.kennung, ergebnis.geraet.name == kachel.name,
+                  ergebnis.geraet.erreichbar else {
                 hausUnklar("Änderung nicht bestätigt. Bitte den Zustand erneut lesen.")
                 return
             }
+            hausTakt = HausTakt()
             if let alle = raeume {
                 raeume = HausRegeln.ersetzt(alle, durch: ergebnis.geraet)
             }
-            meldung = nil
+            let erwartet = HausRegeln.erwartet(kachel, wunsch)
+            if kachel.art == .licht && (ergebnis.geraet.an != erwartet.an ||
+                (wunsch.aktion == .helligkeit && erwartet.an && ergebnis.geraet.helligkeit != erwartet.helligkeit)) {
+                meldung = "Die Lampe meldet einen anderen Zustand. Ich zeige dir, was sie bestätigt hat."
+            } else {
+                meldung = nil
+            }
         } catch {
             guard start == anmeldung else { return }
-            hausUnklar("Änderung nicht bestätigt. Ich schalte nicht erneut. Bitte Zustand prüfen.")
+            hausUnklar("Änderung nicht bestätigt. Ich schalte nicht erneut. Bitte Zustand prüfen.", fehler: error)
         }
     }
 

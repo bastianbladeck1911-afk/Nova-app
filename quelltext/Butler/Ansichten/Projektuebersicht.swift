@@ -1,0 +1,165 @@
+import SwiftUI
+
+private extension Tagesprojekt {
+    var symbol: String {
+        switch self {
+        case .jugendclub: "person.3"
+        case .tauchen: "water.waves"
+        case .privat: "heart"
+        case .arbeit: "briefcase"
+        case .offen: "tray"
+        }
+    }
+
+    var kurz: String {
+        switch self {
+        case .jugendclub: "Feste, Bestellungen und Helfer"
+        case .tauchen: "Website und Verwaltung"
+        case .privat: "Eigene Projekte und Ideen"
+        case .arbeit: "Bei Bedarf"
+        case .offen: "Noch keinem Projekt zugeordnet"
+        }
+    }
+}
+
+struct Projektuebersicht: View {
+    @EnvironmentObject private var mappe: Tagesmappe
+    @EnvironmentObject private var nova: Nova
+
+    var body: some View {
+        List {
+            if mappe.bereit {
+                let offen = mappe.plan.offen
+                Section("Auf diesem iPhone") {
+                    ForEach(Tagesprojekt.allCases) { projekt in
+                        let liste = offen.filter { $0.projekt == projekt }
+                        NavigationLink {
+                            Projektliste(projekt: projekt)
+                        } label: {
+                            Label {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    HStack {
+                                        Text(projekt.rawValue).font(KP.dm(18, fett: true))
+                                        Spacer()
+                                        if !liste.isEmpty {
+                                            Text("\(liste.count) offen").font(KP.dm(14)).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Text(verbatim: liste.first?.titel ?? projekt.kurz)
+                                        .lineLimit(2).font(KP.dm(15)).foregroundStyle(.secondary)
+                                }.padding(.vertical, 6)
+                            } icon: { Image(systemName: projekt.symbol) }
+                        }.accessibilityIdentifier("projekt-" + projekt.rawValue)
+                    }
+                }
+            } else if nova.basis != nil {
+                Button("Tagesplan erneut laden") { mappe.laden() }
+            }
+            Section("Auf dem Mini-PC") {
+                if let basis = nova.basis, basis.eingeschraenkt != true {
+                    NavigationLink(value: MeineSeite.aufgaben) {
+                        Label("Meine Aufgaben", systemImage: "checklist")
+                    }
+                }
+                NavigationLink { ProjekteAnsicht() } label: {
+                    Label("Woran Nova arbeitet", systemImage: "waveform.path.ecg")
+                }
+            }
+        }
+        .navigationTitle("Projekte")
+        .scrollContentBackground(.hidden).background(TiefblauGrund())
+    }
+}
+
+private struct Projektliste: View {
+    let projekt: Tagesprojekt
+    @EnvironmentObject private var mappe: Tagesmappe
+    @State private var editor: Tagesaufgabe?
+    @State private var suche = ""
+    @State private var nurBestellungen = false
+
+    private func passt(_ a: Tagesaufgabe) -> Bool {
+        guard a.projekt == projekt, a.abgelegt != true else { return false }
+        let text = (a.titel + " " + a.naechster).lowercased()
+        if nurBestellungen && !["bestell", "einkauf", "molton", "besorg", "getränke"].contains(where: text.contains) { return false }
+        return suche.isEmpty || text.localizedStandardContains(suche)
+    }
+
+    var body: some View {
+        List {
+            let offen = mappe.plan.offen.filter(passt)
+            let bisher = mappe.plan.punkte.filter { passt($0) && $0.erledigtAm != nil }
+                .sorted { ($0.erledigtAm ?? .distantPast) > ($1.erledigtAm ?? .distantPast) }
+            let pausiert = mappe.plan.punkte.filter { passt($0) && $0.pausiert && !$0.fertig }
+            Section {
+                Button {
+                    editor = Tagesaufgabe(projektwahl: projekt)
+                } label: { Label("Aufgabe hinzufügen", systemImage: "plus.circle.fill") }
+                if projekt == .jugendclub {
+                    Toggle("Nur Bestellungen und Einkauf", isOn: $nurBestellungen)
+                }
+                if let zuletzt = mappe.schritt, zuletzt.danach.projekt == projekt {
+                    Button("Letzte Änderung rückgängig") { mappe.rueckgaengig() }
+                }
+                if !mappe.meldung.isEmpty { Text(mappe.meldung) }
+            }
+            Section("Offen") {
+                if offen.isEmpty {
+                    Text(suche.isEmpty && !nurBestellungen ? "Hier ist gerade nichts offen." : "Keine passenden offenen Aufgaben.").foregroundStyle(.secondary)
+                }
+                ForEach(offen) { a in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button { editor = a } label: { beschriftung(a) }.buttonStyle(.plain)
+                        HStack(spacing: 18) {
+                            Button(mappe.plan.fokus == a.id ? "Im Fokus" : "In den Fokus") {
+                                mappe.fokussieren(Fokuszeit(aufgabe: a.id))
+                            }.disabled(mappe.plan.fokus == a.id)
+                            Button("Erledigt") {
+                                var neu = a
+                                neu.abschliessen(am: Date())
+                                mappe.speichern(neu)
+                            }
+                        }.buttonStyle(.borderless).font(KP.dm(16, fett: true)).frame(minHeight: 44)
+                    }
+                }
+            }
+            if !pausiert.isEmpty {
+                Section("Pausiert") {
+                    ForEach(pausiert) { a in
+                        Button { editor = a } label: { beschriftung(a) }.buttonStyle(.plain)
+                    }
+                }
+            }
+            if !bisher.isEmpty {
+                Section("Zuletzt erledigt") {
+                    ForEach(bisher) { a in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: a.titel).font(KP.dm(17, fett: true))
+                            if !a.naechster.isEmpty { Text(verbatim: a.naechster) }
+                            if let datum = a.erledigtAm {
+                                Text(datum, format: .dateTime.day().month().year()).foregroundStyle(.secondary)
+                            }
+                            Button("Als neue Aufgabe übernehmen") {
+                                editor = Tagesaufgabe(titel: a.titel, naechster: a.naechster, projektwahl: projekt)
+                            }.font(KP.dm(15, fett: true)).frame(minHeight: 44)
+                        }
+                    }
+                }
+            }
+        }.font(KP.dm(16))
+            .scrollContentBackground(.hidden).background(TiefblauGrund())
+            .navigationTitle(projekt.rawValue)
+            .searchable(text: $suche, prompt: "Aufgabe oder Fest suchen")
+            .sheet(item: $editor) { a in Tageseditor(aufgabe: a) }
+    }
+
+    private func beschriftung(_ a: Tagesaufgabe) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: a.titel).font(KP.dm(18, fett: true))
+            if a.faellig != nil || a.ruheBis != nil {
+                Text(Tageshilfe.hinweis(a, jetzt: Date())).font(KP.dm(14)).foregroundStyle(.secondary)
+            }
+            if !a.naechster.isEmpty { Text(verbatim: a.naechster).font(KP.dm(16)) }
+        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+    }
+}

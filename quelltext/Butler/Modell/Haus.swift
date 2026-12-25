@@ -53,11 +53,15 @@ enum HausRegeln {
         "\(kachel.name), \(zustand(kachel))"
     }
 
-    static func freigegeben(_ kachel: Kachel, _ wunsch: Schaltwunsch, zur zeit: Date) -> Bool {
+    static func schaltzeit(_ zeit: Date) -> Bool {
         var ort = Calendar(identifier: .gregorian)
         guard let zone = TimeZone(identifier: "Europe/Berlin") else { return false }
         ort.timeZone = zone
-        guard (8..<22).contains(ort.component(.hour, from: zeit)), kachel.erreichbar else { return false }
+        return (8..<22).contains(ort.component(.hour, from: zeit))
+    }
+
+    static func freigegeben(_ kachel: Kachel, _ wunsch: Schaltwunsch, zur zeit: Date) -> Bool {
+        guard schaltzeit(zeit), kachel.erreichbar else { return false }
         switch (kachel.art, wunsch.aktion) {
         case (.licht, .an), (.licht, .aus), (.szene, .ausloesen): return wunsch.wert == 0
         case (.licht, .helligkeit): return (0...100).contains(wunsch.wert)
@@ -73,7 +77,7 @@ enum HausRegeln {
         raum.geraete.filter { $0.art == .licht }
     }
 
-    /// Wie die Kachel nach dem Wunsch aussehen wird. Die App zeigt das sofort; die Antwort des Dienstes gilt danach.
+    /// Ein Wunsch ist keine Messung. Die Oberfläche zeigt nur Antworten des Dienstes.
     static func erwartet(_ kachel: Kachel, _ wunsch: Schaltwunsch) -> Kachel {
         let an: Bool
         var helligkeit = kachel.helligkeit
@@ -187,5 +191,26 @@ extension HausRegeln {
         if lampen.count == 1 { return an == 1 ? "An" : "Aus" }
         if an == 0 { return "Alle aus" }
         return an == lampen.count ? "Alle an" : "\(an) von \(lampen.count) an"
+    }
+}
+
+/// Das Hausprotokoll erlaubt einzelne Leseanfragen. Bei unverändertem Stand sowie
+/// bei Netzfehlern langsamer lesen. Diese Zeiten gelten nie für Schaltbefehle.
+struct HausTakt {
+    private(set) var unveraendert = 0
+    private(set) var fehler = 0
+
+    mutating func gelesen(erfolg: Bool, geaendert: Bool) {
+        fehler = erfolg ? 0 : min(5, fehler + 1)
+        unveraendert = erfolg && !geaendert ? min(12, unveraendert + 1) : 0
+    }
+
+    func pause(licht: Bool, stromsparen: Bool) -> UInt64 {
+        let sekunde: UInt64 = 1_000_000_000
+        if fehler > 0 { return min(30, UInt64(1 << fehler)) * sekunde }
+        if !licht { return 30 * sekunde }
+        if stromsparen { return 5 * sekunde }
+        if unveraendert >= 12 { return 4 * sekunde }
+        return unveraendert < 6 ? 900_000_000 : 2 * sekunde
     }
 }

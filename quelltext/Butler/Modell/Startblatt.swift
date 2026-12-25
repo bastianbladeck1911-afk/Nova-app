@@ -60,7 +60,7 @@ struct Startblatt: Equatable {
     let weitere: Int               // offene Aufgaben in „Mein Tag“, die hier nicht stehen
     let verweis: String            // Text des Wegs zu „Mein Tag“
 
-    static let hoechstens = 3
+    static let hoechstens = Tagesauswahl.maximum
 
     static func bilden(planLesbar: Bool, plan: Tagesplan, netz: Netz, wartend: Int?, abgleich: Abgleich,
                        jetzt: Date, kalender: Calendar = .current) -> Startblatt {
@@ -103,17 +103,14 @@ struct Startblatt: Equatable {
         }
 
         let heute = kalender.startOfDay(for: jetzt)
-        let morgen = kalender.date(byAdding: .day, value: 1, to: heute) ?? heute.addingTimeInterval(86_400)
-        let offen = plan.offen
-        let faellig = offen.filter { ($0.faellig ?? .distantFuture) < morgen }
-        let ohneTermin = offen.filter { $0.faellig == nil }
-        let auswahl = Array((faellig + ohneTermin).prefix(hoechstens))
+        let tag = Tagesauswahl(plan, jetzt: jetzt, kalender: kalender)
+        let auswahl = tag.prioritaeten
         let uhr = DateFormatter()
         uhr.locale = Locale(identifier: "de_DE")
         uhr.calendar = kalender
         uhr.timeZone = kalender.timeZone
         let zeilen = auswahl.map { zeile($0, jetzt: jetzt, heute: heute, uhr: uhr) }
-        let weitere = offen.count - zeilen.count
+        let weitere = tag.heute.count + tag.eingang.count + tag.spaeter.count - zeilen.count
         let verweis = weitere > 0 ? "Mein Tag öffnen · \(weitere) weitere" : "Mein Tag öffnen"
 
         if wartet {
@@ -128,10 +125,12 @@ struct Startblatt: Equatable {
                               aktion: nil, aktionstitel: "", zeilen: zeilen, weitere: weitere, verweis: verweis)
         }
         if plan.punkte.contains(where: { $0.abgelegt != true }) {
-            // Es gibt Aufgaben, aber keine ist heute dran: später fällig, pausiert oder erledigt.
+            let hinweis = tag.heute.isEmpty
+                ? "In „Mein Tag“ ist heute nichts fällig."
+                : "Die übrigen Aufgaben für heute sind zurückgestellt. Du findest sie unter „Mein Tag“."
             return Startblatt(status: status, statusIstStoerung: stoerung, brauchtKlaerung: klaerung, abgleichWeg: weg,
                               eines: .nichtsFaellig,
-                              satz: "In „Mein Tag“ ist heute nichts fällig.", aktion: nil, aktionstitel: "",
+                              satz: hinweis, aktion: nil, aktionstitel: "",
                               zeilen: [], weitere: weitere, verweis: verweis)
         }
         return Startblatt(status: status, statusIstStoerung: stoerung, brauchtKlaerung: klaerung, abgleichWeg: weg,
@@ -147,6 +146,12 @@ struct Startblatt: Equatable {
     private static func zeile(_ a: Tagesaufgabe, jetzt: Date, heute: Date, uhr: DateFormatter) -> Zeile {
         guard let datum = a.faellig else {
             return Zeile(id: a.id, titel: a.titel, zeit: "", ueberfaellig: false, vorlesen: a.titel + ", ohne Termin")
+        }
+        if !uhr.calendar.isDate(datum, inSameDayAs: heute) && datum > heute {
+            uhr.dateFormat = "d.M. · HH:mm"
+            let zeit = uhr.string(from: datum)
+            return Zeile(id: a.id, titel: a.titel, zeit: zeit, ueberfaellig: false,
+                         vorlesen: a.titel + ", fällig am " + zeit + " Uhr")
         }
         if datum < heute {
             uhr.dateFormat = "d.M."

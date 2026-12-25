@@ -12,7 +12,7 @@ struct TagesplanAnsicht: View {
                 Section { Button("Erneut öffnen") { mappe.laden() } }
             } else {
                 Section {
-                    Button { entwurf = Tagesaufgabe() } label: { Label("Aufgabe hinzufügen", systemImage: "plus.circle.fill") }
+                    Button { entwurf = Tagesaufgabe() } label: { Label("Aufgabe hinzufügen", systemImage: "plus.circle.fill") }.accessibilityIdentifier("plan-neu")
                     Button {
                         nurEinSchritt = false
                         weiter = mappe.plan.zuletzt
@@ -42,9 +42,9 @@ struct TagesplanAnsicht: View {
                         Text(a.winzig)
                         if let tag = a.faellig { Text(tag, format: .dateTime.day().month().hour().minute()).foregroundStyle(.secondary) }
                         Button("Nächsten Schritt festhalten") { entwurf = a }
-                        Button("15 Minuten später") {
+                        Button("Kurz zurückstellen") {
                             var neu = a
-                            neu.spaeter(jetzt: Date())
+                            neu.erinnereSpaeter(jetzt: Date())
                             if mappe.speichern(neu) { weiter = mappe.plan.zuletzt }
                         }
                     }
@@ -52,7 +52,10 @@ struct TagesplanAnsicht: View {
                 if mappe.plan.punkte.isEmpty {
                     ContentUnavailableView("Platz für deinen Tag", systemImage: "checklist", description: Text("Beginne mit einer einzigen Aufgabe."))
                 }
-                gruppe("Offen", mappe.plan.offen)
+                let tag = Tagesauswahl(mappe.plan, jetzt: Date())
+                gruppe("Eingang", tag.eingang)
+                gruppe("Heute", tag.heute)
+                gruppe("Später", tag.spaeter)
                 gruppe("Pausiert", mappe.plan.punkte.filter { $0.pausiert && !$0.fertig && $0.abgelegt != true })
                 gruppe("Erledigt", mappe.plan.punkte.filter { $0.fertig && $0.abgelegt != true })
                 let archiv = mappe.plan.punkte.filter { $0.abgelegt == true }
@@ -86,6 +89,8 @@ struct TagesplanAnsicht: View {
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text(a.titel).font(KP.dm(17,fett: true))
+                                    if a.projekt != .offen { Text(a.projekt.rawValue).font(KP.dm(14)).foregroundStyle(.secondary) }
+                                    if let bis = a.ruheBis, bis > Date() { Text("Zurück ab " + Tageshilfe.zeit(bis)).font(KP.dm(14)) }
                                     if let datum = a.faellig { Text(datum, format: .dateTime.day().month().year().hour().minute()).font(KP.dm(15)) }
                                     if a.wiederholung != .nie { Label(a.wiederholung.rawValue, systemImage: "repeat").font(KP.dm(13)) }
                                     if !a.naechster.isEmpty { Text(a.naechster).font(KP.dm(15)) }
@@ -112,11 +117,11 @@ struct TagesplanAnsicht: View {
                             }
                             if a.aktiv {
                                 Menu {
-                                    Button("Hier weitermachen") { mappe.speichern(a); weiter = mappe.plan.zuletzt; nurEinSchritt = false }
+                                    Button("Hier weitermachen") { mappe.fokussieren(Fokuszeit(aufgabe: a.id)); weiter = mappe.plan.zuletzt; nurEinSchritt = false }
                                     Button("Mach mir das einfacher") { weiter = a; nurEinSchritt = true }
-                                    Button("15 Minuten später") {
+                                    Button("Kurz zurückstellen") {
                                         var neu = a
-                                        neu.spaeter(jetzt: Date())
+                                        neu.erinnereSpaeter(jetzt: Date())
                                         mappe.speichern(neu)
                                     }
                                     Button("Nächster Werktag") {
@@ -138,58 +143,6 @@ struct TagesplanAnsicht: View {
                             mappe.speichern(neu)
                         }.tint(.indigo)
                     }
-                }
-            }
-        }
-    }
-}
-
-struct Tageseditor: View {
-    @EnvironmentObject private var mappe: Tagesmappe
-    @Environment(\.dismiss) private var schliessen
-    @State private var a: Tagesaufgabe
-    init(aufgabe: Tagesaufgabe) { _a = State(initialValue: aufgabe) }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Was steht an?") {
-                    TextField("Aufgabe", text: $a.titel, axis: .vertical)
-                    TextField("Was ist der nächste kleine Schritt?", text: $a.naechster, axis: .vertical)
-                    if a.titel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Text("Gib der Aufgabe einen kurzen Namen.").font(KP.dm(13))
-                    }
-                    if a.titel.count > 160 || a.naechster.count > 240 {
-                        Text("Bitte kürze die Aufgabe auf 160 und den Schritt auf 240 Zeichen.")
-                    }
-                }
-                Section("Zeitpunkt") {
-                    Toggle("Fällig am", isOn: Binding(get: { a.faellig != nil }, set: { an in
-                        a.faellig = an ? Date() : nil
-                        a.anker = a.faellig
-                        if !an { a.wiederholung = .nie }
-                    }))
-                    if a.faellig != nil {
-                        DatePicker("Verschieben auf", selection: Binding(get: { a.faellig ?? Date() }, set: { a.verschieben(auf: $0) }))
-                        Picker("Wiederholen", selection: $a.wiederholung) {
-                            ForEach(Wiederholung.allCases) { Text($0.rawValue).tag($0) }
-                        }.onChange(of: a.wiederholung) { _, _ in a.anker = a.faellig }
-                        if a.wiederholung != .nie { Text("Nach dem Abhaken erscheint der nächste Termin.").font(KP.dm(13)) }
-                    }
-                    if !a.fertig { Toggle("Pausieren", isOn: $a.pausiert) }
-                }
-                if !mappe.meldung.isEmpty { Text(mappe.meldung) }
-            }
-            .scrollContentBackground(.hidden)
-            .background(TiefblauGrund())
-            .font(KP.dm())
-            .navigationTitle(a.stand == 0 ? "Neue Aufgabe" : "Aufgabe ändern")
-            .navigationBarTitleDisplayMode(.inline)
-            .interactiveDismissDisabled()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { schliessen() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Speichern") { if mappe.speichern(a) { schliessen() } }.disabled(!a.gueltig || !mappe.bereit)
                 }
             }
         }

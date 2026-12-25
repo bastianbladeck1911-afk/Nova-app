@@ -21,10 +21,10 @@ enum Bereich: String, CaseIterable, Identifiable, Hashable {
 
     var untertitel: String {
         switch self {
-        case .projekte: return "Was gerade läuft und was auf dich wartet"
+        case .projekte: return "Aufgaben nach Projekt und offene Fragen"
         case .dashboard: return "Termine, Erinnerungen und mehr auf einen Blick"
         case .haus: return "Licht, Szenen, Temperatur und Wetter"
-        case .browser: return "Beim Mini-PC anmelden und tippen"
+        case .browser: return "Mini-PC fernsteuern"
         case .labor: return "Nur Spielgeld, nur zum Ansehen"
         case .hintergrund: return "Was Nova im Hintergrund prüft"
         case .einstellungen: return "Verbindung, Aussehen und was Nova darf"

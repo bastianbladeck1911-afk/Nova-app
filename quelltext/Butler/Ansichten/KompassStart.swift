@@ -13,6 +13,7 @@ struct KompassStart: View {
     @State private var tag: CGFloat = 0
     @State private var karte: CGFloat = 0
     @State private var editor: Tagesaufgabe?
+    @State private var gespeichert: UUID?
     @State private var filter = Tagesfilter.heute
     @State private var sichtbar = false
     @State private var kopfHoehe: CGFloat = 44
@@ -59,7 +60,7 @@ struct KompassStart: View {
             let weg = zug.translation
             if weg.width > 70 && abs(weg.height) < weg.width * 0.6 { menue() }
         })
-        .sheet(item: $editor) { a in Tageseditor(aufgabe: a).modifier(NovaTinte()) }
+        .sheet(item: $editor) { a in Tageseditor(aufgabe: a) { gespeichert = $0.id }.modifier(NovaTinte()) }
         .onAppear { sichtbar = true }
         .task(id: phase) {
             guard phase == .active else { return }
@@ -67,6 +68,11 @@ struct KompassStart: View {
             if !Task.isCancelled { aufgehen() }
         }
         .onDisappear { sichtbar = false }
+        .task(id: gespeichert) {
+            guard gespeichert != nil else { return }
+            do { try await Task.sleep(for: .seconds(6)) } catch { return }
+            gespeichert = nil
+        }
         .onChange(of: ruhig) { _, neu in if neu { morgen = 1 } }
         .task {
             if !nova.basisLaedt { await nova.auffrischen(automatisch: true) }
@@ -75,7 +81,7 @@ struct KompassStart: View {
 
     private func aufgehen() {
         guard phase == .active, morgen == 0, nova.gekoppelt, nova.basis != nil else { return }
-        withAnimation(ruhig ? nil : .linear(duration: 1.48)) { morgen = 1 }
+        withAnimation(ruhig ? nil : .easeOut(duration: 0.85)) { morgen = 1 }
     }
 
     private func kapitel(_ hoehe: CGFloat) -> some View {
@@ -83,9 +89,10 @@ struct KompassStart: View {
             ScrollView {
                 VStack(spacing: 0) {
                     VStack(spacing: 0) {
-                        Begruessung().padding(.top, 30)
-                        Spacer(minLength: 80)
-                        Fokuskarte(editor: $editor, sichtbar: sichtbar && phase == .active && tag < 1)
+                        Begruessung().padding(.top, 16)
+                        Tagesausblick(sichtbar: sichtbar && phase == .active && tag < 1)
+                        Spacer(minLength: 18)
+                        Fokuskarte(editor: $editor, gespeichert: $gespeichert, sichtbar: sichtbar && phase == .active && tag < 1)
                         sprung("Mein Tag", .tag, proxy)
                     }
                     .padding(.horizontal, 22).frame(maxWidth: 620, minHeight: hoehe)
@@ -136,6 +143,10 @@ struct KompassStart: View {
             Color.clear.frame(width: 34,height: 44)
             Text("N.O.V.A.").font(KP.titel(23)).tracking(-0.8).lineLimit(1).minimumScaleFactor(0.55)
             Spacer(minLength: 0)
+            NavigationLink(value: Bereich.haus) {
+                KPSymbol.home.bild(20).frame(width: 44, height: 44)
+                    .background(KP.creme.opacity(nacht ? 0.12 : 0.46), in: Circle())
+            }.accessibilityLabel("Haussteuerung öffnen").accessibilityIdentifier("start-haus")
             Button { editor = Tagesaufgabe() } label: {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 5) {
@@ -146,7 +157,7 @@ struct KompassStart: View {
                 }.padding(.horizontal, 12).frame(minWidth: 44,minHeight: 44)
                     .background(KP.creme.opacity(nacht ? 0.12 : 0.46),in: Capsule())
                     .overlay(Capsule().stroke(tinte.opacity(0.2)))
-            }.accessibilityLabel("Festhalten").disabled(!mappe.bereit)
+            }.accessibilityLabel("Festhalten").accessibilityIdentifier("start-einwurf").disabled(!mappe.bereit)
             Button(action: menue) {
                 KPSymbol.menu.bild(18).frame(width: 44,height: 44)
                     .background(KP.creme.opacity(nacht ? 0.12 : 0.46),in: Circle())

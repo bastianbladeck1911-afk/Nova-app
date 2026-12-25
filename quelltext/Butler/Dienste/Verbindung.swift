@@ -27,6 +27,18 @@ struct NetzVerbindung: Verbindung {
     static let antwortHoechstens = 400_000
     private struct Zweck: Decodable { let art: NachrichtArt }
 
+    // Ein nicht antwortendes Haus darf die Schalter nicht so lange blockieren wie eine Chatantwort.
+    static func wartezeit(_ nachricht: Nachricht) -> TimeInterval {
+        guard let zweck = try? JSONDecoder().decode(Zweck.self, from: Data(nachricht.koerper.utf8)) else {
+            return warten
+        }
+        switch zweck.art {
+        case .hausHolen: return 6
+        case .hausSchalten: return 10
+        default: return warten
+        }
+    }
+
     // Nur ein selbst gesendeter Vorlesewunsch erlaubt eine größere Tonantwort.
     static func grenze(_ nachricht: Nachricht) -> Int {
         let zweck = try? JSONDecoder().decode(Zweck.self, from: Data(nachricht.koerper.utf8))
@@ -43,7 +55,7 @@ struct NetzVerbindung: Verbindung {
         var anfrage = URLRequest(url: ziel)
         anfrage.httpMethod = "POST"
         anfrage.httpBody = try JSONEncoder().encode(nachricht)
-        anfrage.timeoutInterval = NetzVerbindung.warten
+        anfrage.timeoutInterval = NetzVerbindung.wartezeit(nachricht)
         anfrage.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
         let (daten, antwort) = try await Sitzungen.fuer(fingerabdruck).data(for: anfrage)

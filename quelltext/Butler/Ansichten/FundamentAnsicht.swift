@@ -87,6 +87,7 @@ struct AnmeldenAnsicht: View {
 
 struct FundamentAnsicht: View {
     let seite: MeineSeite
+    @State private var testkonten = false
     @EnvironmentObject private var nova: Nova
     @Environment(\.colorScheme) private var schema
     @EnvironmentObject private var mappe: Tagesmappe
@@ -162,32 +163,44 @@ struct FundamentAnsicht: View {
 
     @ViewBuilder private func konten(_ s: MeineBasis) -> some View {
         Section {
-            NavigationLink { BankAutoAnsicht() } label: { Label("Bank und Auto · Beispiele", systemImage: "building.columns") }
-            NavigationLink { PostAnsicht() } label: { Label("Meine Post", systemImage: "envelope") }
             NavigationLink { PrivatwahlAnsicht() } label: { Label("Meine iCloud-Auswahl", systemImage: "calendar") }
+            NavigationLink { PostAnsicht() } label: { Label("Meine Post", systemImage: "envelope") }
+        } header: {
+            Text("Auf diesem iPhone").textCase(nil)
         }.listRowBackground(farbe.flaeche)
-        ForEach(s.konten) { k in
-            Section {
-                LabeledContent(k.titel, value: k.stand)
-                if k.verbunden {
-                    Button(k.lesen ? "Lesen pausieren" : "Lesen erlauben") {
-                        plan = BasisPlan(s, k.lesen ? "Lesen für \(k.titel) pausieren?" : "Lesen für \(k.titel) erlauben?",
-                                         k.lesen ? "pausieren" : "erlauben", k.name)
+        Section {
+            DisclosureGroup("Beispiele und Testkonten", isExpanded: $testkonten) {
+                NavigationLink { BankAutoAnsicht() } label: { Label("Bank und Auto · Beispiele", systemImage: "building.columns") }
+            }
+        } header: {
+            Text("Testbereich").textCase(nil)
+        } footer: {
+            Text("Alle Beispiele verwenden erfundene Daten.")
+        }.listRowBackground(farbe.flaeche)
+        if testkonten {
+            ForEach(s.konten) { k in
+                Section {
+                    LabeledContent(k.titel, value: k.stand)
+                    if k.verbunden {
+                        Button(k.lesen ? "Lesen pausieren" : "Lesen erlauben") {
+                            plan = BasisPlan(s, k.lesen ? "Lesen für \(k.titel) pausieren?" : "Lesen für \(k.titel) erlauben?",
+                                             k.lesen ? "pausieren" : "erlauben", k.name)
+                        }
+                        Button("Verbindung prüfen") {
+                            plan = BasisPlan(s, "Zugriff auf \(k.titel) mit Testdaten prüfen?", "pruefen", k.name)
+                        }
+                        Button("Trennen") {
+                            plan = BasisPlan(s, "\(k.titel) trennen und den Zugriff widerrufen?", "trennen", k.name)
+                        }
+                    } else {
+                        Button {
+                            plan = BasisPlan(s, "\(k.titel) mit erfundenen Daten nur zum Lesen verbinden?", "verbinden", k.name)
+                        } label: { Label("Testkonto verbinden", systemImage: "plus.circle") }
                     }
-                    Button("Verbindung prüfen") {
-                        plan = BasisPlan(s, "Zugriff auf \(k.titel) mit Testdaten prüfen?", "pruefen", k.name)
-                    }
-                    Button("Trennen") {
-                        plan = BasisPlan(s, "\(k.titel) trennen und den Zugriff widerrufen?", "trennen", k.name)
-                    }
-                } else {
-                    Button {
-                        plan = BasisPlan(s, "\(k.titel) mit erfundenen Daten nur zum Lesen verbinden?", "verbinden", k.name)
-                    } label: { Label("Testkonto verbinden", systemImage: "plus.circle") }
-                }
-            } footer: {
-                Text(k.name == "post" ? "Zwei erfundene Nachrichten." : "Drei erfundene Termine.")
-            }.listRowBackground(farbe.flaeche)
+                } footer: {
+                    Text(k.name == "post" ? "Zwei erfundene Nachrichten." : "Drei erfundene Termine.")
+                }.listRowBackground(farbe.flaeche)
+            }
         }
     }
 
@@ -335,7 +348,7 @@ struct FundamentAnsicht: View {
                     if a.offen {
                         if !mappe.plan.punkte.contains(where: { $0.quelle == a.platz }) {
                             Button("Kopie in Mein Tag planen") {
-                                uebernahme = Tagesaufgabe(titel: a.titel, naechster: a.gedanke?.schritt ?? "", quelle: a.platz)
+                                uebernahme = a.tagesentwurf
                             }
                         } else {
                             NavigationLink("Kopie in Mein Tag öffnen") { TagesplanAnsicht() }

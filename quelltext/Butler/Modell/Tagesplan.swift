@@ -25,6 +25,34 @@ enum Wiederholung: String, Codable, Identifiable, CaseIterable {
     }
 }
 
+/// Eine lokale Empfehlung. Offene oder mehrdeutige Zuordnungen bleiben sichtbar.
+/// Die manuelle Wahl, auch „Ohne Projekt“, hat immer Vorrang vor Schlagwörtern.
+enum Tagesprojekt: String, Codable, CaseIterable, Identifiable {
+    case jugendclub = "Jugendclub"
+    case tauchen = "Tauchteam"
+    case privat = "Privat"
+    case arbeit = "Arbeit"
+    case offen = "Ohne Projekt"
+
+    var id: String { rawValue }
+
+    private static let begriffe: [(Tagesprojekt, Set<String>)] = [
+        (.jugendclub, ["jugendclub", "jugendclubfest", "jugendclubvorstand", "clubfest",
+                       "festplanung", "festzelt", "helferliste", "getränkebestellung", "molton"]),
+        (.tauchen, ["tauchteam", "ttsg", "tauchverein", "tauchclub", "taucher", "tauchkurs",
+                    "tauchtraining", "tauchgang", "tauchseite"]),
+        (.privat, ["privat", "familie", "haushalt", "spielprojekt", "nova", "spiel", "wäsche"]),
+        (.arbeit, ["arbeit", "betrieb", "ausbildung", "berufsschule", "berichtsheft",
+                   "elektrotechnik", "baustelle", "arbeitsauftrag"])
+    ]
+
+    static func vorschlag(_ text: String) -> Tagesprojekt {
+        let worte = Set(text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
+        let treffer = begriffe.filter { !$0.1.isDisjoint(with: worte) }
+        return treffer.count == 1 ? treffer[0].0 : .offen
+    }
+}
+
 struct Tagesaufgabe: Identifiable, Codable, Equatable {
     var id = UUID()
     var titel = ""
@@ -38,6 +66,21 @@ struct Tagesaufgabe: Identifiable, Codable, Equatable {
     var quelle: String?
     var abgelegt: Bool?
     var stand = 0
+    // Optionale Felder für die bisherigen, bereits gespeicherten Tagespläne.
+    var projektwahl: Tagesprojekt?
+    var ruheBis: Date?
+    var quelltermin: String?
+
+    var projekt: Tagesprojekt { projektwahl ?? Tagesprojekt.vorschlag(titel) }
+
+    /// Die Wiedervorlage ändert weder die Frist noch den Anker einer Serie.
+    /// Bei einer bevorstehenden Frist endet die Ruhe spätestens mit der Fälligkeit.
+    mutating func erinnereSpaeter(jetzt: Date, minuten: Int = 15) {
+        guard aktiv, minuten > 0 else { return }
+        let spaeter = jetzt.addingTimeInterval(Double(minuten) * 60)
+        if let faellig, faellig > jetzt { ruheBis = min(faellig, spaeter) }
+        else { ruheBis = spaeter }
+    }
 
     var aktiv: Bool { !pausiert && !fertig && abgelegt != true }
     var gueltig: Bool {
@@ -50,6 +93,17 @@ struct Tagesaufgabe: Identifiable, Codable, Equatable {
         let kurz = titel.lowercased()
         if ["anrufen", "telefonieren", "anruf"].contains(where: kurz.contains) { return "Öffne nur den passenden Kontakt. Der Anruf kann gleich folgen." }
         if ["mail", "antworten", "schreiben"].contains(where: kurz.contains) { return "Schreib zuerst nur den ersten Satz als Entwurf." }
+        if ["bestellen", "bestellung", "bestellliste"].contains(where: kurz.contains) {
+            return projekt == .jugendclub
+                ? "Schau auf die letzte Bestellliste. Welche Menge habt ihr damals gebraucht?"
+                : "Prüfe zuerst, wie viel noch da ist."
+        }
+        if ["website", "webseite", "unterseite", "homepage"].contains(where: kurz.contains) {
+            return "Öffne die Seite und markiere eine Stelle, die du ändern möchtest."
+        }
+        if ["helferliste", "schichtplan"].contains(where: kurz.contains) {
+            return "Öffne die Liste und suche die erste freie Schicht."
+        }
         if ["kaufen", "einkauf", "besorgen"].contains(where: kurz.contains) { return "Notiere zuerst eine Sache, die du brauchst." }
         if ["aufräumen", "putzen", "sortieren"].contains(where: kurz.contains) { return "Nimm dir nur einen Gegenstand vor und lege ihn an seinen Platz." }
         if ["termin", "planen", "buchen"].contains(where: kurz.contains) { return "Suche einen einzigen passenden Zeitpunkt heraus." }
@@ -57,6 +111,7 @@ struct Tagesaufgabe: Identifiable, Codable, Equatable {
     }
 
     mutating func verschieben(auf tag: Date) {
+        ruheBis = nil
         faellig = tag
         anker = tag
         fertig = false
@@ -65,10 +120,11 @@ struct Tagesaufgabe: Identifiable, Codable, Equatable {
 
     mutating func abschliessen(am jetzt: Date, kalender: Calendar = .current) {
         guard aktiv else { return }
-        if wiederholung == .nie { fertig = true; erledigtAm = jetzt; return }
+        if wiederholung == .nie { ruheBis = nil; fertig = true; erledigtAm = jetzt; return }
         guard let datum = faellig else { return }
         let start = anker ?? datum
         guard let neu = wiederholung.weiter(ab: start, nach: max(datum, jetzt), kalender: kalender) else { return }
+        ruheBis = nil
         anker = start
         faellig = neu
         erledigtAm = jetzt
@@ -97,14 +153,31 @@ struct Tagesplan: Codable, Equatable {
     var offen: [Tagesaufgabe] {
         punkte.filter(\.aktiv).sorted { ($0.faellig ?? .distantFuture, $0.titel) < ($1.faellig ?? .distantFuture, $1.titel) }
     }
-    var zuletzt: Tagesaufgabe? { punkte.first(where: { $0.id == fokus && $0.aktiv }) ?? offen.first }
+    var zuletzt: Tagesaufgabe? {
+        let jetzt = Date()
+        return punkte.first { $0.id == (uhr?.aufgabe ?? fokus) && $0.aktiv }
+            ?? offen.first { ($0.ruheBis ?? .distantPast) <= jetzt }
+    }
+
+    /// Die explizite Auswahl darf auch vor dem Ende einer Wiedervorlage erfolgen.
+    mutating func fokussieren(_ zeit: Fokuszeit) {
+        guard let i = punkte.firstIndex(where: { $0.id == zeit.aufgabe && $0.aktiv }) else { return }
+        if punkte[i].ruheBis != nil {
+            punkte[i].ruheBis = nil
+            punkte[i].stand += 1
+        }
+        fokus = zeit.aufgabe
+        uhr = zeit
+    }
 
     @discardableResult
     mutating func merken(_ aufgabe: Tagesaufgabe) -> Bool {
         guard aufgabe.gueltig else { return false }
-        let vorigerAbschluss = punkte.first { $0.id == aufgabe.id }?.erledigtAm
+        let vorher = punkte.first { $0.id == aufgabe.id }
         var a = aufgabe
         a.titel = a.titel.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fristGeaendert = vorher != nil && vorher?.faellig != a.faellig
+        if fristGeaendert || !a.aktiv { a.ruheBis = nil }
         a.stand += 1
         if let i = punkte.firstIndex(where: { $0.id == a.id }) {
             guard punkte[i].stand == aufgabe.stand else { return false }
@@ -113,11 +186,11 @@ struct Tagesplan: Codable, Equatable {
             guard aufgabe.stand == 0, !punkte.contains(where: { a.quelle != nil && a.quelle == $0.quelle }) else { return false }
             punkte.append(a)
         }
-        if !a.aktiv || a.erledigtAm != nil && a.erledigtAm != vorigerAbschluss {
+        // Festhalten und Bearbeiten allein unterbrechen nie eine andere Aufgabe.
+        let aufgeschoben = a.ruheBis != nil && vorher?.ruheBis != a.ruheBis
+        if !a.aktiv || aufgeschoben || fristGeaendert || a.erledigtAm != vorher?.erledigtAm {
             if uhr?.aufgabe == a.id { uhr = nil }
             if fokus == a.id { fokus = nil }
-        } else if uhr == nil {
-            fokus = a.id
         }
         return true
     }
@@ -140,6 +213,7 @@ extension Tagesplan {
 extension Tagesaufgabe {
     mutating func spaeter(jetzt: Date, kalender: Calendar = .current) {
         guard aktiv, let tag = kalender.date(byAdding: .minute, value: 15, to: max(jetzt, faellig ?? jetzt)) else { return }
+        ruheBis = nil
         // Nur das nächste Vorkommen verschieben. Die Serie behält ihre Uhrzeit.
         if wiederholung != .nie && anker == nil { anker = faellig }
         faellig = tag
@@ -154,6 +228,7 @@ extension Tagesaufgabe {
                   let datum = kalender.date(bySettingHour: zeit.hour ?? 9, minute: zeit.minute ?? 0,
                                             second: 0, of: tag) else { continue }
             if werktag && !(2...6).contains(kalender.component(.weekday, from: datum)) { continue }
+            ruheBis = nil
             if wiederholung != .nie && anker == nil { anker = faellig }
             faellig = datum
             if wiederholung == .nie { anker = datum }

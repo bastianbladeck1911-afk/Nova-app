@@ -1925,6 +1925,80 @@ final class AblaufTests: XCTestCase {
     }
 
     @MainActor
+    func testHausZeigtErsteBestaetigteLampeSchonVorDerZweiten() async throws {
+        let aus = lichtStand(false, false)
+        let (app, leitung, plan) = try await raumProbe(aus)
+        leitung.antworten = [aus, lichtAntwort("links", true), lichtAntwort("rechts", true), lichtStand(true, true)]
+        var zwischenstand: String?
+        leitung.waehrendVersand = {
+            leitung.waehrendVersand = {
+                XCTAssertEqual(app.hausKachel("links")?.an, false)
+                leitung.waehrendVersand = {
+                    zwischenstand = app.raeume?.first.map(HausRegeln.raumstand)
+                    XCTAssertEqual(app.schaltetGerade, 1)
+                }
+            }
+        }
+        await app.raumSchalten(plan)
+        XCTAssertEqual(zwischenstand, "1 von 2 an")
+        XCTAssertEqual(app.raeume?.first.map(HausRegeln.raumstand), "Alle an")
+    }
+
+    @MainActor
+    func testHausSpaeteLesungUeberschreibtDenSchaltbelegNicht() async throws {
+        let aus = lichtStand(false, false)
+        let (app, leitung, plan) = try await raumProbe(aus)
+        let links = try XCTUnwrap(plan.lampen.first)
+        leitung.antworten = [lichtAntwort("links", true), aus]
+        leitung.waehrendVersand = {
+            leitung.waehrendVersand = {
+                await app.schalten(links, plan.wunsch)
+                await app.hausLaden(leise: true)
+            }
+            await app.schalten(links, plan.wunsch)
+        }
+        await app.hausLaden(leise: true)
+        XCTAssertEqual(app.hausKachel("links")?.an, true)
+        XCTAssertEqual(try schaltauftraege(leitung).count, 1)
+        XCTAssertEqual(app.schaltetGerade, 0)
+        // Ein externer Taster kann den Zustand danach wieder ändern.
+        leitung.antworten = [aus]
+        await app.hausLaden(leise: true)
+        XCTAssertEqual(app.hausKachel("links")?.an, false)
+    }
+
+    @MainActor
+    func testHausEinzeltippFehlerUndNachtruhe() async throws {
+        let aus = lichtStand(false, false)
+        let (app, leitung, plan) = try await raumProbe(aus)
+        let links = try XCTUnwrap(plan.lampen.first)
+        leitung.antworten = [lichtAntwort("links", false), lichtAntwort("herd", true)]
+        await app.schalten(links, plan.wunsch)
+        XCTAssertEqual(app.hausKachel("links")?.an, false)
+        XCTAssertNotNil(app.meldung)
+        await app.schalten(links, plan.wunsch)
+        XCTAssertNil(app.hausZeit)
+        XCTAssertNotNil(app.hausHinweis)
+        XCTAssertEqual(try schaltauftraege(leitung).count, 2)
+        let (nacht, nachts, _) = try await raumProbe(aus, stunde: 1)
+        await nacht.schalten(links, plan.wunsch)
+        XCTAssertTrue(try schaltauftraege(nachts).isEmpty)
+    }
+
+    @MainActor
+    func testHausDrosselungStopptWeitereLesungen() async throws {
+        let (app, leitung, _) = try await raumProbe(lichtStand(false, false))
+        leitung.antworten = [#"{"ok":false,"grund":"zu_viele_nachrichten"}"#]
+        await app.hausLaden(leise: true)
+        XCTAssertNil(app.hausZeit)
+        XCTAssertTrue(app.hausHinweis?.contains("Minute") == true)
+        let vorher = leitung.nachrichten.count
+        await app.hausLaden(leise: true)
+        await app.hausLaden()
+        XCTAssertEqual(leitung.nachrichten.count, vorher)
+    }
+
+    @MainActor
     func testRaumlichtHinUndZurueckMitKontrolle() async throws {
         let aus = lichtStand(false, false)
         let an = lichtStand(true, true)

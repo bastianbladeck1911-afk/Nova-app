@@ -2,6 +2,34 @@ import XCTest
 @testable import Butler
 
 final class HausSchutzTests: XCTestCase {
+    func testHausTaktSchnellBeiAenderungLangsamBeiAusfall() {
+        var takt = HausTakt()
+        func pause() -> UInt64 { takt.pause(licht: true, stromsparen: false) }
+        XCTAssertLessThan(pause(), 1_000_000_000)
+        for _ in 0..<18 { takt.gelesen(erfolg: true, geaendert: false) }
+        XCTAssertEqual(pause(), 4_000_000_000)
+        takt.gelesen(erfolg: true, geaendert: true)
+        XCTAssertLessThan(pause(), 1_000_000_000)
+        XCTAssertEqual(takt.pause(licht: true, stromsparen: true), 5_000_000_000)
+        XCTAssertEqual(takt.pause(licht: false, stromsparen: false), 30_000_000_000)
+        for _ in 0..<80 { takt.gelesen(erfolg: false, geaendert: false) }
+        XCTAssertEqual(pause(), 30_000_000_000)
+        takt.gelesen(erfolg: true, geaendert: false)
+        XCTAssertLessThan(pause(), 1_000_000_000)
+    }
+
+    func testHausWartezeitAendertKeineChats() throws {
+        func nachricht(_ art: NachrichtArt) throws -> Nachricht {
+            let koerper = Koerper(v: Vertrag.version, art: art, geraet: "probe", zaehler: 1,
+                                  schluessel: .geraet, inhalt: Leer())
+            return Nachricht(koerper: String(decoding: try JSONEncoder().encode(koerper), as: UTF8.self),
+                             unterschrift: "")
+        }
+        XCTAssertEqual(NetzVerbindung.wartezeit(try nachricht(.hausHolen)), 6)
+        XCTAssertEqual(NetzVerbindung.wartezeit(try nachricht(.hausSchalten)), 10)
+        XCTAssertEqual(NetzVerbindung.wartezeit(try nachricht(.chatSenden)), NetzVerbindung.warten)
+    }
+
     private func testpunkt(_ art: HausArt) -> Kachel {
         Kachel(kennung: "probe", name: "Test", art: art, an: false, helligkeit: nil, erreichbar: true)
     }

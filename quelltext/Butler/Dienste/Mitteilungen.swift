@@ -27,7 +27,7 @@ final class Mitteilungen: NSObject, ObservableObject {
         let versuch = prueflauf
         let stand = await UNUserNotificationCenter.current().notificationSettings()
         guard prueflauf == versuch, !Task.isCancelled else { return }
-        erlaubt = stand.authorizationStatus == .authorized
+        erlaubt = stand.authorizationStatus == .authorized && !Tageshinweise.nurLokal
         abgelehnt = stand.authorizationStatus == .denied
         if erlaubt && gekoppelt {
             UIApplication.shared.registerForRemoteNotifications()
@@ -40,6 +40,7 @@ final class Mitteilungen: NSObject, ObservableObject {
 
     /// Beim Trennen oder wenn der Nova-Server dieses Gerät abweist. Wirkt auf dem iPhone selbst, ohne Verbindung.
     func abmelden() {
+        Tageshinweise.gemeinsam.trennen()
         prueflauf += 1
         #if DEBUG && APP_TESTS && targetEnvironment(simulator)
         if !SimulatorNetzsperre.aktiv { UIApplication.shared.unregisterForRemoteNotifications() }
@@ -54,6 +55,7 @@ final class Mitteilungen: NSObject, ObservableObject {
         #if DEBUG && APP_TESTS && targetEnvironment(simulator)
         guard !SimulatorNetzsperre.aktiv else { return }
         #endif
+        Tageshinweise.nurLokal = false
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
         await pruefen()
     }
@@ -76,6 +78,16 @@ final class AppEmpfang: NSObject, UIApplicationDelegate, UNUserNotificationCente
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey:Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         return true
+    }
+
+    // In der offenen App genügt ein lautloses Banner. Fernmeldungen für Freigaben
+    // bleiben wie bisher in der geschützten Aufgabenansicht.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                             willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        guard notification.request.trigger is UNCalendarNotificationTrigger,
+              notification.request.identifier.hasPrefix("nova.tag.") else { return [] }
+        let aktiv = await MainActor.run { Tageshinweise.gemeinsam.aktiv }
+        return aktiv ? [.banner] : []
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,

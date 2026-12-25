@@ -23,7 +23,7 @@ enum Heimweg {
         r.httpBody = try JSONEncoder().encode(n)
         r.setValue("application/json",forHTTPHeaderField:"Content-Type")
         r.allowsCellularAccess = false
-        r.timeoutInterval = NetzVerbindung.warten
+        r.timeoutInterval = NetzVerbindung.wartezeit(n)
         return r
     }
 

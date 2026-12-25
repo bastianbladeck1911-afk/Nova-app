@@ -226,7 +226,7 @@ struct WurzelAnsicht: View {
         case .haus:
             HausAnsicht()
         case .projekte:
-            ProjekteAnsicht()
+            Projektuebersicht()
         case .browser:
             BrowserAnsicht()
         case .labor:

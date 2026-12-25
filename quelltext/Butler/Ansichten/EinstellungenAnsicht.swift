@@ -53,10 +53,16 @@ struct EinstellungenAnsicht: View {
                 }.listRowBackground(farbe.flaeche)
             } else if let stand = nova.basis {
                 Section {
-                    ForEach(MeineSeite.allCases) { seite in
+                    NavigationLink { TageshinweiseAnsicht() } label: {
+                        Label("An Aufgaben erinnern", systemImage: "bell")
+                    }
+                    .accessibilityIdentifier("tageshinweise-oeffnen")
+                    ForEach(MeineSeite.allCases.filter { $0 != .ki }) { seite in
                         NavigationLink(value: seite) {
                             LabeledContent {
-                                Text(stand.aufSeite(seite)).font(KP.dm(15))
+                                if seite == .aufgaben {
+                                    Text(stand.aufSeite(seite)).font(KP.dm(15))
+                                }
                             } label: {
                                 Label(seite.titel, systemImage: seite.bild)
                             }
@@ -65,11 +71,15 @@ struct EinstellungenAnsicht: View {
                     Button("Abmelden") { nova.sperren() }
                 } header: {
                     Text("Mein Nova").textCase(nil)
-                } footer: {
-                    Text("Teste Konten und KI mit erfundenen Daten. Es entstehen keine Zusatzkosten.")
                 }
                 .listRowBackground(farbe.flaeche)
             }
+
+            Section("Mini-PC") {
+                NavigationLink(value: Bereich.browser) { Label("Browser fernsteuern", systemImage: "safari") }
+                NavigationLink(value: Bereich.hintergrund) { Label("Hintergrundaufgaben", systemImage: "gearshape.2") }
+                NavigationLink { ProjekteAnsicht() } label: { Label("Nova-Status", systemImage: "waveform.path.ecg") }
+            }.listRowBackground(farbe.flaeche)
 
             Section {
                 Picker("Stimme", selection: $stimmwahl) {
@@ -127,6 +137,19 @@ struct EinstellungenAnsicht: View {
                 Text("Nova fragt erst, wenn du eine Funktion zum ersten Mal benutzt. Jede Erlaubnis kannst du jederzeit zurücknehmen.")
             }
             .listRowBackground(farbe.flaeche)
+
+            if let stand = nova.basis, stand.eingeschraenkt != true {
+                Section {
+                    NavigationLink(value: MeineSeite.ki) {
+                        Label("KI ausprobieren", systemImage: "text.bubble")
+                    }
+                } header: {
+                    Text("Testbereich").textCase(nil)
+                } footer: {
+                    Text("Diese Probeläufe ändern deinen Chat nicht.")
+                }
+                .listRowBackground(farbe.flaeche)
+            }
 
             Section {
                 LabeledContent("Version", value: version)

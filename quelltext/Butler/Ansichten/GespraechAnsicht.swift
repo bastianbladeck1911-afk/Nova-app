@@ -9,6 +9,9 @@ struct GespraechAnsicht: View {
     var zeigtMorgen = true
     var einstieg: ChatEinstieg?
     @State private var begonnen = false
+    @State private var ablage: Tagesaufgabe?
+    @State private var gemerkt = false
+    @EnvironmentObject private var mappe: Tagesmappe
 
     @EnvironmentObject private var nova: Nova
     @EnvironmentObject private var sprecher: Sprecher
@@ -29,6 +32,13 @@ struct GespraechAnsicht: View {
     private static let ende = "ende"
     private static let karten = "karten"
     private var farbe: Tiefblau { .fuer(schema) }
+
+    private var kannMerken: Bool {
+        mappe.bereit && !nova.chatUngeklaert && !nova.nachAbbruchGeaendert &&
+        nova.unterwegs == nil && !zuhoerer.hoert && !zuhoerer.wartet &&
+        !nova.chatEntwurf.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        nova.chatEntwurf.count <= 160
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -183,11 +193,25 @@ struct GespraechAnsicht: View {
             Divider()
             VStack(spacing: 0) {
                 if nova.basis?.eingeschraenkt != true && nova.basis != nil && !zuhoerer.hoert {
-                    HStack(spacing: 20) {
-                        NavigationLink(value: GedankenZiel.ordnen) {
+                    HStack(spacing: 14) {
+                        if kannMerken {
+                            Button {
+                                sprecher.stopp()
+                                tippt = false
+                                ablage = Tagesaufgabe(titel: nova.chatEntwurf)
+                            } label: {
+                                Label("Festhalten", systemImage: "tray.and.arrow.down")
+                            }.accessibilityIdentifier("chat-merken")
+                        } else if gemerkt && nova.chatEntwurf.isEmpty {
+                            NavigationLink { TagesplanAnsicht() } label: {
+                                Label("In Mein Tag gespeichert", systemImage: "checkmark.circle")
+                            }
+                        } else {
+                            NavigationLink(value: GedankenZiel.ordnen) {
                             Label("Gedanken ordnen", systemImage: "list.bullet.indent")
                         }
-                        .accessibilityIdentifier("gedanken-ordnen")
+                            .accessibilityIdentifier("gedanken-ordnen")
+                        }
                         if sprecher.spricht {
                             Button("Stopp") { sprecher.stopp() }
                         } else if !nova.lokaleAntwort.isEmpty && sprecher.wahl != "aus" {
@@ -252,6 +276,15 @@ struct GespraechAnsicht: View {
         } message: {
             Text("Deine vorige Frage könnte schon angekommen sein. Möchtest du den geänderten Text als neue Frage senden?")
         }
+        .sheet(item: $ablage) { entwurf in
+            Tageseditor(aufgabe: entwurf) { _ in
+                guard kannMerken, nova.chatEntwurf == entwurf.titel else { return }
+                nova.chatEntwurf = ""
+                gemerkt = true
+                _ = nova.entwuerfeSichern()
+            }
+        }
+        .onChange(of: nova.chatEntwurf) { _, neu in if !neu.isEmpty { gemerkt = false } }
         .navigationDestination(isPresented: $zumOrdnen) {
             GedankenAnsicht(ausChat: true)
         }

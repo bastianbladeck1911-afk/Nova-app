@@ -50,16 +50,20 @@ final class StartblattTests: XCTestCase {
         XCTAssertEqual(b.verweis, "Mein Tag öffnen · 2 weitere")
     }
 
-    func testHoechstensDreiUndOhneTerminZuletzt() {
+    func testHoechstensDreiUndOhneTerminImEingang() {
         let b = blatt([
             Tagesaufgabe(titel: "B ohne Termin"), Tagesaufgabe(titel: "A ohne Termin"),
             Tagesaufgabe(titel: "Um vier", faellig: zeit(10, 16)),
         ])
-        XCTAssertEqual(b.zeilen.map(\.titel), ["Um vier", "A ohne Termin", "B ohne Termin"])
-        XCTAssertEqual(b.zeilen[1].zeit, "")
-        XCTAssertEqual(b.zeilen[1].vorlesen, "A ohne Termin, ohne Termin")
-        XCTAssertEqual(b.weitere, 0)
-        XCTAssertEqual(b.verweis, "Mein Tag öffnen")
+        XCTAssertEqual(b.zeilen.map(\.titel), ["Um vier"])
+        XCTAssertEqual(b.weitere, 2)
+        XCTAssertEqual(b.verweis, "Mein Tag öffnen · 2 weitere")
+        let einzeln = Tagesaufgabe(titel: "A ohne Termin")
+        let gewaehlt = Tagesplan(punkte: [einzeln], fokus: einzeln.id)
+        let mitFokus = Startblatt.bilden(planLesbar: true, plan: gewaehlt, netz: .lokal,
+                                         wartend: nil, abgleich: .keiner, jetzt: jetzt, kalender: k)
+        XCTAssertEqual(mitFokus.zeilen.first?.zeit, "")
+        XCTAssertEqual(mitFokus.zeilen.first?.vorlesen, "A ohne Termin, ohne Termin")
         let viele = blatt((1...7).map { Tagesaufgabe(titel: "Punkt \($0)", faellig: zeit(10, 12 + $0)) })
         XCTAssertEqual(viele.zeilen.count, Startblatt.hoechstens)
         XCTAssertEqual(viele.weitere, 4)

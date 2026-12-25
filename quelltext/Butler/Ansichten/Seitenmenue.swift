@@ -66,7 +66,7 @@ struct Seitenmenue: View {
             }
             .padding(.bottom, 28)
 
-            ForEach(Bereich.allCases) { bereich in
+            ForEach([Bereich.haus, .projekte, .labor, .dashboard, .einstellungen]) { bereich in
                 Button {
                     waehlen(bereich)
                 } label: {
@@ -88,7 +88,7 @@ struct Seitenmenue: View {
                 .frame(width: 28)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(bereich.titel)
+                Text(bereich == .projekte ? "Projekte" : bereich.titel)
                     .font(KP.titel(23))
                     .foregroundStyle(farbe.tinte)
                 Text(bereich.untertitel)

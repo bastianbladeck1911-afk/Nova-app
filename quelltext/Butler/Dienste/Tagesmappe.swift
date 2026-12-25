@@ -73,16 +73,18 @@ final class Tagesmappe: ObservableObject {
             }
             ordner = ort
             bereit = true
+            Tageshinweise.gemeinsam.aktualisieren(plan)
         } catch { meldung = "Dein Plan lässt sich gerade nicht öffnen. Ich überschreibe nichts." }
     }
 
     @discardableResult
-    func speichern(_ a: Tagesaufgabe) -> Bool {
+    func speichern(_ a: Tagesaufgabe, jetztBeginnen: Bool = false) -> Bool {
         var neu = plan
         guard bereit, ordner != nil, neu.merken(a) else {
             meldung = "Bitte öffne die Aufgabe erneut und prüfe deinen Text."
             return false
         }
+        if jetztBeginnen && a.aktiv && neu.uhr?.aufgabe != a.id { neu.fokussieren(Fokuszeit(aufgabe: a.id)) }
         let vorher = plan
         guard schreiben(neu) else { return false }
         if let alt = vorher.punkte.first(where: { $0.id == a.id }),
@@ -136,8 +138,7 @@ final class Tagesmappe: ObservableObject {
     func fokussieren(_ zeit: Fokuszeit) {
         guard bereit, plan.offen.contains(where: { $0.id == zeit.aufgabe }) else { return }
         var neu = plan
-        neu.fokus = zeit.aufgabe
-        neu.uhr = zeit
+        neu.fokussieren(zeit)
         _ = schreiben(neu)
     }
 
@@ -204,6 +205,7 @@ final class Tagesmappe: ObservableObject {
             try daten.write(to: datei, options: [.atomic, .completeFileProtection])
             gelesen = daten
             plan = neu
+            Tageshinweise.gemeinsam.aktualisieren(neu)
             meldung = ""
             return true
         } catch {
