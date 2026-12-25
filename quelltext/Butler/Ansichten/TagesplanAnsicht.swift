@@ -80,6 +80,16 @@ struct TagesplanAnsicht: View {
         .sheet(item: $entwurf) { a in Tageseditor(aufgabe: a) }
     }
 
+    private func details(_ a: Tagesaufgabe) -> String {
+        var werte = [String]()
+        if a.projekt != .offen { werte.append(a.projekt.rawValue) }
+        if let datum = a.faellig { werte.append(datum.formatted(date: .abbreviated, time: .shortened)) }
+        if let bis = a.ruheBis, bis > Date() { werte.append("Zurück ab " + Tageshilfe.zeit(bis)) }
+        if a.wiederholung != .nie { werte.append(a.wiederholung.rawValue) }
+        if !a.naechster.isEmpty { werte.append(a.naechster) }
+        return werte.joined(separator: ", ")
+    }
+
     @ViewBuilder private func gruppe(_ titel: String, _ liste: [Tagesaufgabe]) -> some View {
         if !liste.isEmpty {
             Section(titel) {
@@ -96,9 +106,14 @@ struct TagesplanAnsicht: View {
                                     if !a.naechster.isEmpty { Text(a.naechster).font(KP.dm(15)) }
                                 }
                                 Spacer()
-                                Image(systemName: "pencil").accessibilityLabel("Ändern")
+                                Image(systemName: "pencil").accessibilityHidden(true)
                             }.frame(minHeight: 44)
                         }.buttonStyle(.plain)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityIdentifier(titel == "Eingang" ? "plan-eingang-eintrag" : "plan-eintrag")
+                            .accessibilityLabel(Text(verbatim: a.titel))
+                            .accessibilityValue(Text(verbatim: details(a)))
+                            .accessibilityHint("Aufgabe ändern")
                         HStack {
                             if a.aktiv {
                                 Button("Erledigt") { var neu = a; neu.abschliessen(am: Date()); mappe.speichern(neu) }

@@ -55,7 +55,10 @@ struct Tageseditor: View {
     private var eingabe: some View {
         Section {
             TextField(a.festposten == nil ? "Was möchtest du dir merken?" : "Eigener Titel (optional)", text: $a.titel, axis: .vertical)
-                .lineLimit(1...5).focused($schreibt).accessibilityIdentifier("aufgabe-titel")
+                .lineLimit(1...5)
+                .autocorrectionDisabled(true)
+                .focused($schreibt)
+                .accessibilityIdentifier("aufgabe-titel")
                 .disabled(diktat.hoert || diktat.wartet)
             Button {
                 schreibt = false

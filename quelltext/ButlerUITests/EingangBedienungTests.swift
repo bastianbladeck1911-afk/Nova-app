@@ -26,7 +26,12 @@ final class EingangBedienungTests: XCTestCase {
         tippen("plan-neu")
         tippen("aufgabe-titel")
         // SwiftUI meldet mehrzeilige Eingabefelder je nach System als TextField oder TextView.
-        app.typeText("Koffer packen")
+        let text = "Koffer packen"
+        let feld = element("aufgabe-titel")
+        feld.typeText(text)
+        let geschrieben = NSPredicate(format: "value ==[c] %@", text)
+        let vollstaendig = XCTNSPredicateExpectation(predicate: geschrieben, object: feld)
+        XCTAssertEqual(XCTWaiter.wait(for: [vollstaendig], timeout: 20), .completed, "Eingabe nicht vollständig")
         let speichern = element("aufgabe-speichern")
         XCTAssertTrue(speichern.wait(for: \.isEnabled, toEqual: true, timeout: 20))
         tippen("aufgabe-speichern")
@@ -34,11 +39,12 @@ final class EingangBedienungTests: XCTestCase {
 
         let eingang = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label ==[c] %@", "Eingang")).firstMatch
-        let eintrag = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS[c] %@", "Koffer packen")).firstMatch
-        if !eintrag.waitForExistence(timeout: 5) { app.swipeUp() }
+        let eintrag = element("plan-eingang-eintrag")
+        XCTAssertTrue(app.navigationBars["Mein Tag"].waitForExistence(timeout: 20))
+        if !eintrag.waitForExistence(timeout: 10) { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(eingang.waitForExistence(timeout: 20))
         XCTAssertTrue(eintrag.waitForExistence(timeout: 20))
+        XCTAssertEqual(eintrag.label.lowercased(), text.lowercased(), "Text im Eingang verändert")
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }
 }
