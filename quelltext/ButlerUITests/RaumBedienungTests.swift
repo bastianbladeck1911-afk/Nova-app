@@ -44,12 +44,36 @@ final class RaumBedienungTests: XCTestCase {
         dimmer.tap()
         XCTAssertTrue(app.sliders["Helligkeit"].waitForExistence(timeout: 10))
         app.buttons["Fertig"].tap()
-        oben.buttons.firstMatch.tap()
-        XCTAssertTrue(wohnen.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        XCTAssertTrue(app.sliders["Helligkeit"].waitForNonExistence(timeout: 15))
+        let zurueck = oben.buttons.firstMatch
+        XCTAssertTrue(zurueck.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        zurueck.tap()
+        XCTAssertTrue(oben.waitForNonExistence(timeout: 15))
+        XCTAssertTrue(app.navigationBars["Haussteuerung"].waitForExistence(timeout: 15))
+
+        // Eine zurückgleitende Kachel kann bereits existieren, während ihre
+        // Bildschirmposition noch wechselt. Erst am ruhenden Ziel einmal tippen.
+        func raumEinmalTippen() {
+            let taste = element("raum-Wohnzimmer")
+            XCTAssertTrue(taste.wait(for: \.isHittable, toEqual: true, timeout: 15))
+            let ende = Date().addingTimeInterval(15)
+            var vorher = taste.frame
+            while Date() < ende {
+                // Im separaten UI-Testprozess messen. Die App bleibt frei für ihre Animation.
+                Thread.sleep(forTimeInterval: 0.3)
+                let rahmen = taste.frame
+                if !rahmen.isEmpty && vorher == rahmen && taste.isHittable {
+                    taste.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                    return
+                }
+                vorher = rahmen
+            }
+            XCTFail("Raumtaste blieb während der Rückkehr in Bewegung")
+        }
         warteAuf("1 von 2 an", bei: "raum-Wohnzimmer")
-        wohnen.tap()
+        raumEinmalTippen()
         warteAuf("Alle aus", bei: "raum-Wohnzimmer")
-        wohnen.tap()
+        raumEinmalTippen()
         warteAuf("Alle an", bei: "raum-Wohnzimmer")
         warteAuf("An", bei: "raum-Küche")
         warteAuf("Aus", bei: "raum-Esszimmer")

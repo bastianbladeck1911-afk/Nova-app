@@ -6,6 +6,10 @@ struct HausAnsicht: View {
 
     var body: some View {
         HausSeite(ziel: nil) { offen = $0 }
+            // Während der Rückkehr liegt die Übersicht bereits unter der Raumansicht.
+            // Eine Berührung darf nur die tatsächlich offene Ebene erreichen.
+            .allowsHitTesting(offen == nil)
+            .accessibilityHidden(offen != nil)
             .navigationDestination(item: $offen) { raum in
                 HausSeite(ziel: raum, oeffnen: nil)
             }
