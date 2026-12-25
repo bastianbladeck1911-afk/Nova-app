@@ -7,30 +7,56 @@ final class LernlaborTests: XCTestCase {
         return Lernlabor.simulieren(daten, profil: profil)
     }
 
+    // Die Testantwort hat dieselben JSON-Typen wie der Dienst. Insbesondere keine
+    // implizite Konvertierung heterogener Swift-Container über [String: Any].
+    private struct Testantwort: Encodable {
+        struct Ansatz: Encodable {
+            let name = "Halten"
+            let kurve: [Double]
+            let ende: Double
+            let rendite = 0.0
+            let rueckgang = 0.0
+        }
+
+        let berechnet = "21.12.2026"
+        let von = "16.12.2026"
+        let bis: String
+        let punkte: [String]
+        let trades: [String] = []
+        let ansaetze: [Ansatz]
+    }
+
     private func quelle(_ punkte: [String], _ werte: [Double]) throws -> [Lernlabor.Messung]? {
-        let jetzt = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-21T18:00:00Z"))
-        let daten: [String: Any] = [
-            "berechnet": "21.12.2026", "von": "16.12.2026", "bis": punkte.last ?? "",
-            "punkte": punkte, "trades": [],
-            "ansaetze": [["name": "Halten", "kurve": werte, "ende": werte.last ?? 0,
-                          "rendite": 0.0, "rueckgang": 0.0]]
-        ]
-        let labor = try JSONDecoder().decode(StandGesamt.Labor.self, from: JSONSerialization.data(withJSONObject: daten))
+        // 21.12.2026, 18 Uhr UTC. Die Zeitzone des Simulators hat keinen Einfluss.
+        let jetzt = Date(timeIntervalSince1970: 1_797_876_000)
+        let halten = Testantwort.Ansatz(kurve: werte, ende: werte.last ?? 0)
+        let daten = Testantwort(bis: punkte.last ?? "", punkte: punkte, ansaetze: [halten])
+        let roh = try JSONEncoder().encode(daten)
+        let labor = try JSONDecoder().decode(StandGesamt.Labor.self, from: roh)
+        XCTAssertEqual(labor.punkte, punkte)
+        XCTAssertEqual(labor.ansaetze.first?.kurve, werte)
         return Lernlabor.messungen(labor, jetzt: jetzt)
     }
 
     func testLernlaborOhneVorabendUndOffenenUTCTag() throws {
-        let tage = [16, 17, 18, 19, 20, 21].map { "\($0).12.2026" }
-        let werte = [200.0, 199, 205, 198, 180, 191]
-        XCTAssertEqual(try quelle(tage, werte)?.map(\.wert), [199, 205, 198, 180])
-        XCTAssertNil(try quelle(tage, Array(werte.dropLast())))
+        let tage = ["16.12.2026", "17.12.2026", "18.12.2026", "19.12.2026", "20.12.2026", "21.12.2026"]
+        let werte: [Double] = [200, 199, 205, 198, 180, 191]
+        let abgeschlossen = try quelle(tage, werte)
+        XCTAssertEqual(abgeschlossen?.map(\.wert), [199, 205, 198, 180])
+        XCTAssertEqual(abgeschlossen?.map(\.datum), Array(tage[1...4]))
+
+        let unvollstaendig = try quelle(tage, Array(werte.dropLast()))
+        XCTAssertNil(unvollstaendig)
         var doppelt = tage
         doppelt[3] = tage[2]
-        XCTAssertNil(try quelle(doppelt, werte))
+        let wiederholt = try quelle(doppelt, werte)
+        XCTAssertNil(wiederholt)
         var ungeordnet = tage
         ungeordnet.swapAt(2, 3)
-        XCTAssertNil(try quelle(ungeordnet, werte))
-        XCTAssertNil(try quelle(tage + ["22.12.2026"], werte + [200]))
+        let vertauscht = try quelle(ungeordnet, werte)
+        XCTAssertNil(vertauscht)
+        let zukunft = try quelle(tage + ["22.12.2026"], werte + [200])
+        XCTAssertNil(zukunft)
     }
 
     func testLernlaborVerwirftDefekteUndZuKurzeReihen() {

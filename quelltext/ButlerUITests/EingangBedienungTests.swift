@@ -13,28 +13,45 @@ final class EingangBedienungTests: XCTestCase {
         func element(_ id: String) -> XCUIElement {
             app.descendants(matching: .any).matching(identifier: id).firstMatch
         }
-        func tippen(_ id: String) {
-            let knopf = element(id)
-            XCTAssertTrue(knopf.waitForExistence(timeout: 30), id)
-            XCTAssertTrue(knopf.wait(for: \.isHittable, toEqual: true, timeout: 20), id)
-            knopf.tap()
+        // Nur das tatsächlich bedienbare Element verwenden. Während des Wechsels
+        // kann SwiftUI vorübergehend auch den Container mit derselben Kennung melden.
+        func tippen(_ id: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+            let treffer = app.descendants(matching: .any).matching(identifier: id)
+            let erstes = treffer.firstMatch
+            XCTAssertTrue(erstes.waitForExistence(timeout: 30), id, file: file, line: line)
+            if !erstes.wait(for: \.isHittable, toEqual: true, timeout: 5) {
+                let fenster = app.windows.firstMatch.frame
+                let ort = erstes.frame
+                if !ort.isEmpty && ort.midY > fenster.maxY - 40 {
+                    app.swipeUp(velocity: .slow)
+                } else if !ort.isEmpty && ort.midY < fenster.minY + 60 {
+                    app.swipeDown(velocity: .slow)
+                }
+            }
+            let ziel = treffer.allElementsBoundByIndex.first(where: { $0.isHittable }) ?? erstes
+            XCTAssertTrue(ziel.wait(for: \.isHittable, toEqual: true, timeout: 20), id, file: file, line: line)
+            ziel.tap()
+            return ziel
         }
 
-        XCTAssertTrue(element("startblatt-zustand").waitForExistence(timeout: 45))
-        tippen("startblatt-mein-tag")
+        let zustand = element("startblatt-zustand")
+        XCTAssertTrue(zustand.waitForExistence(timeout: 45))
+        // Erst nach dem abgeschlossenen Offline-Abruf ist die Position des Links stabil.
+        let offline = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "Mein Tag liegt auf diesem iPhone"), object: zustand)
+        XCTAssertEqual(XCTWaiter.wait(for: [offline], timeout: 30), .completed)
+        _ = tippen("startblatt-mein-tag")
         XCTAssertTrue(app.navigationBars["Mein Tag"].waitForExistence(timeout: 30))
-        tippen("plan-neu")
-        tippen("aufgabe-titel")
-        // SwiftUI meldet mehrzeilige Eingabefelder je nach System als TextField oder TextView.
+        _ = tippen("plan-neu")
+        XCTAssertTrue(app.navigationBars["Festhalten"].waitForExistence(timeout: 30))
+        let feld = tippen("aufgabe-titel")
         let text = "Koffer packen"
-        let feld = element("aufgabe-titel")
         feld.typeText(text)
         let geschrieben = NSPredicate(format: "value ==[c] %@", text)
         let vollstaendig = XCTNSPredicateExpectation(predicate: geschrieben, object: feld)
         XCTAssertEqual(XCTWaiter.wait(for: [vollstaendig], timeout: 20), .completed, "Eingabe nicht vollständig")
         let speichern = element("aufgabe-speichern")
         XCTAssertTrue(speichern.wait(for: \.isEnabled, toEqual: true, timeout: 20))
-        tippen("aufgabe-speichern")
+        _ = tippen("aufgabe-speichern")
         XCTAssertTrue(speichern.waitForNonExistence(timeout: 20))
 
         let eingang = app.descendants(matching: .any)
