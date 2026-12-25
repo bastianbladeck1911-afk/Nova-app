@@ -70,6 +70,23 @@ struct Tagesaufgabe: Identifiable, Codable, Equatable {
     var projektwahl: Tagesprojekt?
     var ruheBis: Date?
     var quelltermin: String?
+    var geplantAm: Date?
+    var aufschuebe: Int?
+    var festposten: Festposten?
+
+    var naechstePause: Int {
+        switch aufschuebe ?? 0 {
+        case 0: return 15
+        case 1: return 30
+        default: return 60
+        }
+    }
+
+    mutating func kurzPausieren(jetzt: Date) {
+        guard aktiv else { return }
+        erinnereSpaeter(jetzt: jetzt, minuten: naechstePause)
+        aufschuebe = min(3, (aufschuebe ?? 0) + 1)
+    }
 
     var projekt: Tagesprojekt { projektwahl ?? Tagesprojekt.vorschlag(titel) }
 
@@ -85,7 +102,8 @@ struct Tagesaufgabe: Identifiable, Codable, Equatable {
     var aktiv: Bool { !pausiert && !fertig && abgelegt != true }
     var gueltig: Bool {
         !titel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-            titel.count <= 160 && naechster.count <= 240 && (wiederholung == .nie || faellig != nil)
+            titel.count <= 160 && naechster.count <= 240 && (wiederholung == .nie || faellig != nil) &&
+            (festposten == nil || (projekt == .jugendclub && festposten?.gueltig == true))
     }
 
     var winzig: String {
@@ -111,6 +129,8 @@ struct Tagesaufgabe: Identifiable, Codable, Equatable {
     }
 
     mutating func verschieben(auf tag: Date) {
+        geplantAm = nil
+        aufschuebe = nil
         ruheBis = nil
         faellig = tag
         anker = tag
@@ -120,6 +140,8 @@ struct Tagesaufgabe: Identifiable, Codable, Equatable {
 
     mutating func abschliessen(am jetzt: Date, kalender: Calendar = .current) {
         guard aktiv else { return }
+        aufschuebe = nil
+        geplantAm = nil
         if wiederholung == .nie { ruheBis = nil; fertig = true; erledigtAm = jetzt; return }
         guard let datum = faellig else { return }
         let start = anker ?? datum
@@ -177,7 +199,11 @@ struct Tagesplan: Codable, Equatable {
         var a = aufgabe
         a.titel = a.titel.trimmingCharacters(in: .whitespacesAndNewlines)
         let fristGeaendert = vorher != nil && vorher?.faellig != a.faellig
-        if fristGeaendert || !a.aktiv { a.ruheBis = nil }
+        if fristGeaendert || !a.aktiv {
+            a.ruheBis = nil
+            a.aufschuebe = nil
+        }
+        if a.faellig != nil { a.geplantAm = nil }
         a.stand += 1
         if let i = punkte.firstIndex(where: { $0.id == a.id }) {
             guard punkte[i].stand == aufgabe.stand else { return false }

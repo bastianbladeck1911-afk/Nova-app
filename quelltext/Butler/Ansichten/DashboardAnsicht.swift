@@ -26,19 +26,16 @@ struct DashboardAnsicht: View {
                 ErlaubnisKachel(art: .erinnerungen, frage: "Erinnerungen zeigen", erklaert: true) {
                     erinnerungen
                 }
-                HStack(alignment: .top, spacing: Mass.abstand) {
-                    ErlaubnisKachel(art: .kontakte, frage: "Zählen", erklaert: false) {
-                        anzahl(daten.kontakte, eins: "Kontakt", viele: "Kontakte", auswahl: erlaubnisse.stand(.kontakte) == .auswahl)
+                DisclosureGroup("Kontakte und Fotos") {
+                    HStack(alignment: .top, spacing: Mass.abstand) {
+                        ErlaubnisKachel(art: .kontakte, frage: "Zählen", erklaert: false) {
+                            anzahl(daten.kontakte, eins: "Kontakt", viele: "Kontakte", auswahl: erlaubnisse.stand(.kontakte) == .auswahl)
+                        }
+                        ErlaubnisKachel(art: .fotos, frage: "Zählen", erklaert: false) {
+                            anzahl(daten.fotos, eins: "Foto", viele: "Fotos", auswahl: erlaubnisse.stand(.fotos) == .auswahl)
+                        }
                     }
-                    ErlaubnisKachel(art: .fotos, frage: "Zählen", erklaert: false) {
-                        anzahl(daten.fotos, eins: "Foto", viele: "Fotos", auswahl: erlaubnisse.stand(.fotos) == .auswahl)
-                    }
-                }
-                Text("Weitere Kacheln kommen dazu, sobald die App mit Nova zu Hause verbunden ist.")
-                    .font(KP.dm(13))
-                    .foregroundStyle(farbe.tinte2)
-                    .padding(.horizontal, 4)
-                    .padding(.top, 4)
+                }.padding(.horizontal, 4)
             }
             .padding(.horizontal, Mass.rand)
             .padding(.vertical, Mass.abstand)

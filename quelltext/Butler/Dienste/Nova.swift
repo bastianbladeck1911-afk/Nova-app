@@ -950,7 +950,7 @@ final class Nova: ObservableObject {
               anfrage.laufnummer > letzteNetzantwort else { return }
         letzteNetzantwort = anfrage.laufnummer
         if neu == .nichtErreichbar { aufgabenVeraltet() }
-        if neu == .verbunden { abgewiesen = false }              // nur eine bestätigte Antwort hebt die Abweisung auf
+        if neu == .verbunden && abgewiesen { abgewiesen = false }              // nur eine bestätigte Antwort hebt die Abweisung auf
         if stand != neu { stand = neu }
     }
 

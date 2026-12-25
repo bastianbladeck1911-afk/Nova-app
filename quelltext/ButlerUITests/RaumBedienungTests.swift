@@ -10,10 +10,13 @@ final class RaumBedienungTests: XCTestCase {
         func element(_ name: String) -> XCUIElement {
             app.descendants(matching: .any).matching(identifier: name).firstMatch
         }
-        func warteAuf(_ stand: String, bei taste: XCUIElement) {
-            let passt = NSPredicate(format: "value == %@", stand)
-            let erwartet = XCTNSPredicateExpectation(predicate: passt, object: taste)
-            XCTAssertEqual(XCTWaiter.wait(for: [erwartet], timeout: 15), .completed)
+        // Nach Navigation und bestätigter Änderung kann die bisherige Kachel ersetzt
+        // worden sein. Identität und exakten Zustand in derselben Momentaufnahme prüfen.
+        func warteAuf(_ stand: String, bei id: String, datei: StaticString = #filePath, zeile: UInt = #line) {
+            let passt = NSPredicate(format: "identifier == %@ AND value == %@", id, stand)
+            let aktuell = app.descendants(matching: .any).matching(passt).firstMatch
+            XCTAssertTrue(aktuell.waitForExistence(timeout: 15),
+                          "Bestätigter Zustand der simulierten Raumtaste fehlt", file: datei, line: zeile)
         }
         let wohnen = element("raum-Wohnzimmer")
         let essen = element("raum-Esszimmer")
@@ -26,7 +29,7 @@ final class RaumBedienungTests: XCTestCase {
         XCTAssertLessThanOrEqual(wohnen.frame.maxX, essen.frame.minX)
         XCTAssertLessThanOrEqual(essen.frame.maxY, schlafen.frame.minY)
         XCTAssertLessThanOrEqual(kueche.frame.maxX, schlafen.frame.minX)
-        warteAuf("1 von 2 an", bei: wohnen)
+        warteAuf("1 von 2 an", bei: "raum-Wohnzimmer")
         wohnen.press(forDuration: 0.9)
         let oben = app.navigationBars["Wohnzimmer"]
         XCTAssertTrue(oben.waitForExistence(timeout: 15))
@@ -43,13 +46,13 @@ final class RaumBedienungTests: XCTestCase {
         app.buttons["Fertig"].tap()
         oben.buttons.firstMatch.tap()
         XCTAssertTrue(wohnen.wait(for: \.isHittable, toEqual: true, timeout: 10))
-        warteAuf("1 von 2 an", bei: wohnen)
+        warteAuf("1 von 2 an", bei: "raum-Wohnzimmer")
         wohnen.tap()
-        warteAuf("Alle aus", bei: wohnen)
+        warteAuf("Alle aus", bei: "raum-Wohnzimmer")
         wohnen.tap()
-        warteAuf("Alle an", bei: wohnen)
-        warteAuf("An", bei: kueche)
-        warteAuf("Aus", bei: essen)
-        warteAuf("Aus", bei: schlafen)
+        warteAuf("Alle an", bei: "raum-Wohnzimmer")
+        warteAuf("An", bei: "raum-Küche")
+        warteAuf("Aus", bei: "raum-Esszimmer")
+        warteAuf("Aus", bei: "raum-Schlafzimmer")
     }
 }

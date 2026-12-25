@@ -90,7 +90,7 @@ struct KompassStart: View {
                 VStack(spacing: 0) {
                     VStack(spacing: 0) {
                         Begruessung().padding(.top, 16)
-                        Tagesausblick(sichtbar: sichtbar && phase == .active && tag < 1)
+                        Tagesausblick(sichtbar: sichtbar && phase == .active)
                         Spacer(minLength: 18)
                         Fokuskarte(editor: $editor, gespeichert: $gespeichert, sichtbar: sichtbar && phase == .active && tag < 1)
                         sprung("Mein Tag", .tag, proxy)

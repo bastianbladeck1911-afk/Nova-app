@@ -51,6 +51,8 @@ struct Tagesauswahl {
                 } else {
                     aktiv.append(a)
                 }
+            } else if let am = a.geplantAm, kalender.isDate(am, inSameDayAs: jetzt) {
+                aktiv.append(a)
             } else {
                 ungeplant.append(a)
             }

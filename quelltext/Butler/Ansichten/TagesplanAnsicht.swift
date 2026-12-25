@@ -44,7 +44,7 @@ struct TagesplanAnsicht: View {
                         Button("Nächsten Schritt festhalten") { entwurf = a }
                         Button("Kurz zurückstellen") {
                             var neu = a
-                            neu.erinnereSpaeter(jetzt: Date())
+                            neu.kurzPausieren(jetzt: Date())
                             if mappe.speichern(neu) { weiter = mappe.plan.zuletzt }
                         }
                     }
@@ -121,7 +121,7 @@ struct TagesplanAnsicht: View {
                                     Button("Mach mir das einfacher") { weiter = a; nurEinSchritt = true }
                                     Button("Kurz zurückstellen") {
                                         var neu = a
-                                        neu.erinnereSpaeter(jetzt: Date())
+                                        neu.kurzPausieren(jetzt: Date())
                                         mappe.speichern(neu)
                                     }
                                     Button("Nächster Werktag") {

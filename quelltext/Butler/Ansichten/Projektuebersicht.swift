@@ -80,8 +80,9 @@ private struct Projektliste: View {
 
     private func passt(_ a: Tagesaufgabe) -> Bool {
         guard a.projekt == projekt, a.abgelegt != true else { return false }
-        let text = (a.titel + " " + a.naechster).lowercased()
-        if nurBestellungen && !["bestell", "einkauf", "molton", "besorg", "getränke"].contains(where: text.contains) { return false }
+        let posten = a.festposten.map { $0.fest + " " + $0.jahr + " " + $0.artikel } ?? ""
+        let text = [a.titel, a.naechster, posten].joined(separator: " ").lowercased()
+        if nurBestellungen && a.festposten == nil && !["bestell", "einkauf", "molton", "besorg", "getränke"].contains(where: text.contains) { return false }
         return suche.isEmpty || text.localizedStandardContains(suche)
     }
 
@@ -96,6 +97,9 @@ private struct Projektliste: View {
                     editor = Tagesaufgabe(projektwahl: projekt)
                 } label: { Label("Aufgabe hinzufügen", systemImage: "plus.circle.fill") }
                 if projekt == .jugendclub {
+                    Button {
+                        editor = Tagesaufgabe(projektwahl: .jugendclub, festposten: Festposten())
+                    } label: { Label("Bestellposten hinzufügen", systemImage: "cart.badge.plus") }
                     Toggle("Nur Bestellungen und Einkauf", isOn: $nurBestellungen)
                 }
                 if let zuletzt = mappe.schritt, zuletzt.danach.projekt == projekt {
@@ -136,11 +140,16 @@ private struct Projektliste: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(verbatim: a.titel).font(KP.dm(17, fett: true))
                             if !a.naechster.isEmpty { Text(verbatim: a.naechster) }
+                            if let posten = a.festposten { details(posten) }
                             if let datum = a.erledigtAm {
                                 Text(datum, format: .dateTime.day().month().year()).foregroundStyle(.secondary)
                             }
                             Button("Als neue Aufgabe übernehmen") {
-                                editor = Tagesaufgabe(titel: a.titel, naechster: a.naechster, projektwahl: projekt)
+                                var vorlage = a.festposten
+                                if let jahr = vorlage.flatMap({ Int($0.jahr) }), jahr < 9999 {
+                                    vorlage?.jahr = String(jahr + 1)
+                                }
+                                editor = Tagesaufgabe(titel: a.titel, naechster: a.naechster, projektwahl: projekt, festposten: vorlage)
                             }.font(KP.dm(15, fett: true)).frame(minHeight: 44)
                         }
                     }
@@ -153,9 +162,20 @@ private struct Projektliste: View {
             .sheet(item: $editor) { a in Tageseditor(aufgabe: a) }
     }
 
+    private func details(_ p: Festposten) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: p.fest + " " + p.jahr).font(KP.dm(14))
+            Text(verbatim: p.artikel + " · " + p.menge + " " + p.einheit).font(KP.dm(16, fett: true))
+            if let wert = p.wertVergleich(in: mappe.plan) {
+                Text(verbatim: wert).font(KP.dm(14)).foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private func beschriftung(_ a: Tagesaufgabe) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: a.titel).font(KP.dm(18, fett: true))
+            if let posten = a.festposten { details(posten) }
             if a.faellig != nil || a.ruheBis != nil {
                 Text(Tageshilfe.hinweis(a, jetzt: Date())).font(KP.dm(14)).foregroundStyle(.secondary)
             }

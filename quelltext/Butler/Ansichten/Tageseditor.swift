@@ -23,6 +23,7 @@ struct Tageseditor: View {
         NavigationStack {
             Form {
                 eingabe
+                if a.projekt == .jugendclub || a.festposten != nil { bestellung }
                 planung
                 if !mappe.meldung.isEmpty { Text(mappe.meldung) }
             }
@@ -31,28 +32,29 @@ struct Tageseditor: View {
             .font(KP.dm())
             .navigationTitle(a.stand == 0 ? "Festhalten" : "Aufgabe ändern")
             .navigationBarTitleDisplayMode(.inline)
-            .interactiveDismissDisabled(!a.titel.isEmpty || !a.naechster.isEmpty)
+            .interactiveDismissDisabled(!a.titel.isEmpty || !a.naechster.isEmpty || a.festposten != nil)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { schliessen() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Speichern") {
-                        if mappe.speichern(a, jetztBeginnen: jetzt) {
-                            gespeichert?(a)
+                        let eintrag = vorbereitet
+                        if mappe.speichern(eintrag, jetztBeginnen: jetzt) {
+                            gespeichert?(eintrag)
                             schliessen()
                         }
-                    }.disabled(!a.gueltig || !mappe.bereit || diktat.hoert || diktat.wartet || fragt)
+                    }.disabled(!vorbereitet.gueltig || !mappe.bereit || diktat.hoert || diktat.wartet || fragt)
                         .accessibilityIdentifier("aufgabe-speichern")
                 }
             }
         }
-        .onAppear { sichtbar = true; schreibt = a.titel.isEmpty }
+        .onAppear { sichtbar = true; schreibt = a.titel.isEmpty && a.festposten == nil }
         .onDisappear { sichtbar = false; diktat.abbrechen() }
         .onChange(of: phase) { _, neu in if neu != .active { diktat.abbrechen() } }
     }
 
     private var eingabe: some View {
         Section {
-            TextField("Was möchtest du dir merken?", text: $a.titel, axis: .vertical)
+            TextField(a.festposten == nil ? "Was möchtest du dir merken?" : "Eigener Titel (optional)", text: $a.titel, axis: .vertical)
                 .lineLimit(1...5).focused($schreibt).accessibilityIdentifier("aufgabe-titel")
                 .disabled(diktat.hoert || diktat.wartet)
             Button {
@@ -77,7 +79,7 @@ struct Tageseditor: View {
             Picker("Projekt", selection: $a.projektwahl) {
                 Text("Automatisch · " + Tagesprojekt.vorschlag(a.titel).rawValue).tag(nil as Tagesprojekt?)
                 ForEach(Tagesprojekt.allCases) { p in Text(p.rawValue).tag(Optional(p)) }
-            }
+            }.disabled(a.festposten != nil)
         } header: {
             Text("Dein Gedanke")
         } footer: {
@@ -86,14 +88,66 @@ struct Tageseditor: View {
                     Text("Angabe aus Nova · " + original + ". Prüfe die Uhrzeit vor dem Speichern. Bei einem Datum ohne Uhrzeit schlage ich 09:00 Uhr vor.")
                 }
                 Text("Dieser Eintrag bleibt auf dem iPhone. Die ursprüngliche Aufgabe auf dem Mini-PC bleibt separat bestehen.")
-            } else if a.faellig == nil && !jetzt && !a.pausiert && !a.fertig && a.id != mappe.plan.fokus {
+            } else if a.faellig == nil && !istHeute && !jetzt && !a.pausiert && !a.fertig && a.id != mappe.plan.fokus {
                 Text("Ohne Frist bleibt der Gedanke im Eingang. Du kannst ihn später einplanen.")
             }
         }
     }
 
+    private var vorbereitet: Tagesaufgabe {
+        var eintrag = a
+        if let posten = a.festposten, a.titel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            eintrag.titel = posten.artikel + " bestellen"
+        }
+        return eintrag
+    }
+
+    private var bestellung: some View {
+        Section {
+            if let posten = Binding($a.festposten) {
+                TextField("Fest", text: posten.fest)
+                TextField("Jahr", text: posten.jahr).keyboardType(.numberPad)
+                TextField("Artikel", text: posten.artikel)
+                TextField("Einheit, z. B. Kisten", text: posten.einheit)
+                TextField("Menge", text: posten.menge).keyboardType(.decimalPad)
+                if let vergleich = posten.wrappedValue.wertVergleich(in: mappe.plan, ohne: a.id) {
+                    Label(vergleich, systemImage: "chart.bar").font(KP.dm(15, fett: true))
+                }
+                if !posten.wrappedValue.gueltig {
+                    Text("Gib Fest, vierstelliges Jahr, Artikel und Einheit an. Die Menge muss größer als null sein, mit höchstens zwei Nachkommastellen.").font(KP.dm(14))
+                }
+                Button("Bestelldetails entfernen", role: .destructive) { a.festposten = nil }
+            } else {
+                Button {
+                    a.projektwahl = .jugendclub
+                    a.festposten = Festposten()
+                    schreibt = false
+                } label: { Label("Bestellmenge vergleichen", systemImage: "cart.badge.plus") }
+            }
+        } header: {
+            Text("Bestellliste")
+        } footer: {
+            if a.festposten != nil {
+                Text("Nova vergleicht erledigte Bestellungen mit gleichem Fest, Artikel und gleicher Einheit auf diesem iPhone. Es wird keine Bestellung versendet.")
+            }
+        }
+    }
+
+    private var istHeute: Bool {
+        a.geplantAm.map { Calendar.current.isDateInToday($0) } ?? false
+    }
+
     private var planung: some View {
         Section("Optional") {
+            if a.aktiv && a.faellig == nil && mappe.plan.fokus != a.id && !jetzt {
+                Toggle("Für heute einplanen", isOn: Binding(get: { istHeute }, set: { an in
+                    a.geplantAm = an ? Date() : nil
+                    a.ruheBis = nil
+                }))
+                if istHeute {
+                    Text("Ohne feste Uhrzeit. Was offen bleibt, findest du morgen im Eingang.").font(KP.dm(14))
+                }
+            }
             if a.aktiv && mappe.plan.fokus != a.id {
                 Toggle("Jetzt in den Fokus nehmen", isOn: $jetzt).accessibilityIdentifier("aufgabe-fokus")
                 if jetzt && mappe.plan.uhr != nil {

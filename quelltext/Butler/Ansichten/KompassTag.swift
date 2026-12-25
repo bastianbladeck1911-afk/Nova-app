@@ -40,7 +40,7 @@ struct Fokuskarte: View {
                 } else {
                     if let id = gespeichert, let a = mappe.plan.punkte.first(where: { $0.id == id }) {
                         Button { editor = a } label: {
-                            Label("Gespeichert · " + (a.projekt == .offen && a.faellig == nil ? "Eingang" : a.projekt.rawValue) + " · Ändern", systemImage: "checkmark.circle.fill")
+                            Label("Gespeichert · " + ablageort(a, auswahl) + " · Ändern", systemImage: "checkmark.circle.fill")
                                 .font(KP.dm(14, fett: true)).frame(minHeight: 44)
                         }.accessibilityIdentifier("einwurf-gesichert")
                     }
@@ -70,6 +70,14 @@ struct Fokuskarte: View {
         }
     }
 
+    private func ablageort(_ a: Tagesaufgabe, _ tag: Tagesauswahl) -> String {
+        if a.fertig { return "Erledigt" }
+        if a.pausiert { return "Pausiert" }
+        if a.projekt != .offen { return a.projekt.rawValue }
+        if tag.eingang.contains(where: { $0.id == a.id }) { return "Eingang" }
+        return tag.heute.contains(where: { $0.id == a.id }) ? "Heute" : "Später"
+    }
+
     @ViewBuilder private func vorn(_ a: Tagesaufgabe, jetzt: Date) -> some View {
         HStack(spacing: 8) {
             KPSymbol.focus.bild()
@@ -83,8 +91,16 @@ struct Fokuskarte: View {
         if a.faellig != nil || a.projekt != .offen {
             Text(Tageshilfe.hinweis(a, jetzt: jetzt)).font(KP.dm(14, fett: true)).foregroundStyle(KP.rost)
         }
+        if let posten = a.festposten {
+            Text(verbatim: [posten.fest, posten.jahr, posten.menge + " " + posten.einheit].joined(separator: " · ")).font(KP.dm(16))
+            if let vergleich = posten.wertVergleich(in: mappe.plan, ohne: a.id) {
+                Text(verbatim: vergleich).font(KP.dm(14, fett: true))
+            }
+        }
         if !a.naechster.isEmpty {
             Text(verbatim: a.naechster).font(KP.dm(16)).lineLimit(3)
+        } else if (a.aufschuebe ?? 0) >= 2 || mappe.plan.uhr?.minuten == 2 && mappe.plan.uhr?.aufgabe == a.id {
+            Text(verbatim: a.winzig).font(KP.dm(16)).lineLimit(4)
         }
         steuerung(a)
         ViewThatFits(in: .horizontal) {
@@ -94,12 +110,18 @@ struct Fokuskarte: View {
     }
 
     @ViewBuilder private func hilfe(_ a: Tagesaufgabe) -> some View {
-        Button("Zu viel gerade?") { klein = a }.frame(minHeight: 44).accessibilityIdentifier("kleiner-schritt")
-        Button("Später") {
+        Button((a.aufschuebe ?? 0) >= 2 ? "Kleiner anfangen" : "Zu viel gerade?") { klein = a }.frame(minHeight: 44).accessibilityIdentifier("kleiner-schritt")
+        Button("Später · " + pauseBis(a)) {
             var neu = a
-            neu.erinnereSpaeter(jetzt: Date())
+            neu.kurzPausieren(jetzt: Date())
             if mappe.speichern(neu) { letzteAktion = a.id; gespeichert = nil }
         }.frame(minHeight: 44).accessibilityHint("Legt den Vorschlag kurz zur Seite. Die Frist bleibt bestehen.")
+    }
+
+    private func pauseBis(_ a: Tagesaufgabe) -> String {
+        var probe = a
+        probe.kurzPausieren(jetzt: Date())
+        return probe.ruheBis.map(Tageshilfe.zeit) ?? ""
     }
 
     @ViewBuilder private func freieZeit(_ tag: Tagesauswahl, jetzt: Date) -> some View {
@@ -107,10 +129,10 @@ struct Fokuskarte: View {
             Text("Kurze Pause bis " + Tageshilfe.zeit(ende)).font(KP.titel(26))
             Text("Die Fristen findest du in „Mein Tag“.").font(KP.dm(15))
         } else if tag.anzahlHeute > 0 {
-            Text("Für heute geschafft.").font(KP.titel(28))
+            Text("Tagesaufgaben geschafft.").font(KP.titel(28))
             Text("Du hast heute " + String(tag.anzahlHeute) + (tag.anzahlHeute == 1 ? " Aufgabe erledigt." : " Aufgaben erledigt.")).font(KP.dm(15))
         } else if !tag.eingang.isEmpty {
-            Text("Heute hast du Luft.").font(KP.titel(28))
+            Text("Platz im Tagesplan.").font(KP.titel(28))
             Text("Im Eingang warten deine Ideen. Du kannst dir eine aussuchen.").font(KP.dm(15))
         } else {
             Text("Was möchtest du dir merken?").font(KP.titel(27))
@@ -144,7 +166,7 @@ struct Fokuskarte: View {
     @ViewBuilder private func aktionen(_ a: Tagesaufgabe, _ zeit: Fokuszeit) -> some View {
         Fokusknopf(zeit: zeit, sichtbar: sichtbar).id(zeit.ende)
         Menu {
-            ForEach([5,10,15,25,45,60],id: \.self) { min in
+            ForEach([2,5,10,15,25,45,60],id: \.self) { min in
                 Button("\(min) Minuten") { mappe.fokussieren(Fokuszeit(aufgabe: a.id,minuten: min)) }
             }
         } label: {
@@ -278,7 +300,7 @@ struct Tageskapitel: View {
                 }
                 Button {
                     var a = Tagesaufgabe()
-                    if filter == .heute { a.faellig = Calendar.current.date(bySettingHour: 18, minute: 0, second: 0, of: Date()).map { max($0, Date()) } }
+                    if filter == .heute { a.geplantAm = Date() }
                     editor = a
                 } label: {
                     HStack { KPSymbol.plus.bild(17); Text("Neue Aufgabe") }
@@ -333,6 +355,9 @@ struct Tageskapitel: View {
                     Text(verbatim: a.titel).font(KP.dm(18.3,fett: true)).strikethrough(fertig)
                     if !fertig && a.projekt != .offen {
                         Text(a.projekt.rawValue).font(KP.dm(13, fett: true)).foregroundStyle(KP.rost)
+                    }
+                    if !fertig, let bis = a.ruheBis, bis > Date() {
+                        Text("Zurück ab " + Tageshilfe.zeit(bis)).font(KP.dm(14))
                     }
                     if let datum = fertig ? a.erledigtAm : a.faellig {
                         Text(datum,format: .dateTime.day().month().hour().minute()).font(KP.dm(14))

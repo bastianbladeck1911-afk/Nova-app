@@ -323,7 +323,11 @@ final class StartblattTests: XCTestCase {
             XCTAssertTrue(b.statusIstStoerung)
             XCTAssertEqual(b.eines, .aufgabe)
             XCTAssertNil(b.aktion)
-            XCTAssertEqual(b.zeilen.map(\.titel), [geheim, "Ohne Termin"])
+            XCTAssertEqual(b.zeilen.map(\.titel), [geheim])
+            XCTAssertEqual(b.weitere, 1)
+            let tag = Tagesauswahl(plan(aufgaben), jetzt: jetzt, kalender: k)
+            XCTAssertEqual(tag.eingang.map(\.titel), ["Ohne Termin"])
+            XCTAssertEqual(tag.heute.map(\.titel), [geheim])
             XCTAssertEqual(b.zeilen.first?.vorlesen, geheim + ", überfällig seit 9.3.")
             for text in [b.status, b.satz, b.aktionstitel, b.verweis, b.abgleichWeg] { XCTAssertFalse(text.contains(geheim)) }
         }

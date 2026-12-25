@@ -48,4 +48,31 @@ final class TageshilfeTests: XCTestCase {
         XCTAssertEqual(Tageshilfe.naechsterTermin([ende,tag,bald,morgen], jetzt: jetzt, kalender: kalender), bald)
         XCTAssertNil(Tageshilfe.naechsterTermin([ende,morgen], jetzt: jetzt, kalender: kalender))
     }
+
+    func testHeuteOhneFristKeinVersehentlicherRueckstand() {
+        let jetzt = zeit(25,23,59)
+        let a = Tagesaufgabe(titel: "Plan", geplantAm: jetzt)
+        let plan = Tagesplan(punkte: [a])
+        let heute = Tagesauswahl(plan, jetzt: jetzt, kalender: kalender)
+        XCTAssertEqual(heute.fokus?.id, a.id)
+        XCTAssertNil(heute.fokus?.faellig)
+        let morgen = Tagesauswahl(plan, jetzt: zeit(26,0), kalender: kalender)
+        XCTAssertNil(morgen.fokus)
+        XCTAssertEqual(morgen.eingang, [a])
+        XCTAssertTrue(Hinweisfenster().zeiten(plan, jetzt: jetzt, kalender: kalender).isEmpty)
+    }
+
+    func testWenigerUnterbrechungenNachWiederholtemAufschub() {
+        var a = Tagesaufgabe(titel: "Ware prüfen", faellig: zeit(25, 16))
+        a.kurzPausieren(jetzt: zeit(25, 15))
+        XCTAssertEqual(a.ruheBis, zeit(25, 15, 15))
+        a.kurzPausieren(jetzt: zeit(25, 15, 15))
+        XCTAssertEqual(a.ruheBis, zeit(25, 15, 45))
+        a.kurzPausieren(jetzt: zeit(25, 15, 45))
+        XCTAssertEqual(a.ruheBis, a.faellig)
+        XCTAssertEqual(a.faellig, zeit(25,16))
+        a.abschliessen(am: zeit(25,16))
+        XCTAssertNil(a.aufschuebe)
+        XCTAssertNil(a.ruheBis)
+    }
 }
