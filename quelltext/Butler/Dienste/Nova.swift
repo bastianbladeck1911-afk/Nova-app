@@ -309,7 +309,11 @@ final class Nova: ObservableObject {
     @Published private(set) var projekte: [Projekt]?
     @Published private(set) var gesamtstand: StandGesamt?
     /// Ein Satz, wenn zuletzt etwas nicht geklappt hat. Die Oberfläche zeigt ihn und räumt ihn weg.
-    @Published var meldung: String?
+    @Published var meldung: String? {
+        // Ein späterer Lichtabgleich darf niemals eine andere Meldung entfernen.
+        didSet { lichtabgleich = nil }
+    }
+    private var lichtabgleich: Lichtabgleich?
 
     private let verbindung: Verbindung
     private let raumUhr: () -> Date
@@ -1737,13 +1741,13 @@ final class Nova: ObservableObject {
             let haus: HausStand = try await frage(.hausHolen, Leer())
             guard start == anmeldung, basis?.hausFest == true else { return }
             hausUebernehmen(haus)
-            guard hausHinweis == nil, let aktuell = plan.raum.finden(in: haus.raeume) else {
+            guard hausHinweis == nil, plan.raum.finden(in: haus.raeume) != nil else {
                 throw NovaFehler.nichtErreichbar
             }
-            let licht = HausRegeln.geraete(aktuell)
-            if Set(licht.map(\.kennung)) != Set(plan.lampen.map(\.kennung)) ||
-                !licht.allSatisfy({ $0.erreichbar && $0.an == plan.einschalten }) {
+            let abgleich = Lichtabgleich.raum(plan)
+            if !abgleich.bestaetigt(in: haus.raeume) {
                 meldung = "Das Licht im \(plan.raum.rawValue) weicht noch vom Wunsch ab. Bitte prüfe die Lampen."
+                lichtabgleich = abgleich
             }
         } catch {
             guard start == anmeldung else { return }
@@ -1776,7 +1780,11 @@ final class Nova: ObservableObject {
         if messungen != werte { messungen = werte }
         if raeume != neu { raeume = neu }
         if hausHinweis != hinweis { hausHinweis = hinweis }
-        if !leise && meldung != nil { meldung = nil }
+        if let abgleich = lichtabgleich {
+            if hinweis == nil && abgleich.bestaetigt(in: neu) { meldung = nil }
+        } else if !leise && meldung != nil {
+            meldung = nil
+        }
     }
 
 
@@ -1806,10 +1814,10 @@ final class Nova: ObservableObject {
             if let alle = raeume {
                 raeume = HausRegeln.ersetzt(alle, durch: ergebnis.geraet)
             }
-            let erwartet = HausRegeln.erwartet(kachel, wunsch)
-            if kachel.art == .licht && (ergebnis.geraet.an != erwartet.an ||
-                (wunsch.aktion == .helligkeit && erwartet.an && ergebnis.geraet.helligkeit != erwartet.helligkeit)) {
+            let abgleich = Lichtabgleich.lampe(kachel, wunsch)
+            if kachel.art == .licht && !abgleich.bestaetigt(in: raeume ?? []) {
                 meldung = "Die Lampe meldet einen anderen Zustand. Ich zeige dir, was sie bestätigt hat."
+                lichtabgleich = abgleich
             } else {
                 meldung = nil
             }

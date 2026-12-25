@@ -20,7 +20,7 @@ struct RaumtestAnsicht: View {
     }
 }
 
-private final class RaumtestLeitung: Verbindung {
+private actor RaumtestLeitung: Verbindung {
     private var licht = ["fenster": true, "sofa": false, "tisch": false, "herd": true, "bett": false]
 
     private func lampe(_ name: String) -> String {

@@ -176,6 +176,31 @@ struct RaumSchaltung: Equatable {
     }
 }
 
+/// Eine widersprüchliche Rückmeldung kann noch dem vorherigen Stand entsprechen.
+/// Nur lesen und vergleichen. Aus diesem Wert entsteht kein neuer Schaltauftrag.
+enum Lichtabgleich {
+    case lampe(Kachel, Schaltwunsch)
+    case raum(RaumSchaltung)
+
+    func bestaetigt(in raeumen: [Raum]) -> Bool {
+        switch self {
+        case let .lampe(kachel, wunsch):
+            let soll = HausRegeln.erwartet(kachel, wunsch)
+            guard let ist = raeumen.lazy.flatMap(\.geraete).first(where: { $0.kennung == soll.kennung }),
+                  ist.art == .licht, ist.name == soll.name, ist.erreichbar, ist.an == soll.an else {
+                return false
+            }
+            return wunsch.aktion != .helligkeit || !soll.an || ist.helligkeit == soll.helligkeit
+        case let .raum(plan):
+            guard let raum = plan.raum.finden(in: raeumen) else { return false }
+            let licht = HausRegeln.geraete(raum)
+            return licht.count == plan.lampen.count && plan.lampen.allSatisfy { lampe in
+                licht.contains { plan.bestaetigt($0, fuer: lampe) }
+            }
+        }
+    }
+}
+
 extension HausRegeln {
     static func aktuell(_ stand: Date?, jetzt: Date) -> Bool {
         guard let stand else { return false }

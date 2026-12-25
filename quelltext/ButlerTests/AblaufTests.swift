@@ -2118,6 +2118,40 @@ final class AblaufTests: XCTestCase {
     }
 
     @MainActor
+    func testSpaetererRaumstandBestaetigtAlleLampenOhneZweitenBefehl() async throws {
+        let teil = lichtStand(true, false)
+        let (app, leitung, plan) = try await raumProbe(teil)
+        leitung.antworten = [teil, lichtAntwort("links", false), teil, lichtStand(false, true),
+                             lichtStand(false, false)]
+        await app.raumSchalten(plan)
+        XCTAssertNotNil(app.meldung)
+        await app.hausLaden(leise: true)
+        XCTAssertNotNil(app.meldung)
+        await app.hausLaden(leise: true)
+        XCTAssertNil(app.meldung)
+        XCTAssertEqual(app.raeume?.first.map(HausRegeln.raumstand), "Alle aus")
+        XCTAssertEqual(try schaltauftraege(leitung).count, 1)
+    }
+
+    @MainActor
+    func testNurPassendeLichtwarnungVerschwindetBeiSpaetererBestaetigung() async throws {
+        for andereMeldung in [false, true] {
+            let (app, leitung, plan) = try await raumProbe(lichtStand(false, false))
+            let links = try XCTUnwrap(app.hausKachel("links"))
+            leitung.antworten = [lichtAntwort("links", false), lichtStand(false, true), lichtStand(true, true)]
+            await app.schalten(links, plan.wunsch)
+            let warnung = try XCTUnwrap(app.meldung)
+            await app.hausLaden(leise: true)
+            XCTAssertEqual(app.meldung, warnung)
+            if andereMeldung { app.meldung = "Die Aufgabe fehlt." }
+            await app.hausLaden(leise: true)
+            XCTAssertEqual(app.meldung, andereMeldung ? "Die Aufgabe fehlt." : nil)
+            XCTAssertEqual(app.hausKachel("links")?.an, true)
+            XCTAssertEqual(try schaltauftraege(leitung).count, 1)
+        }
+    }
+
+    @MainActor
     private func mitHausSchutz(_ app: Nova, _ leitung: TestLeitung) async {
         let geschuetzt = basis.replacingOccurrences(of: #""kosten":0"#, with: #""kosten":0,"hausFest":true"#)
         leitung.antworten = [anfang, geschuetzt, verlauf, fragen]
