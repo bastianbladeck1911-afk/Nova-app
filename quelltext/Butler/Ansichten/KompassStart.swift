@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum ChatEinstieg: Hashable { case text, mikrofon, karten }
-private enum KompassZiel: Hashable { case eingang }
+enum KompassZiel: Hashable { case eingang }
 private enum Kapitel: Hashable { case jetzt, tag, karte }
 
 struct KompassStart: View {

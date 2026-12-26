@@ -74,6 +74,7 @@ struct WurzelAnsicht: View {
             }
         }
         .background(Szenenschutz())
+        .modifier(GeraeteAufruf(nova: nova, weg: $weg, menue: $menueOffen))
         .task { await KompassBilder.gemeinsam.vorbereiten() }
         .font(KP.dm())
         .safeAreaInset(edge: .top, spacing: 0) {
