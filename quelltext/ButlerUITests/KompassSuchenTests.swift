@@ -29,16 +29,8 @@ final class KompassSuchenTests: XCTestCase {
         start.tap()
         XCTAssertTrue(app.navigationBars["Eingang"].waitForExistence(timeout: 30))
         XCTAssertFalse(app.staticTexts["Eingang gesperrt"].exists)
-        let suche = element("eingang-suche")
+        let suche = app.textFields["eingang-suche"]
         XCTAssertTrue(suche.waitForExistence(timeout: 45), "Phase suche")
-        XCTAssertTrue(suche.wait(for: \.isHittable, toEqual: true, timeout: 20), "Phase suche")
-        suche.tap()
-        suche.typeText("Jugendclub molton")
-        XCTAssertTrue(app.staticTexts["Auf diesem Gerät · 1 Treffer"].waitForExistence(timeout: 20))
-        let loeschen = app.buttons["Suche löschen"]
-        XCTAssertTrue(loeschen.waitForExistence(timeout: 45), "Phase loeschen")
-        XCTAssertTrue(loeschen.wait(for: \.isHittable, toEqual: true, timeout: 20), "Phase loeschen")
-        loeschen.tap()
         let verbinden = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Gemeinsamen Eingang verbinden")).firstMatch
         XCTAssertTrue(verbinden.waitForExistence(timeout: 45), "Phase verbinden")
         XCTAssertTrue(verbinden.wait(for: \.isHittable, toEqual: true, timeout: 20), "Phase verbinden")
@@ -48,7 +40,30 @@ final class KompassSuchenTests: XCTestCase {
         XCTAssertTrue(abbrechen.waitForExistence(timeout: 45), "Phase abbrechen")
         XCTAssertTrue(abbrechen.wait(for: \.isHittable, toEqual: true, timeout: 20), "Phase abbrechen")
         abbrechen.tap()
-        XCTAssertTrue(suche.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.navigationBars["Gemeinsamer Eingang"].waitForNonExistence(timeout: 20))
+        XCTAssertTrue(suche.wait(for: \.isHittable, toEqual: true, timeout: 20))
+        // Bei einer laufenden Transition liefert die Erreichbarkeit allein noch
+        // keinen Tastaturfokus. Erst im ruhenden Feld antippen und auf die
+        // Bildschirmtastatur des Simulators warten.
+        let ende = Date().addingTimeInterval(15)
+        var alt = suche.frame
+        while Date() < ende {
+            Thread.sleep(forTimeInterval: 0.4)
+            let ort = suche.frame
+            if !ort.isEmpty && ort == alt && suche.isHittable { break }
+            alt = ort
+        }
+        suche.coordinate(withNormalizedOffset: CGVector(dx: 0.27, dy: 0.5)).tap()
+        let tastatur = app.keyboards.firstMatch
+        if !tastatur.waitForExistence(timeout: 8) { suche.tap() }
+        XCTAssertTrue(tastatur.waitForExistence(timeout: 20))
+        suche.typeText("Jugendclub molton")
+        XCTAssertTrue(app.staticTexts["Auf diesem Gerät · 1 Treffer"].waitForExistence(timeout: 20))
+        let loeschen = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Suche löschen")).firstMatch
+        XCTAssertTrue(loeschen.waitForExistence(timeout: 45), "Phase loeschen")
+        XCTAssertTrue(loeschen.wait(for: \.isHittable, toEqual: true, timeout: 20), "Phase loeschen")
+        loeschen.tap()
+        XCTAssertTrue(loeschen.waitForNonExistence(timeout: 15))
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }
 }
