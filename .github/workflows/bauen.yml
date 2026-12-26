@@ -17,7 +17,7 @@
 name: Bauen
 on:
   push:
-    branches: [main, "pruefung/app-tests"]
+    branches: [main, "pruefung/app-tests", "pruefung/kompass-eingang-2612"]
     paths: ["quelltext/**", "bauablauf/**", ".github/workflows/bauen.yml"]
   workflow_dispatch:          # zusätzlich von Hand
     inputs:
