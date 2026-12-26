@@ -68,8 +68,7 @@ final class KompassEingangTests: XCTestCase {
         let jetzt = zeit(28, 12)
         let fokus = Tagesaufgabe(titel: "Erster Schritt")
         let plan = Tagesplan(punkte: [fokus, Tagesaufgabe(titel: "Alt", faellig: zeit(27, 15))], fokus: fokus.id)
-        var fertig = server("1", "Fertig")
-        fertig.status = "fertig"
+        let fertig = Merkaufgabe(platz: "1", titel: "Fertig", status: "fertig", ergebnis: "", quelle: "", anbieter: "")
         let liste = KompassEingang(plan: plan, apple: AppleTag(jetzt: jetzt), server: [fertig],
                                     jetzt: jetzt, kalender: kalender)
         XCTAssertEqual(liste.sichtbar(.heute).map(\.titel), ["Erster Schritt", "Alt"])
