@@ -1,6 +1,7 @@
 import SwiftUI
 
 enum ChatEinstieg: Hashable { case text, mikrofon, karten }
+private enum KompassZiel: Hashable { case eingang }
 private enum Kapitel: Hashable { case jetzt, tag, karte }
 
 struct KompassStart: View {
@@ -60,6 +61,9 @@ struct KompassStart: View {
         .buttonStyle(.plain)
         .font(KP.dm()).foregroundStyle(KP.wald).tint(KP.wald)
         .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(for: KompassZiel.self) { _ in
+            KompassEingangAnsicht().modifier(NovaTinte())
+        }
         .navigationDestination(for: AppleZiel.self) { ziel in
             switch ziel {
             case .plan: ApplePlan().modifier(NovaTinte())
@@ -161,7 +165,14 @@ struct KompassStart: View {
     private var kopf: some View {
         HStack(spacing: 8) {
             Color.clear.frame(width: 34,height: 44)
-            Text("N.O.V.A.").font(KP.titel(23)).tracking(-0.8).lineLimit(1).minimumScaleFactor(0.55)
+            NavigationLink(value: KompassZiel.eingang) {
+                HStack(spacing: 6) {
+                    Image(systemName: "tray").font(.system(size: 18, weight: .medium))
+                    Text("Eingang").font(KP.dm(16, fett: true)).lineLimit(1).minimumScaleFactor(0.72)
+                }
+                .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44)
+                .background(KP.creme.opacity(nacht ? 0.12 : 0.66), in: Capsule())
+            }.accessibilityLabel("Eingang öffnen").accessibilityIdentifier("start-eingang")
             Spacer(minLength: 0)
             NavigationLink(value: Bereich.haus) {
                 KPSymbol.home.bild(20).frame(width: 44, height: 44)
