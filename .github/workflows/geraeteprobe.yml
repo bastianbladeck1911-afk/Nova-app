@@ -57,6 +57,9 @@ jobs:
           ], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
           if lauf.returncode:
               import re
+              for marker in ["timed out", "App failed to launch", "unable to find", "not hittable", "has keyboard focus", "failed to launch", "Failed to install"]:
+                  if marker.lower() in lauf.stdout.lower():
+                      print(marker)
               for name in sorted(set(re.findall(r"(?:[A-Za-z]+Tests\.swift:\d+|test[A-Z]\w+)",lauf.stdout))):
                   print(name)
               sys.exit("Geräteprobe fehlgeschlagen")
