@@ -32,3 +32,40 @@ jobs:
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec geraete.yml
           xcodebuild build-for-testing -scheme Butler -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/probe" CODE_SIGNING_ALLOWED=NO 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) APP_TESTS' -quiet
           test -f "$RUNNER_TEMP/probe/Build/Products/Debug-iphonesimulator/Butler.app/PlugIns/NovaEingangWidget.appex/Info.plist"
+      - name: Eingang im Simulator bedienen und Gerätetestfälle nachzählen
+        working-directory: quelltext
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PY'
+          import sys, os, json, subprocess
+          sys.path.insert(0,'../bauablauf')
+          from simulatortests import geraete, befehl, hochfahren, kontrollieren
+          liste = geraete()
+          if not liste:
+              befehl("xcodebuild", "-downloadPlatform", "iOS")
+              liste = geraete()
+          ziel = liste[0]
+          hochfahren(ziel)
+          basis = os.environ["RUNNER_TEMP"]
+          ergebnis = basis + '/Eingang.xcresult'
+          lauf = subprocess.run([
+              "xcodebuild", "test-without-building", "-scheme", "Butler", "-configuration", "Debug",
+              "-destination", "platform=iOS Simulator,id="+ziel, "-derivedDataPath", basis+"/probe",
+              "-parallel-testing-enabled", "NO", "-resultBundlePath", ergebnis,
+              "-only-testing:ButlerTests/EingangsAufrufTests", "-only-testing:ButlerTests/KompassEingangTests",
+              "-only-testing:ButlerTests/KompassVerweisTests", "-only-testing:ButlerUITests/KompassSuchenTests",
+          ], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+          if lauf.returncode:
+              import re
+              for name in sorted(set(re.findall(r"(?:[A-Za-z]+Tests\.swift:\d+|test[A-Z]\w+)",lauf.stdout))):
+                  print(name)
+              sys.exit("Geräteprobe fehlgeschlagen")
+          def lesen(art):
+              return json.loads(befehl("xcrun","xcresulttool","get","test-results",art,"--path",ergebnis))
+          import re, pathlib
+          namen={name for datei in ['ButlerTests/EingangsAufrufTests.swift','ButlerTests/KompassEingangTests.swift','ButlerTests/KompassVerweisTests.swift','ButlerUITests/KompassSuchenTests.swift']
+                 for name in re.findall(r'func (test\w+)\(',pathlib.Path(datei).read_text())}
+          if len(namen) != 9:
+              sys.exit('Falscher Prüfumfang')
+          print(kontrollieren(lesen("summary"),lesen("tests"),namen), "Gerätetests bestanden")
+          PY
