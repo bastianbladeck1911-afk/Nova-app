@@ -385,7 +385,8 @@ final class Nova: ObservableObject {
     // Ein alter Listenstand darf weder eine leere Liste bestätigen noch
     // eine offene Frage einer inzwischen erledigten Aufgabe zurückbringen.
     var aufgabenstand: MeineBasis? {
-        guard buch?.offen != true, aufgabenGelesen, !basisLaedt, unterwegs == nil, stand == .verbunden else { return nil }
+        guard aufgabenGelesen, !basisLaedt, unterwegs == nil, stand == .verbunden,
+              buch?.offen != true, basis?.aufgabenVersion != 1 || buch != nil else { return nil }
         return basis
     }
 
@@ -430,19 +431,33 @@ final class Nova: ObservableObject {
             " bisher nur auf diesem iPhone. Wenn du jetzt trennst, " + (zahl == 1 ? "kommt sie" : "kommen sie") +
             " nicht mehr beim Nova-Server an."
     }
-    private func einlesen(_ neu: MeineBasis) {
-        guard neu.aufgabenVersion == 1, neu.eingeschraenkt != true, let ort else {
+    private func einlesen(_ neu: MeineBasis) -> Bool {
+        guard neu.eingeschraenkt != true else {
             buch = nil
-            return
+            return false
+        }
+        // Der alte Dienst ohne Aufgabenbuch bleibt lesbar. Ein fehlender Versionswert
+        // darf aber keine schon vorhandene, versionierte Ablage umgehen.
+        if (neu.aufgabenVersion ?? 0) == 0, neu.folgeAufgaben == nil, buch == nil,
+           ort.map({ !FileManager.default.fileExists(atPath: $0.path) }) == true {
+            return true
         }
         do {
-            var b = FileManager.default.fileExists(atPath: ort.path) ? try Aufgabenbuch.lesen(ort) : Aufgabenbuch()
+            guard neu.aufgabenVersion == 1, let ort else { throw Aufgabenbuch.Fehler.ablage }
+            var b: Aufgabenbuch
+            do {
+                b = try Aufgabenbuch.lesen(ort)
+            } catch let fehler as CocoaError where fehler.code == .fileReadNoSuchFile && buch == nil {
+                b = Aufgabenbuch()
+            }
             try b.laden(neu)
             try b.speichern(ort)
             buch = b
+            return true
         } catch {
             buch = nil
-            lokaleAntwort = "Lokaler Stand ungeklärt. Keine Änderung übertragen."
+            lokaleAntwort = "Aufgabenstand unklar. Bitte aktualisieren."
+            return false
         }
     }
     func lokalOeffnen() async {
@@ -536,11 +551,9 @@ final class Nova: ObservableObject {
             var ziel = a.ziel
             ziel.version = fassung
             b.ausgang[i] = Aenderung(ziel:ziel)
-        } else {
-            b.ausgang.remove(at:i)
         }
         do {
-            try b.laden(s)
+            try b.laden(s, abschliessen: lokal ? nil : a.nummer)
             try b.speichern(ort)
             buch = b
             lokaleAntwort = lokal ? "Lokale Fassung vorgemerkt." : "Serverfassung übernommen."
@@ -600,14 +613,15 @@ final class Nova: ObservableObject {
                           neu.sitzung == s.sitzung, neu.kosten == 0, neu.eingeschraenkt != true,
                           var jetzt = buch, jetzt.ausgang.contains(where: { $0.nummer == a.nummer }) else { return }
                     let z = a.ziel
+                    var abschliessen: String?
                     if let ist = neu.aufgaben.first(where: { $0.platz == z.platz }),
                        ist.titel == z.titel, ist.status == z.status, (ist.tag ?? "") == z.tag, (ist.uhr ?? "") == z.uhr {
-                        jetzt.ausgang.removeAll { $0.nummer == a.nummer }
+                        abschliessen = a.nummer
                     } else {
                         guard let j = jetzt.ausgang.firstIndex(where: { $0.nummer == a.nummer }) else { return }
                         jetzt.ausgang[j].phase = "konflikt"
                     }
-                    try jetzt.laden(neu)
+                    try jetzt.laden(neu, abschliessen: abschliessen)
                     try jetzt.speichern(ort)
                     buch = jetzt
                     basis = neu
@@ -786,8 +800,7 @@ final class Nova: ObservableObject {
                 lokaleAntwort = ""
             }
             basis = neu
-            einlesen(neu)
-            aufgabenGelesen = true
+            aufgabenGelesen = einlesen(neu)
             entwuerfeOeffnen()
             await auffrischen()
         } catch {
@@ -916,8 +929,11 @@ final class Nova: ObservableObject {
                 return false
             }
             basis = neu
-            einlesen(neu)
-            aufgabenGelesen = true
+            aufgabenGelesen = einlesen(neu)
+            guard aufgabenGelesen else {
+                basisMeldung = neu.eingeschraenkt == true ? neu.hinweis : "Aufgabenstand unklar. Bitte aktualisieren."
+                return false
+            }
             basisMeldung = neu.hinweis
             return true
         } catch {
@@ -934,8 +950,7 @@ final class Nova: ObservableObject {
                             return false
                         }
                         basis = frisch
-                        einlesen(frisch)
-                        aufgabenGelesen = true
+                        aufgabenGelesen = einlesen(frisch)
                         basisMeldung = "Der Stand war veraltet. Bitte prüfe ihn und wähle erneut."
                         return false
                     } catch {

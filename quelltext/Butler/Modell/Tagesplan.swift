@@ -37,7 +37,7 @@ enum Tagesprojekt: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     private static let begriffe: [(Tagesprojekt, Set<String>)] = [
-        (.jugendclub, ["jugendclub", "jugendclubfest", "jugendclubvorstand", "clubfest",
+        (.jugendclub, ["jcm", "jcm72", "jugendclub", "jugendclubfest", "jugendclubvorstand", "clubfest",
                        "festplanung", "festzelt", "helferliste", "getränkebestellung", "molton"]),
         (.tauchen, ["tauchteam", "ttsg", "tauchverein", "tauchclub", "taucher", "tauchkurs",
                     "tauchtraining", "tauchgang", "tauchseite"]),

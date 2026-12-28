@@ -10,6 +10,8 @@ struct Fokuskarte: View {
     @State private var klein: Tagesaufgabe?
     @State private var letzteAktion: UUID?
     let sichtbar: Bool
+    let planen: () -> Void
+    let waehlen: () -> Void
     @EnvironmentObject private var mappe: Tagesmappe
     @EnvironmentObject private var nova: Nova
     @Environment(\.scenePhase) private var phase
@@ -19,14 +21,10 @@ struct Fokuskarte: View {
             let auswahl = Tagesauswahl(mappe.plan, jetzt: zeit.date)
             let stand = Startblatt.aus(nova, planLesbar: mappe.bereit, plan: mappe.plan, jetzt: zeit.date)
             let hinweis = nova.umstellungOffen(vordergrund: phase == .active)
-            let leer = mappe.bereit && auswahl.fokus == nil && auswahl.heute.isEmpty &&
-                auswahl.anzahlHeute == 0 && auswahl.eingang.isEmpty && auswahl.spaeter.isEmpty &&
-                hinweis == nil && stand.eines != .entscheidung && !stand.statusIstStoerung &&
-                stand.abgleichWeg.isEmpty && mappe.meldung.isEmpty
             VStack(alignment: .leading, spacing: 6) {
                 if let hinweis {
                     UmstellungsKarte(hinweis: hinweis)
-                        .environment(\.colorScheme, .light)
+                        .environment(\.colorScheme, .dark)
                 }
                 if stand.eines == .entscheidung {
                     NavigationLink(value: ChatEinstieg.karten) {
@@ -59,10 +57,14 @@ struct Fokuskarte: View {
                         }
                     }
                 }
-                if !mappe.meldung.isEmpty { Text(mappe.meldung).font(KP.dm(14)).foregroundStyle(KP.rost) }
+                if !mappe.meldung.isEmpty { Text(mappe.meldung).font(KP.dm(14)).foregroundStyle(KP.gold) }
             }
-            .padding(.horizontal,20).padding(.top, leer ? 0 : 8).padding(.bottom, leer ? 0 : 18)
-            .background(KP.creme.opacity(0.98),in: RoundedRectangle(cornerRadius: 23))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(KP.creme)
+            .padding(.bottom, 10)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(KP.creme.opacity(0.16)).frame(height: 1)
+            }
         }
         .sheet(item: $klein) { a in
             KleinerSchritt(aufgabe: a).presentationDetents([.medium, .large])
@@ -72,15 +74,15 @@ struct Fokuskarte: View {
     @ViewBuilder private func vorn(_ a: Tagesaufgabe, jetzt: Date) -> some View {
         HStack(spacing: 8) {
             KPSymbol.focus.bild()
-            Text("DEIN FOKUS").font(KP.dm(12.5,fett: true)).tracking(1.3)
+            Text("JETZT").font(KP.dm(12.5,fett: true)).tracking(1.3)
             Spacer()
             Button { editor = a } label: {
-                KPSymbol.pencil.bild(18).frame(width: 44,height: 44).foregroundStyle(KP.wald)
+                KPSymbol.pencil.bild(18).frame(width: 44,height: 44).foregroundStyle(KP.creme)
             }.accessibilityLabel("Fokus bearbeiten")
-        }.foregroundStyle(KP.rost)
-        Text(verbatim: a.titel).font(KP.titel(31)).tracking(-1).lineLimit(3).accessibilityAddTraits(.isHeader)
+        }.foregroundStyle(KP.gold)
+        Text(verbatim: a.titel).font(KP.titel(33)).tracking(-1).lineLimit(3).accessibilityAddTraits(.isHeader)
         if a.faellig != nil || a.projekt != .offen {
-            Text(Tageshilfe.hinweis(a, jetzt: jetzt)).font(KP.dm(14, fett: true)).foregroundStyle(KP.rost)
+            Text(Tageshilfe.hinweis(a, jetzt: jetzt)).font(KP.dm(14, fett: true)).foregroundStyle(KP.gold)
         }
         if let posten = a.festposten {
             Text(verbatim: [posten.fest, posten.jahr, posten.menge + " " + posten.einheit].joined(separator: " · ")).font(KP.dm(16))
@@ -116,25 +118,73 @@ struct Fokuskarte: View {
     }
 
     @ViewBuilder private func freieZeit(_ tag: Tagesauswahl, jetzt: Date) -> some View {
+        let ids = Set(tag.eingang.map(\.id))
+        let neu = mappe.plan.punkte.last { ids.contains($0.id) }
         if let ende = tag.heute.compactMap({ $0.ruheBis }).filter({ $0 > jetzt }).min() {
-            Text("Kurze Pause bis " + Tageshilfe.zeit(ende)).font(KP.titel(26))
-            Text("Die Fristen findest du in „Mein Tag“.").font(KP.dm(15))
+            marke("PAUSE")
+            Text("Weiter um " + Tageshilfe.zeit(ende)).font(KP.titel(32))
+            Text("Die Fristen bleiben in „Mein Tag“ sichtbar.").font(KP.dm(15))
         } else if tag.anzahlHeute > 0 {
-            Text("Nova-Aufgaben geschafft.").font(KP.titel(28))
-            Text("Du hast heute " + String(tag.anzahlHeute) + (tag.anzahlHeute == 1 ? " Aufgabe erledigt." : " Aufgaben erledigt.")).font(KP.dm(15))
-        } else if !tag.eingang.isEmpty {
-            Text("Im Eingang").font(KP.titel(28))
-            Text("Du kannst dir eine Idee für heute aussuchen.").font(KP.dm(15))
+            marke("MEIN TAG")
+            Text("Geschafft.").font(KP.titel(34, kursiv: true)).accessibilityAddTraits(.isHeader)
+            Text(tag.anzahlHeute == 1 ? "Eine Aufgabe abgehakt." : "\(tag.anzahlHeute) Aufgaben abgehakt.")
+                .font(KP.dm(16))
+            if neu != nil {
+                Button("Etwas aus dem Eingang wählen", action: waehlen)
+                    .foregroundStyle(KP.gold).frame(minHeight: 44)
+            }
+        } else if let a = neu {
+            marke(a.projekt == .offen ? "IM EINGANG" : "EINGANG · " + a.projekt.rawValue.uppercased())
+            Button { editor = a } label: {
+                Text(verbatim: a.titel).font(KP.titel(32)).tracking(-1).lineLimit(3)
+                    .multilineTextAlignment(.leading).frame(minHeight: 44)
+            }.accessibilityHint("Öffnet den Eintrag zum Bearbeiten.")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 20) { vorschlag(a, mehr: ids.count > 1) }.fixedSize()
+                VStack(alignment: .leading, spacing: 0) { vorschlag(a, mehr: ids.count > 1) }
+            }.padding(.top, 6)
+        } else {
+            marke("DEIN FOKUS")
+            Text("Was zählt heute?").font(KP.titel(33)).tracking(-1)
+                .accessibilityAddTraits(.isHeader)
+            Button(action: planen) {
+                HStack(spacing: 10) {
+                    KPSymbol.plus.bild(17)
+                    Text("Eine Aufgabe festlegen").font(KP.dm(16, fett: true))
+                    Spacer()
+                    Image(systemName: "arrow.right")
+                }.padding(.horizontal, 20).frame(minHeight: 52)
+                    .foregroundStyle(KP.tief).background(KP.gold, in: Capsule())
+            }.padding(.top, 10).accessibilityIdentifier("fokus-planen")
         }
-        if !tag.eingang.isEmpty || !tag.heute.isEmpty {
-            NavigationLink { TagesplanAnsicht().modifier(NovaTinte()) } label: {
-                Label(tag.heute.isEmpty ? "Eingang ansehen" : "Aufgaben ansehen", systemImage: "tray")
-                    .font(KP.dm(16, fett: true)).frame(minHeight: 44)
+        if neu == nil, let a = tag.spaeter.first, let datum = a.faellig {
+            Button { editor = a } label: {
+                Text(datum.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "de_DE"))) + " · " + a.titel)
+                    .font(KP.dm(15)).lineLimit(2).frame(minHeight: 44)
             }
         }
-        if let a = tag.spaeter.first, let datum = a.faellig {
-            Text("Als Nächstes · " + datum.formatted(.dateTime.day().month().locale(Locale(identifier: "de_DE"))) + " · " + a.titel)
-                .font(KP.dm(14)).lineLimit(2)
+    }
+
+    private func marke(_ text: String) -> some View {
+        HStack(spacing: 8) {
+            KPSymbol.focus.bild(17)
+            Text(text).font(KP.dm(12, fett: true)).tracking(1.6)
+        }.foregroundStyle(KP.gold).padding(.bottom, 2)
+    }
+
+    @ViewBuilder private func vorschlag(_ a: Tagesaufgabe, mehr: Bool) -> some View {
+        Button {
+            var zeit = Fokuszeit(aufgabe: a.id)
+            zeit.umschalten(Date())
+            mappe.fokussieren(zeit)
+            gespeichert = nil
+        } label: {
+            Label("5 Min. starten", systemImage: "play.fill")
+                .font(KP.dm(16, fett: true)).padding(.horizontal, 20)
+                .frame(minHeight: 50).foregroundStyle(KP.tief).background(KP.gold, in: Capsule())
+        }.accessibilityIdentifier("fokus-direkt")
+        if mehr {
+            Button("Andere wählen", action: waehlen).font(KP.dm(15, fett: true)).frame(minHeight: 44)
         }
     }
 
@@ -164,7 +214,7 @@ struct Fokuskarte: View {
             neu.abschliessen(am: Date())
             if mappe.speichern(neu) { letzteAktion = a.id; gespeichert = nil }
         } label: {
-            KPSymbol.check.bild(21,2.15).frame(width: 44,height: 44).overlay(Circle().stroke(KP.wald.opacity(0.24)))
+            KPSymbol.check.bild(21,2.15).frame(width: 45,height: 45).overlay(Circle().stroke(KP.creme.opacity(0.44)))
         }.accessibilityLabel("Abhaken: " + a.titel)
     }
 }
@@ -195,13 +245,22 @@ private struct Fokusknopf: View {
             mappe.fokussieren(neu)
         } label: {
             HStack(spacing: 7) {
-                if laeuft { Image(systemName: "pause.fill") } else { KPSymbol.play.bild(16) }
-                Text(titel)
-                if laeuft || zeit.rest != nil { Text(String(format: "%d:%02d",rest/60,rest%60)).monospacedDigit() }
+                ZStack {
+                    Circle().stroke(KP.tief.opacity(0.2), lineWidth: 2)
+                    Circle().trim(from: 0, to: CGFloat(rest) / CGFloat(max(1, zeit.minuten * 60)))
+                        .stroke(KP.tief, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Image(systemName: laeuft ? "pause.fill" : "play.fill").font(.system(size: 10))
+                }.frame(width: 24, height: 24).accessibilityHidden(true)
+                if laeuft || zeit.rest != nil {
+                    Text(String(format: "%d:%02d",rest/60,rest%60)).monospacedDigit()
+                } else { Text(titel) }
             }
-            .font(KP.dm(15.2,fett: true)).foregroundStyle(KP.creme)
-            .padding(.horizontal,18).frame(minHeight: 45).background(KP.wald,in: Capsule())
-        }
+            .font(KP.dm(15.2,fett: true)).foregroundStyle(KP.tief)
+            .padding(.horizontal,15).frame(minHeight: 49).background(KP.gold,in: Capsule())
+            .accessibilityLabel(titel)
+            .accessibilityValue(laeuft || zeit.rest != nil ? String(format: "%d:%02d", rest/60, rest%60) : "\(zeit.minuten) Minuten")
+        }.accessibilityIdentifier("fokus-uhr")
     }
 }
 
@@ -226,8 +285,8 @@ struct Tageskapitel: View {
                     Text(zeit.date,format: .dateTime.weekday(.wide).locale(Locale(identifier: "de_DE")))
                         .textCase(.uppercase).tracking(1.52).font(KP.dm(12.5,fett: true))
                 }.foregroundStyle(KP.gold)
-                (Text("Mein ").font(KP.titel(62)) + Text("Tag").font(KP.titel(62,kursiv: true)))
-                    .tracking(-3).accessibilityAddTraits(.isHeader)
+                (Text("Mein ").font(KP.titel(46)) + Text("Tag").font(KP.titel(46,kursiv: true)))
+                    .tracking(-1.6).accessibilityAddTraits(.isHeader)
                 if mappe.bereit {
                     if gesamt > 0 {
                         HStack {
@@ -255,10 +314,20 @@ struct Tageskapitel: View {
     private func liste(_ tag: Tagesauswahl) -> some View {
         let zeilen = zeilenFuerAnzeige(tag)
         return VStack(spacing: 0) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 0) { tabs }.fixedSize()
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 112))]) { tabs }
-            }.background(KP.wald.opacity(0.06), in: RoundedRectangle(cornerRadius: 22))
+            HStack {
+                Text(filter.rawValue).font(KP.dm(20, fett: true))
+                Spacer()
+                Menu {
+                    Picker("Anzeige", selection: $filter) {
+                        ForEach(Tagesfilter.allCases, id: \.self) { tab in Text(tab.rawValue).tag(tab) }
+                    }
+                } label: {
+                    Label("Ansicht", systemImage: "slider.horizontal.3")
+                        .font(KP.dm(14, fett: true)).padding(.horizontal, 12).frame(minHeight: 44)
+                        .background(KP.wald.opacity(0.07), in: Capsule())
+                }
+            }.padding(.horizontal, 6)
+            .onChange(of: filter) { _, _ in alle = false; letzterHaken = nil }
             if filter == .gedanken {
                 if nova.basis?.eingeschraenkt == true {
                     Text("Gedanken ordnen ist in dieser Sitzung nicht verfügbar.").padding()
@@ -324,16 +393,6 @@ struct Tageskapitel: View {
         case .spaeter: return tag.spaeter
         case .gedanken: return []
         case .erledigt: return tag.erledigt
-        }
-    }
-
-    private var tabs: some View {
-        ForEach(Tagesfilter.allCases,id: \.self) { tab in
-            Button { filter = tab; alle = false; letzterHaken = nil } label: {
-                Text(tab.rawValue).font(KP.dm(14,fett: true)).padding(.horizontal,7)
-                    .frame(minHeight: 44).foregroundStyle(filter == tab ? KP.creme : KP.wald)
-                    .background(filter == tab ? KP.wald : Color.clear,in: Capsule())
-            }.accessibilityAddTraits(filter == tab ? .isSelected : [])
         }
     }
 

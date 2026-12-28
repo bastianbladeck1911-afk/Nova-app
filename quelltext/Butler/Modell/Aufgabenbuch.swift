@@ -92,13 +92,26 @@ struct Aufgabenbuch: Codable, Equatable {
         #endif
         guard try Self.lesen(ort) == self else { throw Fehler.ablage }
     }
-    mutating func laden(_ neu: MeineBasis) throws {
-        guard neu.aufgabenVersion == 1, let nr = neu.folgeAufgaben, nr >= revision else { throw Fehler.ablage }
+    mutating func laden(_ neu: MeineBasis, abschliessen nummer: String? = nil) throws {
+        guard neu.aufgabenVersion == 1, let nr = neu.folgeAufgaben, nr >= 0, nr >= revision else { throw Fehler.ablage }
         var frisch = try neu.aufgaben.map { a -> Eigenstand in
             guard let version = a.fassung, !version.isEmpty else { throw Fehler.ablage }
             return Eigenstand(platz: a.platz, titel: a.titel, status: a.status, tag: a.tag ?? "", uhr: a.uhr ?? "", version: version)
         }
         guard Set(frisch.map(\.platz)).count == frisch.count else { throw Fehler.ablage }
+        // Bei gleicher Folge darf sich die Reihenfolge ändern, der bestätigte Inhalt aber nicht.
+        // Ein lokaler Entwurf überdeckt seine Serverfassung bis zum Beleg oder zur Konfliktwahl.
+        if nr == revision {
+            let lokal = Set(ausgang.map { $0.ziel.platz })
+            func bestaetigt(_ werte: [Eigenstand]) -> [Eigenstand] {
+                werte.filter { !lokal.contains($0.platz) }.sorted { $0.platz < $1.platz }
+            }
+            guard bestaetigt(frisch) == bestaetigt(liste) else { throw Fehler.ablage }
+        }
+        if let nummer {
+            guard let i = ausgang.firstIndex(where: { $0.nummer == nummer }) else { throw Fehler.ablage }
+            ausgang.remove(at: i)
+        }
         let alt = liste
         for posten in ausgang {
             frisch.removeAll { $0.platz == posten.ziel.platz }

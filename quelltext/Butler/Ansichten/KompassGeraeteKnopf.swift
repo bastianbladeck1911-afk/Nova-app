@@ -30,52 +30,80 @@ private struct KompassWebansicht: UIViewControllerRepresentable {
 
 struct KompassGeraeteKnopf: View {
     @AppStorage("Nova.KompassWeb.eigeneSeite") private var adresse = ""
+    @Environment(\.colorScheme) private var schema
     @State private var vorschlag = ""
     @State private var einrichten = false
     @State private var zeigen = false
+    private var farbe: EingangTinte { EingangTinte(schema: schema) }
     private var ziel: URL? { KompassVerweis.pruefen(adresse) }
+    private var titel: String {
+        ziel == nil ? "Gemeinsamen Eingang verbinden" : "Gemeinsamen Eingang im Web öffnen"
+    }
 
     var body: some View {
         HStack(spacing: 8) {
             Button {
-                if ziel == nil { vorschlag = ""; einrichten = true }
-                else { zeigen = true }
+                if ziel == nil {
+                    vorschlag = ""
+                    einrichten = true
+                } else {
+                    zeigen = true
+                }
             } label: {
-                Label(ziel == nil ? "Gemeinsamen Eingang verbinden" : "Auf allen Geräten öffnen",
-                      systemImage: "laptopcomputer.and.iphone")
-                    .font(KP.dm(16, fett: true)).multilineTextAlignment(.leading)
-                    .padding(.horizontal, 14).padding(.vertical, 12)
-                    .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-                    .background(KP.wald, in: RoundedRectangle(cornerRadius: 16))
-                    .foregroundStyle(KP.creme)
-            }.buttonStyle(.plain)
+                HStack(spacing: 10) {
+                    Image(systemName: "laptopcomputer.and.iphone")
+                    Text(titel)
+                        .font(KP.dm(15, fett: true)).multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: ziel == nil ? "chevron.right" : "arrow.up.right")
+                        .font(.caption.weight(.semibold))
+                }
+                .padding(.horizontal, 6).frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel(titel)
+            .accessibilityHint("Separater Webeingang ohne automatischen Abgleich mit dieser Liste.")
             if ziel != nil {
                 Button { vorschlag = adresse; einrichten = true } label: {
                     Image(systemName: "gearshape").frame(width: 44, height: 44)
                 }.accessibilityLabel("Kompass-Adresse ändern")
             }
         }
+        .buttonStyle(.plain).foregroundStyle(farbe.leise)
         .sheet(isPresented: $einrichten) {
             NavigationStack {
                 Form {
                     Section {
+                        Label("Webeingang für mehrere Geräte", systemImage: "laptopcomputer.and.iphone")
+                            .font(KP.dm(16, fett: true))
+                        Text("Öffne deinen privaten Webeingang mit demselben Konto wie am Computer. Lokale Aufgaben, Kalender und Erinnerungen bleiben getrennt. Es gibt keinen automatischen Abgleich.")
+                            .font(KP.dm(15)).foregroundStyle(farbe.leise)
+                    }
+                    .listRowBackground(farbe.flaeche)
+                    Section {
                         TextField("Dein privater Kompass-Link", text: $vorschlag)
                             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                         if let ort = KompassVerweis.pruefen(vorschlag) {
-                            Text(ort.absoluteString).font(.footnote).foregroundStyle(.secondary)
+                            Text(verbatim: ort.absoluteString).font(KP.dm(14)).foregroundStyle(farbe.leise)
                         } else if !vorschlag.isEmpty {
-                            Text("Nutze deinen HTTPS-Link auf chatgpt.site ohne weitere Zusätze.").font(.footnote)
+                            Text("Nutze deinen HTTPS-Link auf chatgpt.site ohne weitere Zusätze.")
+                                .font(KP.dm(14)).foregroundStyle(farbe.akzent)
                         }
                     } header: { Text("Adresse für dieses Gerät") }
                     footer: {
-                        Text("Füge einmal deinen eigenen Kompass-Link ein. Im privaten Webeingang meldest du dich mit demselben Konto wie am Computer an. Lokale Aufgaben, Kalender und Erinnerungen bleiben davon getrennt.")
+                        Text("Füge deinen eigenen Kompass-Link ein. Nova merkt sich die Adresse nur auf diesem Gerät.")
                     }
+                    .listRowBackground(farbe.flaeche)
                     if !adresse.isEmpty {
                         Button("Link auf diesem Gerät entfernen", role: .destructive) {
-                            adresse = ""; einrichten = false
+                            adresse = ""
+                            einrichten = false
                         }
+                        .listRowBackground(farbe.flaeche)
                     }
                 }
+                .scrollContentBackground(.hidden).background(farbe.grund)
+                .font(KP.dm()).tint(farbe.tinte)
                 .navigationTitle("Gemeinsamer Eingang").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {

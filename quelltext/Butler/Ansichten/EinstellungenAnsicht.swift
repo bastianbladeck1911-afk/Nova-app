@@ -51,7 +51,7 @@ struct EinstellungenAnsicht: View {
                 } header: {
                     Text("Mein Nova").textCase(nil)
                 }.listRowBackground(farbe.flaeche)
-            } else if let stand = nova.basis {
+            } else if nova.basis != nil {
                 Section {
                     NavigationLink { TageshinweiseAnsicht() } label: {
                         Label("An Aufgaben erinnern", systemImage: "bell")
@@ -61,7 +61,7 @@ struct EinstellungenAnsicht: View {
                         NavigationLink(value: seite) {
                             LabeledContent {
                                 if seite == .aufgaben {
-                                    Text(stand.aufSeite(seite)).font(KP.dm(15))
+                                    Text(nova.aufgabenstand?.aufSeite(seite) ?? "Stand prüfen").font(KP.dm(15))
                                 }
                             } label: {
                                 Label(seite.titel, systemImage: seite.bild)

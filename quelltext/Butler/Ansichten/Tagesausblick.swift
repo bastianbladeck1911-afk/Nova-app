@@ -133,36 +133,59 @@ enum AppleZiel: Hashable { case plan, auswahl }
 /// Auf der Startseite höchstens ein Termin und eine Erinnerung.
 struct Tagesausblick: View {
     let quelle: AppleUebersicht
+    @EnvironmentObject private var nova: Nova
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        if quelle.erlaubt && !quelle.laedt {
-            VStack(alignment: .leading, spacing: 0) {
-                if !quelle.tag.vorschau.isEmpty {
-                    NavigationLink(value: AppleZiel.plan) {
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack {
-                                Text("Was steht an?").font(KP.dm(15, fett: true))
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.caption)
+        if phase == .active, let basis = nova.basis, !basis.sitzung.isEmpty,
+           basis.eingeschraenkt != true {
+            // Außerhalb der Vorschauzeit liest erst der ausdrückliche Aufruf den Kalender.
+            let vorschau = quelle.erlaubt && !quelle.laedt ? quelle.tag.vorschau : []
+            HStack(spacing: 8) {
+                NavigationLink(value: AppleZiel.plan) {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            if vorschau.isEmpty {
+                                ViewThatFits(in: .horizontal) {
+                                    Label("Kalender & Erinnerungen", systemImage: "calendar").fixedSize()
+                                    Label("Kalender", systemImage: "calendar")
+                                }
+                                .font(KP.dm(15)).foregroundStyle(KP.creme.opacity(0.85))
+                                .accessibilityLabel("Kalender und Erinnerungen")
+                            } else {
+                                ForEach(vorschau) { eintrag in zeile(eintrag) }
                             }
-                            ForEach(quelle.tag.vorschau) { zeile in
-                                AppleZeile(zeile: zeile)
-                            }
-                        }.padding(.vertical, 12).contentShape(Rectangle())
-                    }.accessibilityIdentifier("kompass-termine")
-                }
-                if let hinweis = quelle.hinweis {
-                    NavigationLink(value: AppleZiel.auswahl) {
-                        Label(hinweis, systemImage: "calendar.badge.plus")
-                            .font(KP.dm(14, fett: true)).frame(minHeight: 44)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                            .foregroundStyle(KP.gold).accessibilityHidden(true)
                     }
+                    .padding(.vertical, 6).frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("kompass-termine")
+                .accessibilityHint("Öffnet Kalender und Erinnerungen")
+                if quelle.erlaubt, !quelle.laedt, let hinweis = quelle.hinweis {
+                    NavigationLink(value: AppleZiel.auswahl) {
+                        Image(systemName: "calendar.badge.plus").foregroundStyle(KP.gold)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(hinweis)
                 }
             }
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(KP.creme.opacity(0.91), in: RoundedRectangle(cornerRadius: 19))
-            .padding(.top, 12)
+            .buttonStyle(.plain)
+            .multilineTextAlignment(.leading)
+            .foregroundStyle(KP.creme)
         }
+    }
+
+    private func zeile(_ eintrag: AppleTag.Zeile) -> some View {
+        let zeit = Text(verbatim: eintrag.wann).font(KP.dm(14, fett: true)).foregroundColor(KP.gold)
+        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: eintrag.symbol).foregroundStyle(KP.gold).frame(width: 18)
+            Text("\(zeit)   \(eintrag.titel)").font(KP.dm(16)).lineLimit(2)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(eintrag.quelle + ", " + eintrag.wann + ", " + eintrag.titel)
     }
 }
 
