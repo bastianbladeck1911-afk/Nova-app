@@ -17,7 +17,7 @@
 name: Bauen
 on:
   push:
-    branches: [main, "pruefung/app-tests"]
+    branches: [main, "pruefung/app-tests", "pruefung/nova-alltag-2812"]
     paths: ["quelltext/**", "bauablauf/**", ".github/workflows/bauen.yml"]
   workflow_dispatch:          # zusätzlich von Hand
     inputs:
@@ -87,6 +87,37 @@ jobs:
         run: python3 -B bauablauf/sperrtest.py
       - name: Nova im iPhone-Simulator testen
         run: cd quelltext && python3 -B ../bauablauf/simulatortests.py Butler ${{ matrix.bildschirm }}
+      - name: Nur die vier benannten Musteransichten aus der fiktiven Sitzung auswählen
+        if: always()
+        continue-on-error: true
+        run: |
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Butler-${{ matrix.bildschirm }}.xcresult" --output-path "$RUNNER_TEMP/bilder"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, json, shutil
+          basis = Path(os.environ["RUNNER_TEMP"])
+          quelle = basis / "bilder"
+          ziel = basis / "muster"
+          ziel.mkdir()
+          for fall in json.loads((quelle / "manifest.json").read_text()):
+              if "KompassAlltagTests" not in str(fall.get("testIdentifier","")) and "KompassAlltagTests" not in str(fall.get("testIdentifierURL","")):
+                  continue
+              for a in fall.get("attachments",[]):
+                  for name in ("Start", "Fokus", "Sitzung", "Eingang"):
+                      if str(a.get("suggestedHumanReadableName","")).startswith("NovaMuster-"+name):
+                          datei = (quelle / a["exportedFileName"]).resolve()
+                          if datei.parent == quelle.resolve() and datei.suffix.lower() in [".png", ".jpeg", ".jpg"]:
+                              shutil.copyfile(datei, ziel / (name+datei.suffix))
+          PY
+      - name: Simulatoransichten für die Layoutprüfung
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Layout-${{ matrix.bildschirm }}
+          path: ${{ runner.temp }}/muster/
+          retention-days: 1
+          if-no-files-found: ignore
 
   unterschrift:               # Bau mit Unterschrift und Hochladen zu TestFlight
     needs: [bereit, pruefen]  # nur nach grünem pruefen
