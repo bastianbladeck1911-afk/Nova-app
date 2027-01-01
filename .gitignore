@@ -1,0 +1,17 @@
+# macOS und Xcode
+.DS_Store
+xcuserdata/
+*.xcuserstate
+DerivedData/
+*.xcarchive/
+*.ipa
+*.dSYM/
+*.xcresult/
+
+# XcodeGen erzeugt die Projekte aus den beiden project.yml-Dateien.
+/quelltext/Butler.xcodeproj/
+/spiel/Spiel.xcodeproj/
+
+# Lokale Testläufe
+__pycache__/
+*.pyc
